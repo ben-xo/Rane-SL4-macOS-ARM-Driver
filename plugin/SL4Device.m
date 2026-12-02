@@ -1542,10 +1542,12 @@ out:
 }
 
 /* Whether a capture packet of this many bytes is live audio at the stream's rate: whole frames, and
-   the nominal count (6 at 48 kHz, 12 at 96 kHz) or one either side, where the box's packet boundaries
-   jitter against its clock. Anything else is not: a packet of stale or backed-up data at a stream's
-   start (an odd length such as 472 bytes, or none), or the empty one a rate change leaves. Rane's
-   kext keeps to the same window (5-7 or 11-13 frames, docs/SL4-COMMANDS.md "Sample rates"). */
+   within one frame of the nominal count (6 at 48 kHz, so 5-7; 12 at 96 kHz, so 11-13), where the box's
+   packet boundaries jitter against its clock. Anything else is not: a packet of backed-up data at a
+   stream's start (an odd length such as 472 bytes, or none), or the empty one a rate change leaves.
+   (The stale packets the box sends when capture starts are whole frames of the nominal size: only the
+   discard in cap_complete keeps them out.) Rane's kext takes the same frame counts as audio
+   (docs/SL4-COMMANDS.md, "Sample rates and how they are set"). */
 static bool cap_bytes_live(uint32_t bytes) {
     if (bytes % FRAME_BYTES) return false;
     int n = (int)(bytes / FRAME_BYTES), nom = (int)(g_sr / 8000.0 + 0.5);
@@ -1587,9 +1589,9 @@ static void early_read_judge(void) {
 static void cap_submit(int idx, uint32_t gen);
 
 #if SL4_DEBUG
-/* Log a capture packet that is errored, or whose size is more than one frame from the rate's
-   nominal (6 or 12): where it came in the stream, its neighbours in its transfer, and how many frames
-   had been captured before it. At most 8 per stream. */
+/* Log a capture packet that is errored, or not live audio (cap_bytes_live): where it came in the
+   stream, its neighbours in its transfer, and how many frames had been captured before it. At most 8
+   per stream. */
 static void dbg_cap_odd_log(const IOUSBHostIsochronousTransaction *done, int k, uint64_t fc, uint64_t frames_before,
                             const char *what) {
     if (dbg_cap_odd_logged >= 8) return;
