@@ -42,7 +42,7 @@ apitest:
 	$(CC) $(ARCH) -O2 tools/sl4apitest.c -o sl4apitest
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
-LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sl4dbg volctl meters
+LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sl4dbg volctl meters startcheck
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h

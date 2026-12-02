@@ -57,10 +57,10 @@ fewest physical steps:
    device's rate being the box's and a host rate change being refused, the input safety offset setting,
    and the early capture read working;
 2. with `ARGS="--loopback"`, which says the loopback cable is in (the tests play clicks and a loud tone
-   into Deck 1 Out L): `restartcheck.sh`, a 30 s glitch test (with no 0x37 heartbeat sent), IO buffer
-   sizes, the output volume and mute (it puts your volume and mute back afterwards), the level meters,
-   and with a debug build `dptest.sh`, the capture packet sizes and the `sl4dbg` fault hooks (a USB
-   stall, errored capture packets), all at the box's rate;
+   into Deck 1 Out L): `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch
+   test (with no 0x37 heartbeat sent), IO buffer sizes, the output volume and mute (it puts your volume
+   and mute back afterwards), the level meters, and with a debug build `dptest.sh`, the capture packet
+   sizes and the `sl4dbg` fault hooks (a USB stall, errored capture packets), all at the box's rate;
 3. steps for someone at the box: flipping the box's 48/96 kHz control (the device must follow it, both
    ways), sleeping and waking the Mac, and unplugging and replugging while idle and while a (silent)
    stream runs. The script prints each step and waits until it sees the change, so nothing needs
@@ -78,6 +78,7 @@ rates, run the loopback tests once at each: flip the box's rate control between 
 | `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second | "0 glitches, 0 level drops" |
 | `dptest.sh <seconds>` | `sinetest` idle, then with every core busy, plus the driver's counters from its log (debug build) | prints PASS |
 | `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks | prints PASS |
+| `bin/startcheck <device> <ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted | "0 of N" |
 | `bin/sl4dbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks (debug commands `0xF3`-`0xF5` through the driver's `sl4h` property, never sent to the box) that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sl4panel safety <ms>`.) | — |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
 | `bin/chrec <device> <seconds> <out.wav>` | Starts IO from cold and records the input, reporting when signal first appears and any dropouts | no dropouts |
