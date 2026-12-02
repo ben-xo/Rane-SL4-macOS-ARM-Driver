@@ -148,7 +148,9 @@ As the SL 2's, with:
 - **Two computers**: each of the box's USB ports is a separate USB device, both `1CC5:000F` with the same
   serial. The driver opens the first one it finds; a Mac connected to both ports gets one SL 4 device.
   The other computer's coming and going reaches clients as `0x46`/`0x49` reports and updates `port_b`
-  in the status.
+  in the status. **While a computer is on the other port, the routing is that computer's**: the driver
+  switches thru only when a client asks (Serato through `'sl4h'`, `sl4panel`), never by itself at stream
+  start or stop, at connect, after a replug or in the settle check (`other_computer_routes`, entry 8).
 
 ### 7. The HID path for clients (`sl4h`, `sl4s`, `sl4q`, `sl4m`, `sl4i`)
 
@@ -238,6 +240,21 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      48 kHz, 225 at 96 kHz) at or a little under the reported total: the output's device latency
      (`devprobe`'s "Latency (out)") plus 32 frames plus 0.6 ms.
    - Found with `rtlat` in the first hardware session. Commit `5ba8099`.
+8. **With a second computer on the box's other USB port, this Mac's driver switched decks under it.**
+   - Cause: the driver routes the decks by itself, as the SL 2's does: every deck to USB audio at stream
+     start, back to thru at stream stop and at connect, the routing put back in the settle check and
+     after a replug. The box has one routing for both ports, so with a computer on each, a stream
+     starting or stopping here (or this Mac connecting) would switch decks the other computer is playing
+     through: Serato DJ Pro 5.1 starting up on the second computer, through its bridge, would put the
+     first computer's decks on thru.
+   - Fix: while the box reports a computer on its other port (`0x45` at connect, `0x46`/`0x49`), the
+     driver leaves the routing alone, as it does while a stream runs; changes a client asks for still go
+     through. Each skipped step is logged ("left to the computer on the box's other USB port").
+   - Test (needs both of a box's ports and two computers): with Serato on the other computer playing
+     through decks 1–4, start and stop a stream on this Mac, connect and replug it: the THRU lamps don't
+     change, and the log says the routing was left alone. With one computer, `make hwtest` as before.
+   - Found working on the Serato DJ Pro 5.1 bridge (by reading the code, not seen on a box). Not yet
+     tested: it needs two computers on one box.
 
 ## Testing
 
@@ -257,7 +274,8 @@ replugs, `sl4dump` and `sl4flash --check`. Left to check on a box:
    nominal size), so the timeline doesn't move.
 2. **Whether the capture pad byte is 0** (it doesn't matter to the driver; worth recording). Needs a
    look at the raw capture bytes, which no tool shows.
-3. **Two computers on ports A and B**: the port status, `0x46`/`0x49`, and Serato's bridge packets.
+3. **Two computers on ports A and B**: the port status, `0x46`/`0x49`, Serato's bridge packets, and the
+   routing left to the clients while both are there (entry 8).
 4. **A real firmware update** with `sl4flash` (the box should stay recoverable over USB, per the
    analysis of Rane's code). With 1.02 the only firmware there is, it would only rewrite what is there.
 5. **Serato DJ Pro 2.5.5** with `SL4Api`, then Serato DJ Pro 4.x / 5.x on the driver directly.

@@ -740,6 +740,16 @@ static void set_idle_routing(void) {
     else set_usb_switches(false);
 }
 
+/* A computer on the box's other USB port (0x45 at connect, then the 0x46 / 0x49 reports) has set the
+   decks' routing itself, as a stream running here has. While one is there the driver changes thru only
+   when a client asks for it (Serato through 'sl4h', sl4panel), never by itself: not at stream start or
+   stop, at connect, after a replug, or in the settle check. Otherwise a stream starting or stopping
+   here, or this Mac connecting, would switch decks the other computer is playing through. */
+static bool other_computer_routes(void) {
+    ST_LOCK(); bool there = g_st.port_b != 0; ST_UNLOCK();
+    return there;
+}
+
 static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {
     const IOUSBConfigurationDescriptor *cfg = intf.configurationDescriptor;
     const IOUSBInterfaceDescriptor *ifd = intf.interfaceDescriptor;
@@ -1983,9 +1993,13 @@ static bool usb_open_all(void) {
         atomic_store(&g_cap_tag[i], 0);
     }
 
-    /* Decks to USB audio, or as they were if this is the stream restarting after a replug. */
-    if (g_resume_pending) {
-        g_resume_pending = false;
+    /* Decks to USB audio, or as they were if this is the stream restarting after a replug; with a
+       computer on the other port, as that computer has them. */
+    bool restore = g_resume_pending;
+    g_resume_pending = false;
+    if (other_computer_routes()) {
+        LOG("Stream starting with a computer on the box's other USB port: the decks' routing is left to the clients");
+    } else if (restore) {
         set_thru(g_resume_thru);
         LOG("Stream restarted after the replug: decks routed as before it");
     } else {
@@ -2051,9 +2065,12 @@ static void usb_stop_streaming(bool box_attached) {
         DBG_LOG("DBG capture packet sizes at %.0f Hz (frames:packets):%{public}s", g_sr, pb);
     }
 #endif
-    /* Release the audio interfaces, then put the decks back on analogue thru if the box is here. */
+    /* Release the audio interfaces, then put the decks back on analogue thru if the box is here (and no
+       computer on its other port has them). */
     usb_release_audio();
-    if (box_attached) {
+    if (box_attached && other_computer_routes()) {
+        LOG("Streaming stopped; the decks' routing is left to the computer on the box's other USB port");
+    } else if (box_attached) {
         set_usb_switches(false);
         LOG("Streaming stopped; Analog Thru restored");
     } else {
@@ -2173,7 +2190,8 @@ static void relist_if_safety_changed(void) {
    deck on thru by itself if its input P0.20 is high). A while after connecting, and after the Mac
    wakes, the driver checks: with nothing streaming, that the decks' routing (read from a state dump)
    is still what the driver last knew, which is what it set or what the box last reported (a client's
-   change, e.g. sl4panel usb, reaches it as a report, so it is left alone); and that the device's rate
+   change, e.g. sl4panel usb, reaches it as a report, so it is left alone; and with a computer on the
+   box's other port, the routing is that computer's: other_computer_routes); and that the device's rate
    is still the box's (0x4A), in case a rate report was missed. Each correction is logged. */
 #define SETTLE_CHECK_MS  2000
 #define SETTLE_DUMP_MS   200     /* time for a state dump's reports to arrive */
@@ -2207,7 +2225,8 @@ static void settle_check(const char *why) {
             if ((g_st.thru[d] != 0) != k[d]) lost = true;
         }
         ST_UNLOCK();
-        if (atomic_load(&g_thru_reports) - seen >= SL4_NDECKS && !atomic_load(&g_io_running) && lost) {
+        if (atomic_load(&g_thru_reports) - seen >= SL4_NDECKS && !atomic_load(&g_io_running) && lost &&
+            !other_computer_routes()) {
             LOG("%{public}s: the box had lost the decks' routing: put back (decks 1-4 %{public}s %{public}s "
                 "%{public}s %{public}s)", why, k[0] ? "thru" : "USB", k[1] ? "thru" : "USB",
                 k[2] ? "thru" : "USB", k[3] ? "thru" : "USB");
@@ -2220,7 +2239,8 @@ static void settle_check(const char *why) {
 /* Open a newly attached box and, with no stream running, put its decks on analogue thru (the box
    powers up with thru on or off depending on a board input), as at stream stop, so turntables
    reach the mixer until an app streams; after a replug mid-stream, route them as they were
-   (g_resume_pending). The first open can be refused ("exclusive open of usb object failed") while
+   (g_resume_pending). With a computer on the box's other USB port, its routing is left as it is
+   (other_computer_routes). The first open can be refused ("exclusive open of usb object failed") while
    macOS is still setting the box up, about 1 connect in 30: retry for about a second. */
 #define CONNECT_TRIES    10
 #define CONNECT_RETRY_MS 100
@@ -2233,7 +2253,11 @@ static void connect_box(int attempt) {
     uint32_t window = 0;
     if (g_resume_pending && (double)(mach_absolute_time() - g_resume_since) > RESUME_MAX_GAP_S * 1000.0 * ticks_per_ms())
         g_resume_pending = false;   /* back long after the unplug: not the same session */
-    if (ok && !atomic_load(&g_io_running)) {
+    if (ok && !atomic_load(&g_io_running) && other_computer_routes()) {
+        /* The other port's computer has set the routing: leave it, and nothing is left to restore. */
+        g_resume_pending = false;
+        LOG("A computer is on the box's other USB port: the decks' routing is left as it is");
+    } else if (ok && !atomic_load(&g_io_running)) {
         set_idle_routing();   /* thru, or as before the unplug if a client was streaming */
         resuming = g_resume_pending;
         /* A fallback of its own: one left from an earlier replug (the box unplugged again before the
@@ -2248,8 +2272,13 @@ static void connect_box(int attempt) {
             pthread_mutex_lock(&g_mutex);
             if (g_resume_pending && g_resume_window == window && !atomic_load(&g_io_running)) {
                 g_resume_pending = false;
-                if (atomic_load(&g_box_present) && usb_ensure_hid()) set_usb_switches(false);
-                LOG("No stream restarted within %d s of the replug: decks back on thru", RESUME_WAIT_MS / 1000);
+                if (other_computer_routes()) {
+                    LOG("No stream restarted within %d s of the replug: the decks' routing is left to the "
+                        "computer on the box's other USB port", RESUME_WAIT_MS / 1000);
+                } else {
+                    if (atomic_load(&g_box_present) && usb_ensure_hid()) set_usb_switches(false);
+                    LOG("No stream restarted within %d s of the replug: decks back on thru", RESUME_WAIT_MS / 1000);
+                }
             }
             pthread_mutex_unlock(&g_mutex);
         });
