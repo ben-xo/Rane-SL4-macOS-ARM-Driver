@@ -47,6 +47,10 @@ and on Aux (channel 9) at 96 kHz:
   first transfer discarded, at 48 and 96 kHz: no stale audio in any stream (`startcheck`, 10 of 10 at
   each rate), odd packets only in the discarded transfer, sent − captured within 1–2 frames in 81 of 81
   streams, the same latency (130 and 225 frames), and `make hwtest ARGS="--loopback"` passing at both.
+- **Transaction lists that crossed a memory page** (entry 11, fixed): with every list in its own aligned
+  256-byte block, `make hwtest ARGS="--loopback --no-physical"` passes at 48 and 96 kHz on the debug
+  build (19 of 19 run) and on the release package (13 of 13 run). `check-txlists` passes on the installed
+  driver. The steps at the box weren't repeated, as the fix moves only where the lists sit in memory.
 
 ## What differs from the SL 2
 
