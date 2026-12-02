@@ -3,8 +3,8 @@
 These tools measure what a DJ feels: the round trip from a deck input, through the computer, back out to
 the deck output, and whether that audio ever breaks up. They come from the SL 2 driver, where they took
 the estimated DVS round trip from ~105 ms to 12.2 ms measured at a 128-frame IO buffer and 9.3 ms at a
-64-frame one, with no glitches under load. The SL 4 driver shares that engine; its own figures are still
-to be measured on an SL 4 (see "Expected results"). See `docs/SL4-AUDIO-ENGINE.md`.
+64-frame one, with no glitches under load. The SL 4 driver shares that engine; on an SL 4 it measures 8.9 ms
+at a 64-frame buffer at 48 kHz and 7.2 ms at 96 kHz (see "Expected results"). See `docs/SL4-AUDIO-ENGINE.md`.
 
 The measurement tools work with any CoreAudio device. `dptest.sh`, `restartcheck.sh` and `logq.sh` take
 the device name, the driver's log subsystem and the looped-back channel from environment variables (the
@@ -95,13 +95,22 @@ go stale when it restarts; `restart-audio.sh` does the restart alone.
 
 ## Expected results
 
-Nothing here has been measured on an SL 4 yet. What to expect, from the engine and the box's USB format:
+Measured on an SL 4 (firmware 1.02, connected directly to an Apple Silicon Mac, loopback on Deck 1 or
+Aux), with the debug build:
 
-- `restartcheck.sh`: three streams, each with "(4/4 clicks)", then PASS.
-- `dptest.sh 30` (debug build): "0 glitches" idle and loaded, then PASS.
-- `DBG capture packet sizes`: 6 frames per microframe at 48 kHz and 12 at 96 kHz, with the odd 5 or 7
-  (11 or 13) where the box corrects its clock (the SL 3 showed about 0.5%).
-- The round trip in milliseconds should come out lower at 96 kHz for the same IO buffer in frames.
+- `restartcheck.sh`: three streams, each with "(4/4 clicks)", then PASS. `startcheck`: "0 of 10".
+- `dptest.sh 30`: "0 glitches" idle and loaded, then PASS.
+- `DBG capture packet sizes`: 6 frames per microframe at 48 kHz and 12 at 96 kHz, with about one packet
+  in 1200 samples one frame either side (0.4–0.5% of packets at 48 kHz, 0.9–1.1% at 96 kHz).
+- `rtlat`: hidden latency 130 frames at 48 kHz, 225 at 96 kHz, at every IO buffer size. DVS round trip
+  (ms) by IO buffer size:
+
+  | Frames | 32 | 48 | 64 | 96 | 128 | 256 | 512 |
+  |---|---|---|---|---|---|---|---|
+  | 48 kHz | 7.5 | 8.2 | 8.9 | 10.2 | 11.5 | 16.9 | 27.5 |
+  | 96 kHz | 6.5 | 6.8 | 7.2 | 7.8 | 8.5 | 11.2 | 16.5 |
+
+- The `DBG dp` and `DBG early read` counters as for the SL 2 below, with sent − captured within 1–2 frames.
 
 The SL 2 driver (the same engine) at 44.1 kHz, for comparison:
 

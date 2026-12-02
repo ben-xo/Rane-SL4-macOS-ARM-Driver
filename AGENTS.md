@@ -70,15 +70,17 @@ for each).
   ARM, P0.29). There is no 44.1 kHz and no command to set the rate: `0x30`/`0x31` answer `0xFF`. Read it
   with `0x4A`; the box reports a change with `0x4B`. The device follows the box, while idle and
   mid-stream (checked).
-- Thru for decks 1–4 is notes `0x5C`–`0x5F` through `0x41` (Note On = thru), confirmed by `0x40` reports;
+- Thru for decks 1–4 is notes `0x5C`–`0x5F` through `0x41` (Note On = thru, checked on a box: the
+  front THRU lamps follow), confirmed by `0x40` reports;
   `F0 17 04 F7` dumps their state and note `0x60`. Aux has no thru. Reports need `0x36` with `[5]` exactly 1.
 - The input switches (a four-way DIP switch on the front, PHONO or CD = line for each deck) are not
   reported.
 - The channel order: decks 1–4 on channels 1–8 (left, right) and Aux on 9–10, in and out. The
   descriptors say only "CH1".."CH10"; the order was measured with a loopback cable on each jack.
-- The firmware version comes from HID `0x01` (1.02 is current); bcdDevice says running firmware (`0x0100`)
+- The firmware version comes from HID `0x01` (1.02, the last Rane published: `tools/firmware/README.md`); bcdDevice says running firmware (`0x0100`)
   or the updater (`0x9900`). The serial string `"RH.01.00"` is the same on every box.
-- The box doesn't check the `0x37` challenge (the FX2 answers it alone). The driver doesn't send it.
+- The box doesn't check the `0x37` challenge (the FX2 answers it alone). The driver doesn't send it, and
+  the box plays USB audio without it (checked: `hwtest`'s glitch test).
 - Rane's own `SL4Api.framework` and control panel are the reference for what clients expect: match their
   function signatures and behaviour (from their disassembly), not what seems reasonable.
 
