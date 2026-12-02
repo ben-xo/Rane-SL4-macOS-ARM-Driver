@@ -68,9 +68,6 @@ B at once, Serato's timecode control, an Intel Mac, and a real firmware update.
   capture restarts, and sometimes a packet of an odd length; the driver discards a stream's first
   millisecond of capture, and ignores packets that aren't whole frames of a size the box uses, as
   Rane's driver does.
-- With a computer on the box's other USB port, the driver leaves the decks' routing to the clients
-  instead of switching thru by itself at stream start and stop, at connect and after a replug (not yet
-  tested with two computers).
 
 ## [1.3.0] — 2026-11-10
 
