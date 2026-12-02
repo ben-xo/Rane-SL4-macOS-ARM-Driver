@@ -76,9 +76,11 @@ SL 2's); `PKT_MAX` (520 bytes) bounds them at either rate.
 
 ### 4. Reported properties
 
-As the SL 2's: input safety offset 1.5 ms (`'sl4i'`), output safety 2.0 ms, output latency 1.5 ms,
-32 frames on the output stream. **Not measured on an SL 4**: check with `rtlat` at both rates, and change
-them only to measured values.
+As the SL 2's: input safety offset 1.5 ms (`'sl4i'`), output safety 2.0 ms, output latency 1.5 ms, 32
+frames of input device latency. The output stream's latency is 0.6 ms (the SL 2's is 32 frames): the
+round trip the HAL's timestamps don't account for, measured with `rtlat` on an SL 4 (firmware 1.02), is
+130 frames at 48 kHz and 225 at 96 kHz, part fixed in time rather than in frames, and the reported total
+is 133 and 234, slightly over at both rates (entry 7 below). Change them only to measured values.
 
 ### 4a. Output volume (`vol_*`)
 
@@ -206,6 +208,17 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Test: unplug mid-stream, replug, unplug again within 5 s, replug within 30 s of the first unplug:
      "Decks routed as before the unplug" after each replug, and one "No stream restarted" line, 5 s after
      the last.
+7. **At 96 kHz the reported latency was 17 frames (0.18 ms) short of the real round trip.**
+   - Cause: the SL 2's figures, 32 frames of input device latency and 32 on the output stream, fixed in
+     frames. Measured on an SL 4, the latency the HAL's timestamps don't account for is 130 frames at
+     48 kHz (reported 136) and 225 at 96 kHz (reported 208): part of the box's share is fixed in time, so
+     at 96 kHz the frame counts fall short, and a client lining up input with output is off by that much.
+   - Fix: the output stream's latency is 0.6 ms (`OUT_STREAM_LATENCY_MS`), so the total is 133 and 234
+     frames, slightly over at both rates.
+   - Test: `tools/latency/bin/rtlat "SL 4" 1 1 8 128` at each rate: the hidden latency (130 frames at
+     48 kHz, 225 at 96 kHz) at or a little under the reported total: the output's device latency
+     (`devprobe`'s "Latency (out)") plus 32 frames plus 0.6 ms.
+   - Found with `rtlat` in the first hardware session.
 
 ## Testing
 

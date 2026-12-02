@@ -321,6 +321,18 @@ static UInt32 out_safety_frames(void) {
 static UInt32 out_latency_frames(void) {
     return (UInt32)(DP_OUT_LATENCY_MS * g_sr / 1000.0 + 0.5);
 }
+/* The rest of the round trip, in the box (codecs, FPGA, FX2), reported so that a client's total (device
+   and stream latency, both ways) matches the round trip measured through a loopback cable (rtlat),
+   slightly over rather than under: IN_DEVICE_LATENCY_FRAMES as the input's device latency and
+   OUT_STREAM_LATENCY_MS as the output stream's latency. Part of it is fixed in time rather than in
+   frames, so the output stream's share is in milliseconds. Measured on an SL 4 (firmware 1.02), the
+   latency the HAL's timestamps don't account for is 130 frames at 48 kHz and 225 at 96 kHz; the reported
+   total is 72 + 32 + 29 = 133 and 144 + 32 + 58 = 234. */
+#define IN_DEVICE_LATENCY_FRAMES 32
+#define OUT_STREAM_LATENCY_MS    0.6
+static UInt32 out_stream_latency_frames(void) {
+    return (UInt32)(OUT_STREAM_LATENCY_MS * g_sr / 1000.0 + 0.5);
+}
 static _Atomic uint64_t g_total_cap_frames = 0;
 static _Atomic uint64_t g_total_play_frames = 0;
 static _Atomic uint64_t g_zts_seed = 1;     /* GetZeroTimeStamp seed: bumped when the timeline changes */
@@ -3014,7 +3026,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioDevicePropertyDeviceCanBeDefaultDevice:
             case kAudioDevicePropertyDeviceCanBeDefaultSystemDevice: *(UInt32*)outData = 1; *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyLatency:
-                *(UInt32*)outData = (sc == kAudioObjectPropertyScopeOutput) ? out_latency_frames() : 32;
+                *(UInt32*)outData = (sc == kAudioObjectPropertyScopeOutput) ? out_latency_frames() : IN_DEVICE_LATENCY_FRAMES;
                 *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertySafetyOffset:
                 *(UInt32*)outData = (sc == kAudioObjectPropertyScopeInput) ? in_safety_frames() : out_safety_frames();
@@ -3190,11 +3202,9 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *outSize = sizeof(UInt32); return 0;
             case kAudioStreamPropertyStartingChannel: *(UInt32*)outData = 1; *outSize = sizeof(UInt32); return 0;
             case kAudioStreamPropertyLatency:
-                /* Clients add device and stream latency. 32 frames on the output stream and none on
-                   the input, as on the SL 2, where the total matches the round trip measured through a
-                   loopback cable (rtlat), slightly over rather than under. Not yet measured on an
-                   SL 4: to check with rtlat at both of its rates. */
-                *(UInt32*)outData = (oid == kObjStreamOut) ? 32 : 0;
+                /* Clients add device and stream latency: OUT_STREAM_LATENCY_MS on the output stream
+                   and none on the input (see IN_DEVICE_LATENCY_FRAMES for the measured totals). */
+                *(UInt32*)outData = (oid == kObjStreamOut) ? out_stream_latency_frames() : 0;
                 *outSize = sizeof(UInt32); return 0;
             case kAudioStreamPropertyVirtualFormat:
             case kAudioStreamPropertyPhysicalFormat:
