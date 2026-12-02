@@ -2,7 +2,7 @@
 # hwtest.sh [--loopback] [--no-physical] — the SL 4 hardware tests in one run, with a PASS / FAIL /
 # SKIP summary. Run by `make hwtest` (ARGS="--loopback ..."), which builds what it needs first.
 #
-# The SL 4 chooses its sample rate on the box (48 or 96 kHz, with its rate control): the tests run at
+# The SL 4 chooses its sample rate on the box (48 or 96 kHz, with the SAMPLE RATE switch on its back): the tests run at
 # whatever rate the box is at, and the host only checks that the device follows the box. To cover both
 # rates, run the loopback tests again after flipping the box's rate control.
 #
@@ -471,7 +471,7 @@ else
     first=$([ "$(rate_now)" = 96000 ] && echo 48000 || echo 96000)
     second=$([ $first = 96000 ] && echo 48000 || echo 96000)
     start=$(now)
-    echo "   >>> Set the box's 48/96 kHz control to $((first / 1000)) kHz."
+    echo "   >>> Set the box's SAMPLE RATE switch (on its back) to $((first / 1000)) kHz."
     if wait_until "the device at $first Hz" rate_is $first; then
         echo "   >>> Set it back to $((second / 1000)) kHz."
         if wait_until "the device at $second Hz" rate_is $second; then
@@ -594,6 +594,6 @@ for r in "${RESULTS[@]}"; do
     case $s in PASS) pass=$((pass + 1)) ;; FAIL) fail=$((fail + 1)) ;; SKIP) skip=$((skip + 1)) ;; esac
 done
 echo "$pass passed, $fail failed, $skip skipped. Log: $LOG"
-[ $LOOPBACK = 1 ] && echo "(loopback tests ran at ${RATE:-?} Hz: flip the box's 48/96 kHz control and run again to cover the other rate)"
+[ $LOOPBACK = 1 ] && echo "(loopback tests ran at ${RATE:-?} Hz: flip the box's SAMPLE RATE switch and run again to cover the other rate)"
 [ $fail = 0 ] && echo "PASS" || echo "FAIL"
 exit $([ $fail = 0 ] && echo 0 || echo 1)

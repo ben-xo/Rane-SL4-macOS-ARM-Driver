@@ -6,8 +6,10 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 
 The SL 2 and SL 3 drivers' work (pepeleedj/Rane-SL2-Macos-ARM-Driver and Rane-SL3-Macos-ARM-Driver,
 v1.4.0) ported to the SL 4, with the SL 4's protocol worked out from Rane's SL4 driver 2.0.1f1 and
-firmware 1.02 (`docs/SL4-COMMANDS.md`). **Not yet tested on an SL 4**: everything builds, and nothing
-has been run against a box. `docs/SL4-AUDIO-ENGINE.md` ("Still open") lists what to check first.
+firmware 1.02 (`docs/SL4-COMMANDS.md`). **Tested on one SL 4** (firmware 1.02, its USB port B, an Apple
+Silicon Mac) at 48 and 96 kHz: `docs/SL4-AUDIO-ENGINE.md` gives the results ("Results") and what is
+left to check ("Still open"): two computers on ports A and B, a real firmware update, Serato, and an
+Intel Mac.
 
 ### Added
 - **The SL 2 driver's low-latency engine** in `SL4Device.driver`: deep-scheduled late-write playback,
@@ -43,7 +45,7 @@ has been run against a box. `docs/SL4-AUDIO-ENGINE.md` ("Still open") lists what
 - `SL4Api.framework` matches Rane's 2.0.1f1 export for export (handles, return codes, signatures,
   callbacks from the box's reports, the bridge packets between the two ports' computers).
 - `sl4panel` works through the driver, so it works while the driver runs.
-- Channel names: Deck 1–4 and Aux (the order is assumed; to check on a box).
+- Channel names: Deck 1–4 and Aux, on channels 1–8 and 9–10 (measured on a box).
 - The box's interfaces are no longer offered to other drivers, and the driver takes the HID interface
   back if macOS's HID driver holds it.
 
@@ -55,6 +57,8 @@ has been run against a box. `docs/SL4-AUDIO-ENGINE.md` ("Still open") lists what
 ### Fixed
 - 520-byte packets (13 frames, for 96 kHz) in place of 280.
 - The firmware version from `0x01` (`0x10` and `0x04`, from other Rane boxes, are not SL 4 commands).
+- The reported latency matches the measured round trip at 96 kHz too (the output stream's latency is
+  0.6 ms, in place of 32 frames).
 
 ## [1.3.0] - 2026-11-10
 

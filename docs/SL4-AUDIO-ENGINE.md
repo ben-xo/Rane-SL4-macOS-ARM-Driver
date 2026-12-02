@@ -7,9 +7,9 @@ as the SL 3 driver is, with the SL 4's hardware in its place: the design, the re
 catalogue apply as they stand, and this document gives the SL 4's differences and its own catalogue. The
 SL 4's protocol is in `docs/SL4-COMMANDS.md`.
 
-> **Nothing here has been run on an SL 4 yet.** The SL 4's facts come from Rane's driver, API and firmware
-> (static analysis, `docs/SL4-COMMANDS.md`); the engine is the one measured on the SL 2 and SL 3. "Still
-> open" at the end lists what the first session with a box has to check, in order.
+> **Tested on one SL 4** (firmware 1.02, its USB port B), at 48 and 96 kHz: "Results" below. The SL 4's
+> other facts come from Rane's driver, API and firmware (static analysis, `docs/SL4-COMMANDS.md`); "Still
+> open" at the end lists what is left to check on a box.
 
 > **Fixing a playback or capture bug? Start here.**
 > 1. Build and install a debug driver: `make install DEBUG=1`, and the test tools: `make latency`.
@@ -23,10 +23,30 @@ SL 4's protocol is in `docs/SL4-COMMANDS.md`.
 
 ## Results
 
-None yet: no SL 4 has been connected to this driver. The SL 2 and SL 3 on the same engine measure a
-round trip of 8.5–9.3 ms at a 48–64-frame IO buffer at 48 kHz (`docs/SL2-AUDIO-ENGINE.md`,
-`docs/SL3-AUDIO-ENGINE.md` in those repositories). The SL 4's own figures, at 48 and 96 kHz, go here
-once measured with `make hwtest ARGS="--loopback"`.
+An SL 4 with firmware 1.02, on its USB port B (port A was not tested), connected directly to an
+Apple Silicon Mac, with the 1.4.0 debug driver (2026-12-02). Loopback on Deck 1 (channel 1) at 48 kHz
+and on Aux (channel 9) at 96 kHz:
+
+- `make hwtest ARGS="--loopback"` passes at both rates: status, SL4Api in both slices, the rate
+  following the box, thru on decks 1–4, the safety offset, restarts, the glitch tests (30 s with no
+  heartbeat; idle and with every core busy), IO buffer sizes, volume and mute, meters, the early read
+  under a 20 ms stall, and both fault hooks. Its steps at the box pass too: the SAMPLE RATE switch
+  both ways, the Mac sleeping and waking, and unplugging and replugging while idle and mid-stream.
+- **Round trip** (DVS estimate, `rtlat`): at 48 kHz 7.5 ms at a 32-frame IO buffer, 8.9 ms at 64,
+  11.5 ms at 128, 27.5 ms at 512; at 96 kHz 6.5, 7.2, 8.5 and 16.5 ms. The latency the timestamps don't
+  account for is 130 frames at 48 kHz and 225 at 96 kHz, at every buffer size (§4).
+- **Capture packets**: 6 frames per microframe at 48 kHz and 12 at 96 kHz, with about one in 1200
+  samples moving a frame between neighbouring packets (5/7, 11/13). The box's clock ran 11–30 ppm slow
+  of nominal against the Mac's.
+- **Channel order, thru, the rate switch**: as `docs/SL4-COMMANDS.md` gives them, each checked.
+- A rate change mid-stream: the stream stops and restarts at the new rate within about 180 ms.
+- **Seen at 96 kHz, in about 3 of 40 stream starts**: within the first second of a stream, one capture
+  packet with an error status and one that arrived short (4 frames, status success), with
+  sent − captured reaching 10–14 frames before the clock tracking brought it back within about 2 s
+  (debug build, twice); `rtlat` missed clicks in such a stream (4 of 8 once, and one of 4 with the
+  release build in `hwtest`'s IO buffer sizes test, which passed six times in a row when repeated).
+  Not seen at 48 kHz. Whether it is the USB link or something at stream start is not known ("Still
+  open").
 
 ## What differs from the SL 2
 
@@ -88,8 +108,8 @@ channel order, confirmed on a box).
 
 ### 5. Sample-rate changes
 
-The SL 4 chooses its rate itself, 48 or 96 kHz, from an input on its main processor (what drives it on
-the board — a switch, a jumper — is not known yet), and the host cannot set it: `0x30`/`0x31` don't exist
+The SL 4 chooses its rate itself, 48 or 96 kHz, from the SAMPLE RATE switch on its back panel (an input on
+its main processor, P0.29), and the host cannot set it: `0x30`/`0x31` don't exist
 (`0xFF`), and the USB Audio Class sampling-frequency SET is accepted and ignored. So the device publishes
 **only the box's rate** (one nominal rate, one format), as Rane's kext does:
 
@@ -171,7 +191,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Cause: packet buffers of 280 bytes (7 frames of 40); the SL 4's endpoints are 520 bytes (13 frames, for
      96 kHz).
    - Fix: `PKT_MAX` 520, from the descriptors.
-   - Test: `make hwtest ARGS="--loopback"` at 48 and at 96 kHz (flip the box's rate control between runs).
+   - Test: `make hwtest ARGS="--loopback"` at 48 and at 96 kHz (flip the box's SAMPLE RATE switch between runs).
    - In the commit that rebuilt the driver.
 2. **The device offered 44.1 kHz and set the rate with `0x31`; the box ignored both.**
    - Cause: the SL 2's rate handling. The SL 4 has no 44.1 kHz and no rate command (`0xFF`): the box chooses
@@ -217,7 +237,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Test: `tools/latency/bin/rtlat "SL 4" 1 1 8 128` at each rate: the hidden latency (130 frames at
      48 kHz, 225 at 96 kHz) at or a little under the reported total: the output's device latency
      (`devprobe`'s "Latency (out)") plus 32 frames plus 0.6 ms.
-   - Found with `rtlat` in the first hardware session.
+   - Found with `rtlat` in the first hardware session. Commit `5ba8099`.
 
 ## Testing
 
@@ -227,20 +247,18 @@ flipping it), thru on decks 1–4, and the port status.
 
 ## Still open
 
-Everything below needs an SL 4. In the order a first session should take them:
+Checked in the first session with a box ("Results"): streaming at both rates, the channel order, thru
+polarity and deck order, the early read, latency, the rate switch (idle and mid-stream), sleep and
+replugs, `sl4dump` and `sl4flash --check`. Left to check on a box:
 
-1. **Does it stream at all?** Install a debug build, connect the box (directly, one USB port), check the
-   log (`tools/latency/logq.sh`): firmware 1.02, port A or B, rate 48000 or 96000. Then `restartcheck.sh`.
-2. **Channel order.** With a loopback from each deck output in turn, find which channel each jack is.
-   The driver, the control panel and the docs assume decks 1–4 on channels 1–8 and Aux on 9–10 (the
-   descriptors only say "CH1".."CH10"; the SL 3 put Aux first). Fix `inNames`/`outNames`, the volume names,
-   the control panel's labels and `hwtest.sh` if not.
-3. **Thru polarity and deck order**: Note On `0x5C` = deck 1 thru, as Rane's panel labels it.
-4. **The early read** (`'sl4s'` early_read = working after a stream), and whether the pad byte is 0
-   (it doesn't matter to the driver; worth recording).
-5. **Latency**: `rtlat` at both rates; set the reported latency to measured values.
-6. **The rate input**: what changes it on the box, and a change mid-stream (item 2 above in the catalogue).
-7. **Two computers on ports A and B**: the port status, `0x46`/`0x49`, and Serato's bridge packets.
-8. **Firmware tools**: `sl4dump` on a running box; `sl4flash --check`; only then a real update (the box
-   should stay recoverable over USB, per the analysis of Rane's code).
-9. **Serato DJ Pro 2.5.5** with `SL4Api`, then Serato DJ Pro 4.x / 5.x on the driver directly.
+1. **The short capture packets at a 96 kHz stream's start** ("Results"): with another USB cable and Mac
+   port, and on another box, to tell a link problem from the box's. If it is the box's, a packet with a
+   success status but a length outside the nominal size ±1 could be treated as errored (filled at the
+   nominal size), so the timeline doesn't move.
+2. **Whether the capture pad byte is 0** (it doesn't matter to the driver; worth recording). Needs a
+   look at the raw capture bytes, which no tool shows.
+3. **Two computers on ports A and B**: the port status, `0x46`/`0x49`, and Serato's bridge packets.
+4. **A real firmware update** with `sl4flash` (the box should stay recoverable over USB, per the
+   analysis of Rane's code). With 1.02 the only firmware there is, it would only rewrite what is there.
+5. **Serato DJ Pro 2.5.5** with `SL4Api`, then Serato DJ Pro 4.x / 5.x on the driver directly.
+6. **An Intel Mac**, and Rane's own SL 4 control panel there.

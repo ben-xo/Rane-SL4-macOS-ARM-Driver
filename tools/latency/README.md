@@ -19,7 +19,7 @@ adapting for another driver.
 
 ## The SL 4's sample rate and channels
 
-- **The rate is chosen on the box**, 48 or 96 kHz, with its rate control; the driver publishes whatever
+- **The rate is chosen on the box**, 48 or 96 kHz, with the SAMPLE RATE switch on its back; the driver publishes whatever
   rate the box is at and refuses any other. So the tools can't switch rates: `setrate` only shows the
   rate, and the tests run at the rate the box is at. To test the other rate, flip the box's 48/96 kHz
   control and run them again (`ratetest.sh <device> <seconds>` and `make hwtest` can watch for the

@@ -8,10 +8,11 @@ and SL 3 drivers (pepeleedj/Rane-SL2-Macos-ARM-Driver and Rane-SL3-Macos-ARM-Dri
 `docs/SL2-AUDIO-ENGINE.md` holds the engine's own bug catalogue; keep the drivers' shared code the same
 where the hardware allows, so they can later share one code base.
 
-**No SL 4 has been connected to this driver yet.** Everything about the box comes from Rane's driver,
-API and firmware (`docs/SL4-COMMANDS.md`, which says what is "read" from code and what is "inferred");
-`docs/SL4-AUDIO-ENGINE.md` "Still open" lists what to check first on hardware. Treat every SL 4 fact as
-unconfirmed until it has been checked on a box, and say in the docs when it has.
+**The driver has been tested on one SL 4** (firmware 1.02, on its USB port B only), at 48 and 96 kHz:
+`docs/SL4-AUDIO-ENGINE.md` "Results" gives what was checked, and "Still open" what wasn't. The rest of
+what is known about the box comes from Rane's driver, API and firmware (`docs/SL4-COMMANDS.md`, which
+says what is "read" from code, "inferred" or "measured"). Treat an SL 4 fact as unconfirmed until it has
+been checked on a box, and say in the docs when it has.
 
 ## What is here
 
@@ -56,7 +57,8 @@ diagnostics and debug commands.
 
 ## Facts about the box
 
-From Rane's binaries; none confirmed on a box yet (`docs/SL4-COMMANDS.md` gives the evidence for each).
+From Rane's binaries, and checked on a box where it says so (`docs/SL4-COMMANDS.md` gives the evidence
+for each).
 
 - An ARM7 main processor (NXP LPC2148-class) with an FPGA, and a Cypress FX2 on each of the box's two USB
   ports (A and B, for two computers). The FX2 answers a few commands itself and passes the rest to the ARM,
@@ -64,12 +66,14 @@ From Rane's binaries; none confirmed on a box yet (`docs/SL4-COMMANDS.md` gives 
 - Isochronous endpoints `0x06` OUT and `0x82` IN (implicit feedback), **520-byte** packets: up to 13 frames
   × 10 channels × 4 bytes (24-bit samples in the top three bytes). 5–7 frames per microframe at 48 kHz,
   11–13 at 96 kHz.
-- **The box chooses its rate, 48 or 96 kHz** (an input on the ARM; what drives it is not known). There is
-  no 44.1 kHz and no command to set the rate: `0x30`/`0x31` answer `0xFF`. Read it with `0x4A`; the box
-  reports a change with `0x4B`. The device follows the box.
+- **The box chooses its rate, 48 or 96 kHz**, with the SAMPLE RATE switch on its back (an input on the
+  ARM, P0.29). There is no 44.1 kHz and no command to set the rate: `0x30`/`0x31` answer `0xFF`. Read it
+  with `0x4A`; the box reports a change with `0x4B`. The device follows the box, while idle and
+  mid-stream (checked).
 - Thru for decks 1–4 is notes `0x5C`–`0x5F` through `0x41` (Note On = thru), confirmed by `0x40` reports;
   `F0 17 04 F7` dumps their state and note `0x60`. Aux has no thru. Reports need `0x36` with `[5]` exactly 1.
-- The LINE/PHONO switches are not reported.
+- The input switches (a four-way DIP switch on the front, PHONO or CD = line for each deck) are not
+  reported.
 - The channel order: decks 1–4 on channels 1–8 (left, right) and Aux on 9–10, in and out. The
   descriptors say only "CH1".."CH10"; the order was measured with a loopback cable on each jack.
 - The firmware version comes from HID `0x01` (1.02 is current); bcdDevice says running firmware (`0x0100`)

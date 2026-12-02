@@ -197,7 +197,8 @@ as 3-byte messages (`ARM 0xa250`; read):
 - Note `0x60` = input P0.20 (On = high), sent on change (`0xaa50` end) and in the state dump. Read-only.
 - **No PHONO/LINE report.** The application never sends any note other than `0x5C–0x60` and reads no
   other input that could be a switch (read: all `0xa108`/`0xa1ac` callers). The SL 4's PHONO/LINE
-  switches are therefore not visible to software (inferred: purely analog). The panel's phono
+  switches are therefore not visible to software (inferred: purely analog). On the box they are a
+  four-way DIP switch on the front panel, PHONO or CD (= line) for each deck. The panel's phono
   sensitivity, MIDI, record and effects controls belong to the Sixty-Eight and are hidden for the SL 4
   (`pane hideControlsForSLx 0x353d`).
 - **`RH_set_control_point` (`SL4Api 0x1f7e`) sends `F0 17 52 <1|2> F7` — the SL 4 application replies
@@ -374,7 +375,9 @@ After that, IN packets are committed by the external FIFO master (FPGA), which d
   (literals at ARM 0xB76C = 0xBB80, 0xB774 = 0x17700). 44100 (`44 AC 00 00`) occurs nowhere in FW.
   It is polled; on a change the ARM sets flags (0xA958–0xA9B4) and drives P0.30 (0xBA18/0xBA30,
   presumably the clock select) **[read]**; the notification to the host is `0x4B` **[inferred from FX2/KEXT]**.
-  P0.29 is a hardware input, so the rate is chosen **on the box** (switch or jumper) **[inferred]**.
+  P0.29 is a hardware input, so the rate is chosen **on the box**: it is the **SAMPLE RATE** slide switch
+  (96 | 48) on the back panel **[measured]**. Flipping it, idle or mid-stream, makes the box send `0x4B`
+  and `0x4A` then answers the new rate.
 - **[read] FX2** at boot (0x14E8–0x1576) asks the ARM with `0x4A`, stores the 24-bit rate in IRAM
   0x49–0x4C, and **forces 48 000 unless the answer is 48 000 or 96 000**.
 - **[read] PANE** shows only 48 kHz / 96 kHz lamps (`updateSampleRate:` 0x8658 compares with 0xBB80);
@@ -849,16 +852,20 @@ Sixty-Eight loader `0x1009f4f86` does not fill; medium confidence):
 
 ## Open questions only hardware can answer
 
-1. What drives **ARM P0.29** (48/96 kHz)? Is there a physical control, and does the rate really change
-   only with it? Does `0x4A` answer 48000 on a stock box?
-2. Which USB jack is port index 0 (`thisPort` 1) — "A"?
+1. What drives **ARM P0.29** (48/96 kHz)? **Answered:** the SAMPLE RATE switch on the back; `0x4A`
+   answers 48000 or 96000 with it, and `0x4B` reports a flip (one box, firmware 1.02).
+2. Which USB jack is port index 0 (`thisPort` 1) — "A"? **Answered in part:** the jack labelled USB B
+   is index 1 (`0x45`); port A was not tested.
 3. What is **P0.20** / note `0x60` (external power? audio power?) and does thru really default to on with
-   it high and off with it low?
+   it high and off with it low? (On a box powered from USB alone, with no DC supply: off.)
 4. Thru polarity on the real box: Note On `0x5C–0x5F` = analog thru (as Rane's panel labels it) and Note
    Off = USB? Which deck is which note (1–4 left to right?), and which stereo pair of the 10 channels is
-   the one without a thru (aux)? Channel order of the 10 channels is not in the code.
+   the one without a thru (aux)? Channel order of the 10 channels is not in the code. **Answered:** Note
+   On = thru (each deck's THRU lamp on the front follows it), notes `0x5C`–`0x5F` = decks 1–4, and Aux,
+   channels 9/10, has none (see "Channel order").
 5. Are the PHONO/LINE switches really invisible to software (no report at all)?
 6. Does the box play USB audio with no `0x37` at all (expected: yes) and with `0x36` never sent?
+   **Answered in part:** it plays with no `0x37` (the driver never sends it).
 7. Are the `0x40` confirmations really delivered to both computers, and does a thru change by one
    computer override the other's?
 8. Exact `0x0a` values, and whether `0x13` answers 1 in boot mode; what the boot-mode device looks like
@@ -873,7 +880,10 @@ Sixty-Eight loader `0x1009f4f86` does not fill; medium confidence):
 13. Whether capture's pad byte (byte 0 of each 32-bit sample) is always 0. The driver's early capture
     read doesn't depend on it.
 14. The exact 48 kHz packet pattern (5/6/7 frames), and how the box behaves at a rate change mid-stream
-    (the first packets at the new size reach the driver before the device has switched).
+    (the first packets at the new size reach the driver before the device has switched). **Answered:**
+    6 (or 12) frames, with one in about 1200 samples moved between neighbouring packets (5/7, 11/13); at
+    a flip mid-stream one empty packet arrives, the device follows within about 50 ms and the client's
+    stream restarts at the new rate.
 15. Firmware update: whether the box answers the seven posted `0x14` blocks of each page; what is at
     flash `0x0000–0x0FFF`; whether leaving the updater by rewriting the table (below) works.
 
