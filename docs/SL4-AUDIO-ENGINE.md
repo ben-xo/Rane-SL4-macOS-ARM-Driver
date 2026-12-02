@@ -115,8 +115,8 @@ channel order, confirmed on a box).
 ### 5. Sample-rate changes
 
 The SL 4 chooses its rate itself, 48 or 96 kHz, from the SAMPLE RATE switch on its back panel (an input on
-its main processor, P0.29), and the host cannot set it: `0x30`/`0x31` don't exist
-(`0xFF`), and the USB Audio Class sampling-frequency SET is accepted and ignored. So the device publishes
+its main processor, P0.29), and the host cannot set it: `0x30`/`0x31` don't exist (`0xFF`), and the USB
+Audio Class sampling-frequency SET is STALLed (`docs/SL4-COMMANDS.md`, FX2 0x1AD6). So the device publishes
 **only the box's rate** (one nominal rate, one format), as Rane's kext does:
 
 - At connect, `refresh_hw_status` reads it with `0x4A` and `rate_follow` takes it. The device is not in the

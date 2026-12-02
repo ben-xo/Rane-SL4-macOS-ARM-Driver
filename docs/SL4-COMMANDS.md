@@ -11,11 +11,11 @@
 > driver does not filter opcodes, as Rane's software did not either. Only `tools/firmware/sl4flash`
 > sends the firmware-update commands.
 >
-> **Nothing in this document has been checked on an SL 4 yet.** Every fact is from Rane's binaries
-> (driver package `RaneSL4_2.0.1f1.pkg`, as bundled with Serato DJ Pro 2.5.5): "read" means taken from
-> code at the given address, "inferred" means a conclusion from how the code uses something. The open
-> questions at the end can only be settled on hardware; `make hwtest` checks the parts the driver
-> relies on.
+> **Most of this document comes from Rane's binaries** (driver package `RaneSL4_2.0.1f1.pkg`, as bundled
+> with Serato DJ Pro 2.5.5): "read" means taken from code at the given address, "inferred" means a
+> conclusion from how the code uses something, and "measured" means checked on an SL 4 (firmware 1.02).
+> The parts the driver relies on were checked on a box (`docs/SL4-AUDIO-ENGINE.md`, "Results"); the open
+> questions at the end say which are answered; `make hwtest` checks them again.
 
 Sources (all Rane's, from `RaneSL4_2.0.1f1.pkg`; addresses are those binaries'):
 
@@ -250,14 +250,14 @@ Serato puts in them was not traced.
 
 - **The box chooses the rate, not the host.** The ARM samples input **P0.29**: high → **48000**, low
   → **96000** (`ARM 0xa904`, `0xba00`); 44100 does not exist on the SL 4. Output P0.30 selects the
-  clock (FIOSET = 48 k, FIOCLR = 96 k; `0xba18`/`0xba30`). What drives P0.29 (a switch, a jumper, the
-  FPGA) is unknown. (Read; P0.29's origin open.)
+  clock (FIOSET = 48 k, FIOCLR = 96 k; `0xba18`/`0xba30`). P0.29 is the SAMPLE RATE switch on the back
+  (read; the switch measured, "Sample rates and how they are set").
 - On a change the ARM sends `0x4B` to every active port and **switches the clock only after every active
   port has acknowledged**; each FX2 acknowledges by itself as it relays the report (`FX2 CODE:18ec`), and
   a port that is not active (state ≠ 2) counts as acknowledged (read).
 - No host path sets the rate: HID `0x30`/`0x31` → `0xFF`; the UAC endpoint `SET_CUR` sampling frequency
-  stalls (`FX2 CODE:1ad6`: only GET, `bmRequestType 0xA2`, `wIndex 0x82`/`0x06`, answered from the rate
-  learned from `0x4A`/`0x4B`) (read).
+  is STALLed (`FX2 CODE:1ad6`: GET, `bmRequestType 0xA2`, `wIndex 0x82`/`0x06`, is answered from the rate
+  learned from `0x4A`/`0x4B`; SET, `0x22`, falls through to the STALL at `CODE:1b06`) (read).
 - **Kext:** advertises one rate at a time (`SetAvailableFormats kext 0x78ac`: 10 channels, 32-bit
   container, 48000 only at init; `DoSetSampleRate 0x59f6` accepts 44100, 48000, 96000 and replaces the
   format list). It follows the box through **`0x4B`** (`ReadCallbackImpl 0x27a2` →
@@ -305,7 +305,7 @@ nothing on the SL 4 uses it (inferred: the SL 4 panel hides the MIDI controls).
 | Channels | **10 in, 10 out**, interleaved, frame = **40 bytes** | read (descriptor bNrChannels 10; kext 10 ch, ×40 maths) |
 | Sample | **4-byte subslot, 24-bit resolution**, little-endian int32; kext presents 32-bit `sint` full-scale (`fBitDepth` 32), so the 24 bits are in the high three bytes (left-justified) | descriptor read; justification inferred |
 | Rates | **48 000 and 96 000 Hz only.** No 44.1 kHz | read (FX2, ARM, PANE); see below |
-| Rate setting | **Selected on the box** (ARM reads pin P0.29: 1 = 48 k, 0 = 96 k). Host cannot set it: no HID command, UAC `SET_CUR` is accepted and ignored. Host reads it with HID `0x4A`, or endpoint `GET_CUR`; changes arrive as unsolicited HID `0x4B` | read |
+| Rate setting | **Selected on the box** with the SAMPLE RATE switch (ARM reads pin P0.29: 1 = 48 k, 0 = 96 k). Host cannot set it: no HID command, UAC `SET_CUR` is STALLed. Host reads it with HID `0x4A`, or endpoint `GET_CUR`; changes arrive as unsolicited HID `0x4B` | read |
 | Packets/µframe | 48 k: nominal 6 frames (240 B), box varies 5–7 (200–280 B). 96 k: nominal 12 frames (480 B), 11–13 (440–520 B) | read (KEXT 0x4947–0x49EE, FX2 0x1420–0x1475) |
 | PIDs | `1CC5:000F` bcdDevice `0x0100` running; `1CC5:0010` after HID `0x1A`; `1CC5:000F` bcdDevice `0x9900` = ARM bootloader ("boot device") | read / inferred |
 
@@ -319,7 +319,7 @@ Verdict on the community driver this project replaced (the repository's earlier 
 | 280-byte packets (`PKT_MAX`) | **Wrong.** wMaxPacketSize is **520** (13 frames). 280 is only the 48 kHz maximum (7 frames); at 96 kHz packets are 440–520 bytes |
 | 44.1 / 48 (/96) kHz | **Wrong.** 48 and 96 kHz only; 44.1 kHz is never produced by the box |
 | Rate set with HID `0x31` | **Wrong.** `0x31` is not an SL 4 command: the FX2 answers `[0]=0xFF` (unknown). Rate is a box-side setting |
-| Order decks 1–4 then aux | **Not verifiable** from these binaries (descriptor names are only "CH1 Out"…"CH10 Out"). See Channel order |
+| Order decks 1–4 then aux | **Correct**: not in these binaries (descriptor names are only "CH1 Out"…"CH10 Out"), measured on a box. See Channel order |
 | HID `0x10` (version), `0x04` (serial) | Not SL 4 commands (FX2 replies `0xFF`). The SL 4 version is `0x01` |
 | Thru via `0x41` note on/off 0x5C–0x5F | **Correct** (matches PANE) |
 
@@ -416,8 +416,10 @@ sees the two stale packets only then. The driver discards a stream's first milli
       the length alone decides (0x48E6–0x48F8).
 - **[read] UAC endpoint request** (FX2 0x1AD6): `bmRequestType` 0xA2 or 0x22, `wValue` high byte 0x01
   (SAMPLING_FREQ_CONTROL), `wIndex` 0x82 or 0x06. **0xA2 (GET) returns the current rate as 3 bytes
-  little-endian** (FX2 0x1C28); **0x22 (SET) is ACKed and ignored**. `bRequest` is not checked. Any other
-  class request (including UAC 2 clock-source `GET_CUR`, wIndex 0x0500) is STALLed.
+  little-endian** (FX2 0x1C28); **0x22 (SET) is STALLed**: it passes the `wValue`/`wIndex` checks, then
+  the handler answers only `0xA2` and falls through to the STALL (FX2 0x1AF8–0x1B0C, `EP0CS` bit 0).
+  `bRequest` is not checked. Any other class request (including UAC 2 clock-source `GET_CUR`, wIndex
+  0x0500) is STALLed.
 
 **What a HAL driver should do [inferred from the above]:** read the rate with HID `0x4A` (or endpoint
 `GET_CUR`), publish only that rate, enable unsolicited reports with `0x36 [5]=01` after every (re)connect,
