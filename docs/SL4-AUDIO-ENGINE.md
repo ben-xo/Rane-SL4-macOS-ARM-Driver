@@ -280,6 +280,16 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      ARGS="--loopback"`): "0 of 10". Debug build: the "odd capture packet" log lines say "discarded at
      stream start", and every stream's `DBG dp result` has sent − captured max 1 or 2 frames.
    - Commit `99fc554` (the test, `startcheck`: `25d5e5d`).
+10. **The SL 4 shared the SL 2's clock domain, so the HAL took the two boxes' clocks as one.**
+   - Cause: `kAudioDevicePropertyClockDomain` returned `'RAN2'` (`0x52414E32`), the SL 2 driver's value,
+     carried over with its engine. Devices in the same non-zero clock domain are declared to run from
+     one clock, so with an SL 2 and an SL 4 on one Mac, an aggregate device of the two could leave out
+     the drift correction their separate clocks need.
+   - Fix: `'RAN4'` (`0x52414E34`), as the SL 3 uses `'RAN3'`. The driver publishes one SL 4 device
+     whichever of the box's ports it is on, so one value is enough.
+   - Found by the SL 3 driver's audit of the three drivers' shared code (read).
+   - Test: the device's `kAudioDevicePropertyClockDomain`, read through the HAL, is `0x52414E34`,
+     different from the SL 2's and the SL 3's (`devprobe` doesn't print it).
 
 ## Testing
 
