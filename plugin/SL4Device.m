@@ -329,9 +329,10 @@ static UInt32 out_latency_frames(void) {
    and stream latency, both ways) matches the round trip measured through a loopback cable (rtlat),
    slightly over rather than under: IN_DEVICE_LATENCY_FRAMES as the input's device latency and
    OUT_STREAM_LATENCY_MS as the output stream's latency. Part of it is fixed in time rather than in
-   frames, so the output stream's share is in milliseconds. Measured on an SL 4 (firmware 1.02), the
-   latency the HAL's timestamps don't account for is 130 frames at 48 kHz and 225 at 96 kHz; the reported
-   total is 72 + 32 + 29 = 133 and 144 + 32 + 58 = 234. */
+   frames, so the output stream's share is in milliseconds. [measured: an SL 4 with firmware 1.02, on its
+   USB port B, connected directly to an Apple Silicon Mac, rtlat through a loopback cable, debug build]
+   The latency the HAL's timestamps don't account for is 130 frames at 48 kHz and 225 at 96 kHz; the
+   reported total is 72 + 32 + 29 = 133 and 144 + 32 + 58 = 234. */
 #define IN_DEVICE_LATENCY_FRAMES 32
 #define OUT_STREAM_LATENCY_MS    0.6
 static UInt32 out_stream_latency_frames(void) {

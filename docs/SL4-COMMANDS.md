@@ -197,7 +197,7 @@ as 3-byte messages (`ARM 0xa250`; read):
 - Note `0x60` = input P0.20 (On = high), sent on change (`0xaa50` end) and in the state dump. Read-only.
 - **No PHONO/LINE report.** The application never sends any note other than `0x5C–0x60` and reads no
   other input that could be a switch (read: all `0xa108`/`0xa1ac` callers). The SL 4's PHONO/LINE
-  switches are therefore not visible to software (inferred: purely analog). On the box they are a
+  switches are therefore not visible to software (inferred: purely analogue). On the box they are a
   four-way DIP switch on the front panel, PHONO or CD (= line) for each deck. The panel's phono
   sensitivity, MIDI, record and effects controls belong to the Sixty-Eight and are hidden for the SL 4
   (`pane hideControlsForSLx 0x353d`).

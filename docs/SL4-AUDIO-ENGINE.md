@@ -290,6 +290,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Found by the SL 3 driver's audit of the three drivers' shared code (read).
    - Test: the device's `kAudioDevicePropertyClockDomain`, read through the HAL, is `0x52414E34`,
      different from the SL 2's and the SL 3's (`devprobe` doesn't print it).
+   - Commit `3bce310`.
 
 ## Testing
 
@@ -305,8 +306,8 @@ replugs, `sl4dump` and `sl4flash --check`. Left to check on a box:
 
 1. **Whether the capture pad byte is 0** (it doesn't matter to the driver; worth recording). Needs a
    look at the raw capture bytes, which no tool shows.
-2. **Two computers on ports A and B**: the port status, `0x46`/`0x49`, Serato's bridge packets, and the
-   routing left to the clients while both are there (entry 8).
+2. **Port A, and two computers on ports A and B**: the port status, `0x46`/`0x49`, Serato's bridge
+   packets, and the routing left to the clients while both are there (entry 8).
 3. **A real firmware update** with `sl4flash` (the box should stay recoverable over USB, per the
    analysis of Rane's code). With 1.02 the only firmware there is, it would only rewrite what is there.
 4. **Serato DJ Pro 2.5.5** with `SL4Api`: timecode control (its decks, thru and outputs are checked).

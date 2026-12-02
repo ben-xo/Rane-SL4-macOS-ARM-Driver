@@ -15,8 +15,8 @@
 
 > ℹ️ **Tested on one SL 4** (firmware 1.02, on an Apple Silicon Mac) at 48 and 96 kHz: audio both ways,
 > thru, the channel order, the sample rate switch, latency, sleep and replugging, and Serato DJ Pro 2.5.5
-> (its decks, thru and all five outputs). **Not yet tested:** Serato's timecode control, two computers on the
-> box's ports A and B at once, Intel Macs and firmware updates. If you try it, please report what works and
+> (its decks, thru and all five outputs). **Not yet tested:** the box's USB port A, two computers on ports A
+> and B at once, Serato's timecode control, Intel Macs and firmware updates. If you try it, please report what works and
 > what doesn't (an issue with `sl4panel`'s output and the driver's log helps most).
 
 ---
@@ -65,8 +65,9 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 
 > ℹ️ **Probado con una SL 4** (firmware 1.02, en un Mac con Apple Silicon) a 48 y 96 kHz: audio en ambos
 > sentidos, thru, el orden de los canales, el interruptor de frecuencia, la latencia, reposo y desconexión, y
-> Serato DJ Pro 2.5.5 (sus decks, el thru y las cinco salidas). **Aún sin probar:** el control por timecode en
-> Serato, dos ordenadores a la vez en los puertos A y B, Macs Intel y la actualización del firmware. Si lo
+> Serato DJ Pro 2.5.5 (sus decks, el thru y las cinco salidas). **Aún sin probar:** el puerto USB A de la tarjeta,
+> dos ordenadores a la vez en los puertos A y B, el control por timecode en Serato, Macs Intel y la actualización
+> del firmware. Si lo
 > pruebas, cuéntanos qué funciona y qué no.
 
 ### ¿Qué es este proyecto?
@@ -77,7 +78,7 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 * ✅ **Incluye la app SL 4 Control Panel** (en Aplicaciones, macOS 13+) y la utilidad `sl4panel`: **Thru** por plato (1–4), medidores, volumen de salida, frecuencia de muestreo, puerto USB (A o B) y el estado del otro puerto, y la versión del firmware.
 * ✅ **Tarjeta de sonido de 10 Entradas y 10 Salidas (24-bit)** en **Ableton Live, Traktor, Mixxx, Rekordbox, Logic Pro** y el audio general de macOS.
 * ✅ **48 kHz o 96 kHz, elegido en la propia SL 4** (su interruptor SAMPLE RATE, en la parte trasera): el driver la sigue (la SL 4 no tiene 44.1 kHz y ningún ordenador puede cambiarla).
-* ✅ **Motor de audio de baja latencia, compartido con los drivers de la SL 2 y la SL 3** (en ellas mide 8.5–9.3 ms de ida y vuelta DVS; las cifras de la SL 4 están por medir).
+* ✅ **Motor de audio de baja latencia, compartido con los drivers de la SL 2 y la SL 3** (en la SL 4 mide 8.9 ms de ida y vuelta DVS con un búfer de 64 muestras a 48 kHz, y 7.2 ms a 96 kHz).
 * ✅ **Volumen y silencio de salida** desde la barra de menús y las teclas de volumen, y por canal en Configuración de Audio MIDI. Afecta a todo lo que suena por la SL 4, **incluidos los platos de Serato**.
 
 ---
