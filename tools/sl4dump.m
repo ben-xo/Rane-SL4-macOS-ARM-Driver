@@ -86,7 +86,12 @@ static int dump_updater(io_service_t svc, const image_t *im, const char *save) {
     if (save) {
         FILE *f = fopen(save, "wb");
         bool w = f && fwrite(dev.raw, 1, PAGE, f) == PAGE;
-        if (f) fclose(f);
+        /* fwrite may leave the last of it in stdio's buffer: write that out, have the system put the file
+           on the disk, and close it, each checked, before the page counts as saved. */
+        if (f) {
+            if (fflush(f) != 0 || fsync(fileno(f)) != 0) w = false;
+            if (fclose(f) != 0) w = false;
+        }
         printf(w ? "saved the table page to %s\n" : "could not write %s\n", save);
         if (!w) return 1;
     }
