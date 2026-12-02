@@ -101,7 +101,8 @@ Aux), with the debug build:
 - `restartcheck.sh`: three streams, each with "(4/4 clicks)", then PASS. `startcheck`: "0 of 10".
 - `dptest.sh 30`: "0 glitches" idle and loaded, then PASS.
 - `DBG capture packet sizes`: 6 frames per microframe at 48 kHz and 12 at 96 kHz, with about one packet
-  in 1200 samples one frame either side (0.4–0.5% of packets at 48 kHz, 0.9–1.1% at 96 kHz).
+  in 1200 samples one frame either side (0.4–0.5% of packets at 48 kHz, 0.9–1.1% at 96 kHz), and
+  `not live: 0`.
 - `rtlat`: hidden latency 130 frames at 48 kHz, 225 at 96 kHz, at every IO buffer size. DVS round trip
   (ms) by IO buffer size:
 

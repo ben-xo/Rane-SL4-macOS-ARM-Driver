@@ -366,20 +366,24 @@ else
     # must be the ones expected: 6 at 48 kHz and 12 at 96 kHz, allowing the odd one either side where
     # the box's packet boundaries jitter against its clock, as pairs of one short and one long. On an
     # SL 4 they come about once per 1200 samples at either rate, so twice as many packets carry one at
-    # 96 kHz: 0.4-0.5% of packets at 48 kHz and 0.9-1.1% at 96 kHz. Allowed: 1% per 48 kHz of rate.
+    # 96 kHz: 0.4-0.5% of packets at 48 kHz and 0.9-1.1% at 96 kHz. Allowed: 1% per 48 kHz of rate. No
+    # packet may be outside those sizes ("not live", cap_bytes_live; the stream's discarded first
+    # transfer isn't counted): the driver fills each with silence, an input dropout.
     if [ $BUILD = debug ]; then
         running "capture packet sizes (about 5 s)"
         start=$(now)
         "$B/sinetest" "$DEV" $LOOP $LOOP 3 128 >/dev/null 2>&1
-        h=$(driver_log_since "$start" 'DBG capture packet sizes' | head -1 | sed -E 's/.*\): *//')
+        line=$(driver_log_since "$start" 'DBG capture packet sizes' | head -1)
+        h=$(echo "$line" | sed -E 's/.*\(frames:packets\): *//; s/ *\|.*//')
+        odd=$(echo "$line" | sed -nE 's/.*\| not live: ([0-9]+).*/\1/p')
         nom=$(( RATE / 8000 ))
-        if awk -v h="$h" -v nom=$nom -v rate=$RATE 'BEGIN { n = split(h, kv, " "); mid = 0; other = 0
+        if [ "$odd" = 0 ] && awk -v h="$h" -v nom=$nom -v rate=$RATE 'BEGIN { n = split(h, kv, " "); mid = 0; other = 0
                 for (i = 1; i <= n; i++) { split(kv[i], p, ":")
                     if (p[1] == nom) mid += p[2]; else if (p[1] == nom - 1 || p[1] == nom + 1) other += p[2]; else exit 1 }
                 exit !(mid > 0 && other <= (mid + other) / 100 * rate / 48000) }'; then
-            record PASS "capture packet sizes" "$((RATE / 1000)) kHz: $h"
+            record PASS "capture packet sizes" "$((RATE / 1000)) kHz: $h, not live 0"
         else
-            record FAIL "capture packet sizes" "$((RATE / 1000)) kHz: ${h:-none} (expected $nom frames)"
+            record FAIL "capture packet sizes" "$((RATE / 1000)) kHz: ${h:-none}, not live ${odd:-?} (expected $nom frames, not live 0)"
         fi
     fi
 
