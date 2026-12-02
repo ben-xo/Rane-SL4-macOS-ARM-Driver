@@ -357,17 +357,19 @@ else
     # The box's capture packet sizes (debug build), at its rate: how many frames each microframe's
     # packet carries. The playback packet sizes are steered to match them (implicit feedback), so they
     # must be the ones expected: 6 at 48 kHz and 12 at 96 kHz, allowing the odd one either side where
-    # the box corrects its clock (seen on an SL 3: about 0.5%), up to 1% of them.
+    # the box's packet boundaries jitter against its clock, as pairs of one short and one long. On an
+    # SL 4 they come about once per 1200 samples at either rate, so twice as many packets carry one at
+    # 96 kHz: 0.4-0.5% of packets at 48 kHz and 0.9-1.1% at 96 kHz. Allowed: 1% per 48 kHz of rate.
     if [ $BUILD = debug ]; then
         running "capture packet sizes (about 5 s)"
         start=$(now)
         "$B/sinetest" "$DEV" $LOOP $LOOP 3 128 >/dev/null 2>&1
         h=$(driver_log_since "$start" 'DBG capture packet sizes' | head -1 | sed -E 's/.*\): *//')
         nom=$(( RATE / 8000 ))
-        if awk -v h="$h" -v nom=$nom 'BEGIN { n = split(h, kv, " "); mid = 0; other = 0
+        if awk -v h="$h" -v nom=$nom -v rate=$RATE 'BEGIN { n = split(h, kv, " "); mid = 0; other = 0
                 for (i = 1; i <= n; i++) { split(kv[i], p, ":")
                     if (p[1] == nom) mid += p[2]; else if (p[1] == nom - 1 || p[1] == nom + 1) other += p[2]; else exit 1 }
-                exit !(mid > 0 && other <= (mid + other) / 100) }'; then
+                exit !(mid > 0 && other <= (mid + other) / 100 * rate / 48000) }'; then
             record PASS "capture packet sizes" "$((RATE / 1000)) kHz: $h"
         else
             record FAIL "capture packet sizes" "$((RATE / 1000)) kHz: ${h:-none} (expected $nom frames)"
