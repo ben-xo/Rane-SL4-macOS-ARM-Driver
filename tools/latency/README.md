@@ -77,7 +77,8 @@ rates, run the loopback tests once at each: flip the box's rate control between 
 |---|---|---|
 | `bin/rtlat <device> <out-ch> <in-ch> [clicks] [buffer]` | Round-trip latency. Plays clicks, finds them in the input, and reports the latency the HAL's timestamps don't account for ("hidden") and the estimated DVS round trip | every click found; hidden latency close to the driver's reported total |
 | `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second | "0 glitches, 0 level drops" |
-| `dptest.sh <seconds>` | `sinetest` idle, then with every core busy, plus the driver's counters from its log (debug build) | prints PASS |
+| `dptest.sh <seconds>` | `sinetest` idle, then under `memload`, plus the driver's counters from its log (debug build) and the load `memload` applied | prints PASS |
+| `bin/memload [-t threads] [-m MB-per-thread] [-s seconds]` | A memory-bandwidth load: one thread per core, each copying over buffers far larger than the cache, so the memory system is loaded, not only the cores. At most a quarter of the Mac's memory, and 8 GB, so it never swaps. Runs until stopped (or for the seconds given) and prints the load it applied: "memload: N threads x M MB: X GB/s for S s" | — |
 | `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks | prints PASS |
 | `bin/sl4dbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks (debug commands `0xF3`-`0xF5` through the driver's `sl4h` property, never sent to the box) that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sl4panel safety <ms>`.) | — |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
@@ -98,7 +99,7 @@ go stale when it restarts; `restart-audio.sh` does the restart alone.
 Nothing here has been measured on an SL 4 yet. What to expect, from the engine and the box's USB format:
 
 - `restartcheck.sh`: three streams, each with "(4/4 clicks)", then PASS.
-- `dptest.sh 30` (debug build): "0 glitches" idle and loaded, then PASS.
+- `dptest.sh 30` (debug build): "0 glitches" idle and loaded, `memload`'s GB/s for the loaded run, then PASS.
 - `DBG capture packet sizes`: 6 frames per microframe at 48 kHz and 12 at 96 kHz, with the odd 5 or 7
   (11 or 13) where the box corrects its clock (the SL 3 showed about 0.5%).
 - The round trip in milliseconds should come out lower at 96 kHz for the same IO buffer in frames.
@@ -108,7 +109,7 @@ The SL 2 driver (the same engine) at 44.1 kHz, for comparison:
 - `restartcheck.sh`: three streams, each "DVS round trip est. 12.2 ms (4/4 clicks)" at a 128-frame
   buffer, then PASS.
 - `rtlat "SL 2" 1 1 20 64` (a 64-frame buffer): "DVS round trip est. 9.3 ms".
-- `dptest.sh 60` (debug build): "0 glitches" idle and loaded, then PASS.
+- `dptest.sh 60` (debug build): "0 glitches" idle and loaded, `memload`'s GB/s for the loaded run, then PASS.
 - The debug build's `DBG dp` counters (`logq.sh`): late 0, unscheduled flat after start-up, enqueue refused
   0, resyncs 0, sent − captured within ±2, rewritten samples 0. Its `DBG early read` lines: completion
   found 0 different, SILENCE (not captured yet) 0, least margin above 0.5 ms.
