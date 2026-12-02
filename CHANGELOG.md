@@ -58,6 +58,9 @@ B at once, Serato's timecode control, an Intel Mac, and a real firmware update.
 - Rane's "SL 4 Audio Control Panel" System Settings pane from the installer (the app replaces it).
 
 ### Fixed
+- No isochronous transaction list crosses a memory page: one that did could panic macOS in Apple's XHCI
+  driver. Each list is a 256-byte block aligned to 256 bytes, which `make plugin` and `make hwtest` check
+  (`tools/check-txlists.sh`).
 - 520-byte packets (13 frames, for 96 kHz) in place of 280.
 - The firmware version from `0x01` (`0x10` and `0x04`, from other Rane boxes, are not SL 4 commands).
 - The reported latency matches the measured round trip at 96 kHz too (the output stream's latency is

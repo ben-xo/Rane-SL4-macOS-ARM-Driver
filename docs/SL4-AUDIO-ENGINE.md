@@ -276,6 +276,27 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Test: the device's `kAudioDevicePropertyClockDomain`, read through the HAL, is `0x52414E34`,
      different from the SL 2's and the SL 3's (`devprobe` doesn't print it).
    - Commit `3bce310`.
+11. **A transaction list that crossed a memory page could panic the Mac.**
+   - Symptom: a kernel panic in Apple's XHCI driver (`AppleUSBXHCIIsochronousRequest::update`, a write
+     fault). It came a few seconds into a stream, three times in three runs, on macOS 27.0.1, with an
+     SL 2 driver built from this engine.
+   - Cause: the playback schedule's transaction lists (8 × 28 = 224 bytes each) were one static array,
+     whose position the build fixes.
+     - In that build, one list started 0x3f30 into a 16 KiB page, so its last transaction ran onto the
+       next page. The kernel faulted writing that transaction's `timeStamp`, at the first bytes of the
+       next page [read: the panic reports against the kernelcache, and `nm`].
+     - Lists that cross a page with less of the list before the boundary haven't panicked. One rule fits
+       every build checked: a list is fatal when 192 bytes or more lie before the boundary [inferred].
+     - Any change to the code or data moves the lists, so any build can land on the fatal side. The
+       SL 4's 1.4.0 build had two lists crossing a page, though not on the fatal side.
+     - The capture lists were `calloc`'ed, so their placement varied from run to run.
+   - Fix: every transaction list, playback and capture, is a `TxList`: one 256-byte block, aligned to
+     256. 256 divides every page size, so no list crosses one.
+   - Found from the panic reports: the process lists showed an SL 2 stream starting at each panic. The
+     faulting address then matched that driver's list layout to the byte.
+   - Test: `make plugin` runs `tools/check-txlists.sh` (`nm`: `g_dp_tx` and `g_cap_tx` aligned to 256
+     bytes in every slice), and `make hwtest` runs it on the installed driver before any stream.
+   - Commit `80262d7`.
 
 ## Testing
 
