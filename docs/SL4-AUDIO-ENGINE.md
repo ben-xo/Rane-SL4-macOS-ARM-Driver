@@ -40,13 +40,13 @@ and on Aux (channel 9) at 96 kHz:
   of nominal against the Mac's.
 - **Channel order, thru, the rate switch**: as `docs/SL4-COMMANDS.md` gives them, each checked.
 - A rate change mid-stream: the stream stops and restarts at the new rate within about 180 ms.
-- **Seen at 96 kHz, in about 3 of 40 stream starts**: within the first second of a stream, one capture
-  packet with an error status and one that arrived short (4 frames, status success), with
-  sent − captured reaching 10–14 frames before the clock tracking brought it back within about 2 s
-  (debug build, twice); `rtlat` missed clicks in such a stream (4 of 8 once, and one of 4 with the
+- **A short capture packet, in about 1 stream in 20 at either rate**: one packet that arrives with a
+  success status but far fewer frames than its neighbours (0, 1, 3 or 4 frames, against 5–7 or 11–13),
+  sometimes with another packet errored, early in the stream. Sent − captured then reaches 5–14 frames
+  before the clock tracking brings it back within about 2 s (debug build: 7 streams of about 135, at
+  48 and 96 kHz). `rtlat` missed clicks in such a stream (4 of 8 once at 96 kHz, and one of 4 with the
   release build in `hwtest`'s IO buffer sizes test, which passed six times in a row when repeated).
-  Not seen at 48 kHz. Whether it is the USB link or something at stream start is not known ("Still
-  open").
+  Whether it is the USB link or the box is not known ("Still open").
 
 ## What differs from the SL 2
 
@@ -268,10 +268,11 @@ Checked in the first session with a box ("Results"): streaming at both rates, th
 polarity and deck order, the early read, latency, the rate switch (idle and mid-stream), sleep and
 replugs, `sl4dump` and `sl4flash --check`. Left to check on a box:
 
-1. **The short capture packets at a 96 kHz stream's start** ("Results"): with another USB cable and Mac
-   port, and on another box, to tell a link problem from the box's. If it is the box's, a packet with a
-   success status but a length outside the nominal size ±1 could be treated as errored (filled at the
-   nominal size), so the timeline doesn't move.
+1. **The short capture packets early in a stream** ("Results"): where in the stream they come (a debug
+   log of the first odd packet's position would show it), and whether they follow the cable, the Mac's
+   port or the box, to tell a link problem from the box's. If it is the box's, a packet with a success
+   status but a length outside the nominal size ±1 could be treated as errored (filled at the nominal
+   size), so the timeline doesn't move.
 2. **Whether the capture pad byte is 0** (it doesn't matter to the driver; worth recording). Needs a
    look at the raw capture bytes, which no tool shows.
 3. **Two computers on ports A and B**: the port status, `0x46`/`0x49`, Serato's bridge packets, and the
