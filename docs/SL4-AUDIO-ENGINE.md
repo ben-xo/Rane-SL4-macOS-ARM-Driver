@@ -44,8 +44,9 @@ and on Aux (channel 9) at 96 kHz:
   the previous stream's audio (5–12 frames of a tone after a stream that played one), and about 1 in 20
   with an odd-length or overrun packet in its first 0.25 ms, which moved the timeline 5–14 frames until
   the clock tracking brought it back within about 2 s (`rtlat` missed clicks in such streams). With the
-  first transfer discarded: no stale audio in any stream (`startcheck`), odd packets only in the
-  discarded transfer, sent − captured within 1 frame in 40 of 40 streams, and the same latency.
+  first transfer discarded, at 48 and 96 kHz: no stale audio in any stream (`startcheck`, 10 of 10 at
+  each rate), odd packets only in the discarded transfer, sent − captured within 1–2 frames in 81 of 81
+  streams, the same latency (130 and 225 frames), and `make hwtest ARGS="--loopback"` passing at both.
 
 ## What differs from the SL 2
 
@@ -278,6 +279,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Test: `tools/latency/bin/startcheck "SL 4" <ch> 10` with the loopback cable (in `make hwtest
      ARGS="--loopback"`): "0 of 10". Debug build: the "odd capture packet" log lines say "discarded at
      stream start", and every stream's `DBG dp result` has sent − captured max 1 or 2 frames.
+   - Commit `99fc554` (the test, `startcheck`: `25d5e5d`).
 
 ## Testing
 
