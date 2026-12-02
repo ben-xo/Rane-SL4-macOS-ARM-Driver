@@ -2,14 +2,16 @@
 
 All notable changes to the Rane SL4 macOS ARM Driver project are documented in this file.
 
-## [1.4.0] — 2026-11-17
+## [Unreleased]
+
+## [1.4.0] — 2026-12-02
 
 The SL 2 and SL 3 drivers' work (pepeleedj/Rane-SL2-Macos-ARM-Driver and Rane-SL3-Macos-ARM-Driver,
 v1.4.0) ported to the SL 4, with the SL 4's protocol worked out from Rane's SL4 driver 2.0.1f1 and
 firmware 1.02 (`docs/SL4-COMMANDS.md`). **Tested on one SL 4** (firmware 1.02, its USB port B, an Apple
-Silicon Mac) at 48 and 96 kHz: `docs/SL4-AUDIO-ENGINE.md` gives the results ("Results") and what is
-left to check ("Still open"): two computers on ports A and B, a real firmware update, Serato, and an
-Intel Mac.
+Silicon Mac) at 48 and 96 kHz, and with Serato DJ Pro 2.5.5: `docs/SL4-AUDIO-ENGINE.md` gives the results
+("Results") and what is left to check ("Still open"): two computers on ports A and B, a real firmware
+update, Serato DJ Pro 4.x / 5.x, and an Intel Mac.
 
 ### Added
 - **The SL 2 driver's low-latency engine** in `SL4Device.driver`: deep-scheduled late-write playback,
@@ -60,6 +62,8 @@ Intel Mac.
 - The firmware version from `0x01` (`0x10` and `0x04`, from other Rane boxes, are not SL 4 commands).
 - The reported latency matches the measured round trip at 96 kHz too (the output stream's latency is
   0.6 ms, in place of 32 frames).
+- The SL 4 has its own HAL clock domain (`'RAN4'`), not the SL 2's, so macOS doesn't take an SL 2 and an
+  SL 4 on one Mac as sharing a clock.
 - No stale audio at stream start: the box sends the end of the previous stream's audio again when
   capture restarts, and sometimes a packet of an odd length; the driver discards a stream's first
   millisecond of capture, and ignores packets that aren't whole frames of a size the box uses, as
@@ -68,7 +72,7 @@ Intel Mac.
   instead of switching thru by itself at stream start and stop, at connect and after a replug (not yet
   tested with two computers).
 
-## [1.3.0] - 2026-11-10
+## [1.3.0] — 2026-11-10
 
 - Ultra-low-latency audio engine, CoreAudio volume/mute controls and hot-plug reconnect (pepelee, with
   Ben XO), ported from the SL 2 and SL 3 drivers.
