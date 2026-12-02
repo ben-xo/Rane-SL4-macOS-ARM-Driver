@@ -339,6 +339,14 @@ command `0x0A` returns it in `[5]`, FX2 0x062C).
 
 After that, IN packets are committed by the external FIFO master (FPGA), which decides the 5/6/7 or
 11/12/13-frame pattern; the 8051 never touches sample data **[inferred, as on the SL 3]**.
+
+**[measured]** On a box (firmware 1.02, 48 kHz): the two committed packets hold the end of the previous
+stream's audio (a stream after one that played a tone starts with 5–12 frames of that tone). In about 1
+stream in 20, the first millisecond also brings a packet of an odd length (472 bytes) or one longer than
+the 520 bytes the host asked for (`kIOReturnOverrun`), presumably the FPGA's data backed up while the
+endpoint wasn't polled (the bitstream isn't decoded). Rane's kext selects alt 1 once, when it loads, so it
+sees the two stale packets only then. The driver discards a stream's first millisecond of capture
+(`docs/SL4-AUDIO-ENGINE.md`, entry 9).
 `GET_INTERFACE` (FX2 0x1A43) returns the stored alt settings (IRAM 0x1D for IF1, 0x1C for IF2).
 
 ### Sample format
@@ -403,6 +411,9 @@ After that, IN packets are committed by the external FIFO master (FPGA), which d
     - **96 000: 440–559 valid (11–13 frames); 200–319 skipped.**
     - Anything else stops the scan (packet not yet complete). Valid packets: `frames = len/40`,
       `OutPrepMicroframe(frames)` then `InCopyInputToStreams` (implicit feedback).
+    - The packet's status is read only to tell whether it has arrived (`0xFFFFFFFF`, as queued, or
+      `'llit'` `0x6C6C6974`, stop the scan); an error status such as `kIOReturnOverrun` is not checked:
+      the length alone decides (0x48E6–0x48F8).
 - **[read] UAC endpoint request** (FX2 0x1AD6): `bmRequestType` 0xA2 or 0x22, `wValue` high byte 0x01
   (SAMPLING_FREQ_CONTROL), `wIndex` 0x82 or 0x06. **0xA2 (GET) returns the current rate as 3 bytes
   little-endian** (FX2 0x1C28); **0x22 (SET) is ACKed and ignored**. `bRequest` is not checked. Any other

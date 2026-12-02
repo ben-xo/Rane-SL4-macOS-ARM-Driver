@@ -59,6 +59,10 @@ Intel Mac.
 - The firmware version from `0x01` (`0x10` and `0x04`, from other Rane boxes, are not SL 4 commands).
 - The reported latency matches the measured round trip at 96 kHz too (the output stream's latency is
   0.6 ms, in place of 32 frames).
+- No stale audio at stream start: the box sends the end of the previous stream's audio again when
+  capture restarts, and sometimes a packet of an odd length; the driver discards a stream's first
+  millisecond of capture, and ignores packets that aren't whole frames of a size the box uses, as
+  Rane's driver does.
 - With a computer on the box's other USB port, the driver leaves the decks' routing to the clients
   instead of switching thru by itself at stream start and stop, at connect and after a replug (not yet
   tested with two computers).

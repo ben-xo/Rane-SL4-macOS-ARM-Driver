@@ -40,13 +40,12 @@ and on Aux (channel 9) at 96 kHz:
   of nominal against the Mac's.
 - **Channel order, thru, the rate switch**: as `docs/SL4-COMMANDS.md` gives them, each checked.
 - A rate change mid-stream: the stream stops and restarts at the new rate within about 180 ms.
-- **A short capture packet, in about 1 stream in 20 at either rate**: one packet that arrives with a
-  success status but far fewer frames than its neighbours (0, 1, 3 or 4 frames, against 5–7 or 11–13),
-  sometimes with another packet errored, early in the stream. Sent − captured then reaches 5–14 frames
-  before the clock tracking brings it back within about 2 s (debug build: 7 streams of about 135, at
-  48 and 96 kHz). `rtlat` missed clicks in such a stream (4 of 8 once at 96 kHz, and one of 4 with the
-  release build in `hwtest`'s IO buffer sizes test, which passed six times in a row when repeated).
-  Whether it is the USB link or the box is not known ("Still open").
+- **Stale and odd capture packets at stream start** (entry 9, fixed): every stream began with the end of
+  the previous stream's audio (5–12 frames of a tone after a stream that played one), and about 1 in 20
+  with an odd-length or overrun packet in its first 0.25 ms, which moved the timeline 5–14 frames until
+  the clock tracking brought it back within about 2 s (`rtlat` missed clicks in such streams). With the
+  first transfer discarded: no stale audio in any stream (`startcheck`), odd packets only in the
+  discarded transfer, sent − captured within 1 frame in 40 of 40 streams, and the same latency.
 
 ## What differs from the SL 2
 
@@ -82,10 +81,16 @@ slot's position in the buffer in the next two bytes, and `0x7E`/`0x81` in its to
 channel and frame: it works whether the box writes 0 in the pad byte (as the SL 2 does) or not. The ring
 is 131072 frames (1.36 s at 96 kHz).
 
-When capture starts, the box's FX2 sends two packets of stale buffer contents first (240 bytes each at
-48 kHz, 480 at 96 kHz; `docs/SL4-COMMANDS.md`, "Endpoint setup"): 0.25 ms of noise at the very start of a
-stream, before any client is likely to be reading. Not filtered (to check on hardware whether it is
-audible).
+**A stream's first capture transfer (1 ms) is discarded.** When capture starts (alternate setting 1),
+the box's FX2 sends two packets of its buffer's stale contents first (240 bytes each at 48 kHz, 480 at
+96 kHz; `docs/SL4-COMMANDS.md`, "Endpoint setup"): the end of the previous stream's audio, which clients
+heard as 0.25 ms of it again at the start of the next stream. In about 1 stream in 20, a packet of an odd
+length (e.g. 472 bytes) or one longer than the transfer asked for (`kIOReturnOverrun`) follows within the
+same millisecond. The timeline is placed on the first live packet after that, by its bus time, so the
+latency is unchanged. Throughout a stream, a packet that isn't whole frames within one of the nominal 6
+(or 12) is treated as errored and filled with silence at the nominal size (`cap_bytes_live`), the window
+Rane's kext keeps to (5–7 or 11–13 frames); the early reader leaves such a packet to the completion. Entry
+9 below.
 
 ### 3. Playback: deep schedule with late writes (`dp_*`)
 
@@ -255,6 +260,24 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      change, and the log says the routing was left alone. With one computer, `make hwtest` as before.
    - Found working on the Serato DJ Pro 5.1 bridge (by reading the code, not seen on a box). Not yet
      tested: it needs two computers on one box.
+9. **Every stream began with the end of the previous stream's audio, and about 1 in 20 with its input
+   and output 5–14 frames apart for 2 s.**
+   - Cause: selecting capture's alternate setting 1 makes the box's FX2 reset its endpoint and commit
+     two IN packets of its buffer's stale contents (FX2 0x140C–0x1475), the previous stream's last
+     12 frames (24 at 96 kHz). The driver selects it at every stream start, so every stream got them;
+     Rane's kext selects it once, when it loads. Sometimes a packet of backed-up data follows in the
+     same millisecond, of an odd length (472 bytes, 11.8 frames) or longer than the 520 bytes asked for
+     (`kIOReturnOverrun`): the driver counted its whole frames as audio, and could place the timeline on
+     it.
+   - Fix: the stream's first capture transfer is discarded, and the timeline placed on the next live
+     packet by its bus time (the latency is unchanged: 130 frames at 48 kHz before and after). A packet
+     that isn't whole frames within one of the nominal count is treated as errored, in the completion
+     and in the early read (`cap_bytes_live`), as Rane's kext ignores packets outside 5–7 or 11–13 frames.
+   - Found by logging each odd packet's position in the stream (debug build), then playing a tone and
+     starting a silent stream: 5–12 frames of the tone in 6 of 6.
+   - Test: `tools/latency/bin/startcheck "SL 4" <ch> 10` with the loopback cable (in `make hwtest
+     ARGS="--loopback"`): "0 of 10". Debug build: the "odd capture packet" log lines say "discarded at
+     stream start", and every stream's `DBG dp result` has sent − captured max 1 or 2 frames.
 
 ## Testing
 
@@ -268,16 +291,11 @@ Checked in the first session with a box ("Results"): streaming at both rates, th
 polarity and deck order, the early read, latency, the rate switch (idle and mid-stream), sleep and
 replugs, `sl4dump` and `sl4flash --check`. Left to check on a box:
 
-1. **The short capture packets early in a stream** ("Results"): where in the stream they come (a debug
-   log of the first odd packet's position would show it), and whether they follow the cable, the Mac's
-   port or the box, to tell a link problem from the box's. If it is the box's, a packet with a success
-   status but a length outside the nominal size ±1 could be treated as errored (filled at the nominal
-   size), so the timeline doesn't move.
-2. **Whether the capture pad byte is 0** (it doesn't matter to the driver; worth recording). Needs a
+1. **Whether the capture pad byte is 0** (it doesn't matter to the driver; worth recording). Needs a
    look at the raw capture bytes, which no tool shows.
-3. **Two computers on ports A and B**: the port status, `0x46`/`0x49`, Serato's bridge packets, and the
+2. **Two computers on ports A and B**: the port status, `0x46`/`0x49`, Serato's bridge packets, and the
    routing left to the clients while both are there (entry 8).
-4. **A real firmware update** with `sl4flash` (the box should stay recoverable over USB, per the
+3. **A real firmware update** with `sl4flash` (the box should stay recoverable over USB, per the
    analysis of Rane's code). With 1.02 the only firmware there is, it would only rewrite what is there.
-5. **Serato DJ Pro 2.5.5** with `SL4Api`, then Serato DJ Pro 4.x / 5.x on the driver directly.
-6. **An Intel Mac**, and Rane's own SL 4 control panel there.
+4. **Serato DJ Pro 2.5.5** with `SL4Api`, then Serato DJ Pro 4.x / 5.x on the driver directly.
+5. **An Intel Mac**, and Rane's own SL 4 control panel there.
