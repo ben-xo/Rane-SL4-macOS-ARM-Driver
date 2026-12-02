@@ -560,7 +560,6 @@ struct PairMeters: View {
             LabeledContent(PanelView.pairNames[pair]) {
                 StereoMeter(left: meters.levels[first + 2 * pair], right: meters.levels[first + 2 * pair + 1])
             }
-            .help(PanelView.channelOrderNote)
         }
     }
 }
@@ -601,10 +600,8 @@ struct PanelView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
     static let columnWidth: CGFloat = 440
-    /// The ten channels as stereo pairs, for inputs and outputs alike. Which pair is which deck has not
-    /// been checked on a box: this is the assumed order (pairs 1-4 = decks 1-4, 9/10 = Aux).
+    /// The ten channels as stereo pairs, for inputs and outputs alike: pairs 1-4 are decks 1-4, 9/10 Aux.
     static let pairNames = ["Deck 1 (1/2)", "Deck 2 (3/4)", "Deck 3 (5/6)", "Deck 4 (7/8)", "Aux (9/10)"]
-    static let channelOrderNote = "Channel order unverified: channels 1-8 are assumed to be decks 1-4 in pairs, and 9/10 Aux."
 
     @ViewBuilder
     private func connected(_ box: BoxState) -> some View {
@@ -760,7 +757,7 @@ struct PanelView: View {
         } header: {
             Text("Inputs")
         } footer: {
-            Text("The level of each input channel while an app is using the SL 4 (as its input or output device). With nothing using it the decks are on thru, and the box sends the computer no audio. The channel order (decks 1-4, then Aux) has not been checked on a box.")
+            Text("The level of each input channel while an app is using the SL 4 (as its input or output device). With nothing using it the decks are on thru, and the box sends the computer no audio.")
                 .foregroundStyle(.secondary)
         }
         Section {
@@ -792,7 +789,6 @@ struct PanelView: View {
                                         .frame(width: 52, alignment: .trailing)
                                 }
                             }
-                            .help(Self.channelOrderNote)
                         }
                     }
                 }

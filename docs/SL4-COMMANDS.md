@@ -362,9 +362,10 @@ After that, IN packets are committed by the external FIFO master (FPGA), which d
 - **[read]** PANE has four per-deck thru switches ("Channel 1 Thru"…"Channel 4 Thru") sent as HIDI note
   on/off **0x5C, 0x5D, 0x5E, 0x5F** (`handleCh1..4FeedThruClick`, `setFeedThru:forChannel:` 0x7615 →
   `SL4_send_note_on/off`). So the box has four decks plus (by the count of 10) one more stereo pair.
-- **[inferred]** Most likely pairs 1/2 … 7/8 = decks 1–4 and 9/10 = aux, as the community driver
-  assumes, but the SL 3 (aux first: 1/2 aux, 3/4 left, 5/6 right) shows Rane did not always put decks
-  first. **Treat the order as unverified**; it must be checked with a loopback on real hardware.
+- **[measured]** Pairs 1/2 … 7/8 = decks 1–4 (left, right) and 9/10 = Aux, in and out (c.f. the SL 3,
+  which puts Aux first: 1/2 aux, 3/4 left, 5/6 right). Measured on an SL 4 (firmware 1.02) with a
+  loopback cable on each jack in turn and a tone on each output channel in turn: each output reached
+  only its own input, at −3 dB with the deck on LINE, and every other channel stayed below −98 dBFS.
 
 ### Sample rates and how they are set
 

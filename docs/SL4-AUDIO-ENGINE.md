@@ -13,9 +13,8 @@ SL 4's protocol is in `docs/SL4-COMMANDS.md`.
 
 > **Fixing a playback or capture bug? Start here.**
 > 1. Build and install a debug driver: `make install DEBUG=1`, and the test tools: `make latency`.
-> 2. Connect a loopback cable from Deck 1 Out L to Deck 1 In L (channel 1, if the channel order is as
->    assumed: see "Channel order" in `docs/SL4-COMMANDS.md`), with deck 1's input switch on LINE
->    (`tools/latency/README.md`).
+> 2. Connect a loopback cable from Deck 1 Out L to Deck 1 In L (channel 1), with deck 1's input switch on
+>    LINE (`tools/latency/README.md`).
 > 3. Run `tools/latency/restartcheck.sh` and `tools/latency/dptest.sh 60`. Both print PASS or FAIL.
 > 4. Reproduce stalls and errors on demand with `tools/latency/bin/sl4dbg` (stall the USB queue, error capture
 >    packets), and read the driver's log with `tools/latency/logq.sh`.
@@ -84,8 +83,8 @@ is 133 and 234, slightly over at both rates (entry 7 below). Change them only to
 
 ### 4a. Output volume (`vol_*`)
 
-Master and mute, and one volume per output channel: elements 1–10, named Deck 1–4 and Aux (order
-unverified).
+Master and mute, and one volume per output channel: elements 1–10, named Deck 1–4 and Aux (the
+channel order, confirmed on a box).
 
 ### 5. Sample-rate changes
 

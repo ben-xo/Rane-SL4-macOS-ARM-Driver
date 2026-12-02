@@ -96,7 +96,6 @@ OPCION B (Con el asistente grafico RaneSL4-macOS-Universal.pkg):
     * Canales 5 y 6: Deck 3
     * Canales 7 y 8: Deck 4
     * Canales 9 y 10: Aux (Entrada / Salida Auxiliar)
-  AVISO: este orden de canales aun no se ha comprobado con una SL4 real.
 - Frecuencia de muestreo: la elige la propia SL4 (48 kHz o 96 kHz, con su
   control de 48/96 kHz), no el ordenador. El driver la sigue sola: para
   cambiarla, cambia el control en la SL4. No se puede cambiar desde

@@ -2672,7 +2672,7 @@ static bool vol_property_settable(AudioObjectID oid, AudioObjectPropertySelector
 }
 
 static OSStatus vol_get_property(AudioObjectID oid, AudioObjectPropertySelector s, UInt32 inSize, UInt32 *outSize, void *outData) {
-    /* The channel order (decks 1-4, then Aux) is not yet confirmed on an SL 4: see docs/SL4-COMMANDS.md. */
+    /* The channel order: decks 1-4, then Aux (docs/SL4-COMMANDS.md, "Channel order"). */
     static CFStringRef const names[1 + NCH] = {
         CFSTR("Output Volume"), CFSTR("Deck 1 Out L"), CFSTR("Deck 1 Out R"), CFSTR("Deck 2 Out L"),
         CFSTR("Deck 2 Out R"), CFSTR("Deck 3 Out L"), CFSTR("Deck 3 Out R"), CFSTR("Deck 4 Out L"),
@@ -3075,8 +3075,8 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             }
             case kAudioObjectPropertyElementName: {
-                /* Decks 1-4, then Aux: not yet confirmed on an SL 4 (its descriptors name the channels
-                   only "CH1".."CH10"; see docs/SL4-COMMANDS.md). */
+                /* Decks 1-4, then Aux, as measured through a loopback cable on each jack (its descriptors
+                   name the channels only "CH1".."CH10"; docs/SL4-COMMANDS.md, "Channel order"). */
                 static CFStringRef const inNames[NCH] = {
                     CFSTR("Deck 1 In L"), CFSTR("Deck 1 In R"), CFSTR("Deck 2 In L"), CFSTR("Deck 2 In R"),
                     CFSTR("Deck 3 In L"), CFSTR("Deck 3 In R"), CFSTR("Deck 4 In L"), CFSTR("Deck 4 In R"),

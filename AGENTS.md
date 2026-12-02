@@ -70,8 +70,8 @@ From Rane's binaries; none confirmed on a box yet (`docs/SL4-COMMANDS.md` gives 
 - Thru for decks 1–4 is notes `0x5C`–`0x5F` through `0x41` (Note On = thru), confirmed by `0x40` reports;
   `F0 17 04 F7` dumps their state and note `0x60`. Aux has no thru. Reports need `0x36` with `[5]` exactly 1.
 - The LINE/PHONO switches are not reported.
-- The channel order is not known: the descriptors say only "CH1".."CH10". The code assumes decks 1–4 on
-  channels 1–8 and Aux on 9–10.
+- The channel order: decks 1–4 on channels 1–8 (left, right) and Aux on 9–10, in and out. The
+  descriptors say only "CH1".."CH10"; the order was measured with a loopback cable on each jack.
 - The firmware version comes from HID `0x01` (1.02 is current); bcdDevice says running firmware (`0x0100`)
   or the updater (`0x9900`). The serial string `"RH.01.00"` is the same on every box.
 - The box doesn't check the `0x37` challenge (the FX2 answers it alone). The driver doesn't send it.
@@ -154,8 +154,8 @@ the design:
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
 - Install with `tools/install-sl4.sh` (needs `sudo`).
 - `make hwtest` runs the hardware tests in one go; read `tools/latency/README.md` for the setup.
-- Audio changes: a loopback cable from Deck 1 Out L to Deck 1 In L (channel 1, if the channel order is as
-  assumed; see `docs/SL4-COMMANDS.md`), with deck 1's input switch on LINE (PHONO's preamp clips the test
+- Audio changes: a loopback cable from Deck 1 Out L to Deck 1 In L (channel 1), with deck 1's input
+  switch on LINE (PHONO's preamp clips the test
   tones). Test at both of the box's rates, 48 and 96 kHz (set on the box). Then `tools/latency/dptest.sh` and
   `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have changed. Use the debug
   hooks (`sl4dbg stall`, `sl4dbg errpkts`) to reproduce stalls and errors instead of waiting for them.

@@ -13,7 +13,7 @@
 #      decks 1-4 between USB audio and analogue thru, the input safety offset setting, and the early
 #      capture read working;
 #   2. with --loopback (a cable from Deck 1 Out L to Deck 1 In L, channel 1 unless SL_LOOP_CH says
-#      otherwise: the channel order is not verified on an SL 4; the tests play clicks and a loud tone
+#      otherwise, e.g. 9 for Aux, which has no thru; the tests play clicks and a loud tone
 #      into that output, so pass it only when the cable is in): restarts, a glitch test (with no 0x37
 #      heartbeat sent), IO buffer sizes, the output volume and mute, the level meters, and in a debug
 #      build (installed with make install DEBUG=1) the glitch test under load, the capture packet
@@ -32,7 +32,7 @@ DEV="SL 4"
 SUBSYS=com.rane.sl4
 NCH=10                              # channels each way
 NDECKS=4                            # decks with analogue thru (Aux has none)
-LOOP=${SL_LOOP_CH:-1}               # the looped-back channel: 1 = Deck 1 L, if the channel order holds (the latency scripts read it too)
+LOOP=${SL_LOOP_CH:-1}               # the looped-back channel: 1 = Deck 1 L, 9 = Aux L (the latency scripts read it too)
 OTHER=$(( LOOP % 2 ? LOOP + 1 : LOOP - 1 ))   # the other side of the same deck, which nothing plays to
 WAIT_S=${HWTEST_WAIT:-120}          # how long to wait for a physical step
 
@@ -257,7 +257,7 @@ else
     # The line-level loopback signal clips the phono preamp. The SL 4 doesn't report its LINE/PHONO
     # switches, so this can't be checked: say so, and point at it if the first test fails.
     echo "   (Deck 1's LINE/PHONO switch must be on LINE: the SL 4 doesn't report it, so it isn't checked)"
-    echo "   (loopback on channel $LOOP: the SL 4's channel order is not verified; set SL_LOOP_CH if the cable is on another)"
+    echo "   (loopback on channel $LOOP: decks 1-4 are channels 1-8 in L/R pairs, Aux 9-10; set SL_LOOP_CH if the cable is on another)"
 
     # Every test here plays at full level: the user's output volume and mute are saved, set to 0 dB
     # and unmuted for the section, and put back at its end (by a trap if the script is interrupted).

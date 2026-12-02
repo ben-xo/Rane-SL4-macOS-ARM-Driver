@@ -24,17 +24,16 @@ adapting for another driver.
   rate, and the tests run at the rate the box is at. To test the other rate, flip the box's 48/96 kHz
   control and run them again (`ratetest.sh <device> <seconds>` and `make hwtest` can watch for the
   change while someone flips it).
-- **The channel order is not verified on hardware.** The driver assumes channels 1-2, 3-4, 5-6 and 7-8
-  are decks 1-4 (left, right) and 9-10 Aux, in and out. The tests default to channel 1 (Deck 1 Out L →
-  Deck 1 In L). If the clicks are not found on channel 1, find the channel the cable is on (play
-  `bin/chtone "SL 4" 5 <ch>` on each output in turn, and record with `bin/chrec`) and set `SL_LOOP_CH`
-  for the scripts and `make hwtest`.
+- **The channels**: 1-2, 3-4, 5-6 and 7-8 are decks 1-4 (left, right) and 9-10 Aux, in and out
+  (checked on a box with a loopback cable on each jack). The tests default to channel 1 (Deck 1 Out L →
+  Deck 1 In L); for another, set `SL_LOOP_CH` for the scripts and `make hwtest`. Aux (`SL_LOOP_CH=9`)
+  has no thru, so a cable left on it makes no feedback loop.
 
 ## Setup
 
 1. Build the tools: `make latency` (into `tools/latency/bin/`).
-2. Connect a **loopback cable** from Deck 1 Out L to Deck 1 In L: channel 1, if the channel order above
-   holds. Use nothing else on that output: the tools send clicks and a loud tone into it.
+2. Connect a **loopback cable** from Deck 1 Out L to Deck 1 In L: channel 1. Use nothing else on that
+   output: the tools send clicks and a loud tone into it.
 3. Set Deck 1's LINE/PHONO switch to **LINE**. A line-level signal into the phono preamp clips, and the
    glitch test then reports a glitch at its first analysed sample. The SL 4 does not report its
    LINE/PHONO switches, so no tool can check this: look at the switch.
