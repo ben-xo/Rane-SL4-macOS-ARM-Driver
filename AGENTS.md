@@ -167,7 +167,7 @@ the design:
   hooks (`sl4dbg stall`, `sl4dbg errpkts`) to reproduce stalls and errors instead of waiting for them.
 - Connect and status changes: unplug and replug while idle and while streaming; check Audio MIDI Setup
   and `sl4panel`.
-- Client changes: `sl4apitest` (both slices), Rane's SL 4 control panel (Intel Macs only), and Serato DJ Pro where possible.
-  Serato DJ Pro 4.x / 5.x use the driver directly; only 2.5.x loads `SL4Api`.
+- Client changes: `sl4apitest` (both slices), Rane's SL 4 control panel (Intel Macs only), and Serato DJ
+  Pro 2.5.5 where possible, which loads `SL4Api`.
 - When testing with someone at the hardware, ask for each physical step explicitly (connect the
   loopback, flip a switch, replug), and order the tests so they need the fewest of those steps.

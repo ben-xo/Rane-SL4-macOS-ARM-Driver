@@ -251,16 +251,16 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      start, back to thru at stream stop and at connect, the routing put back in the settle check and
      after a replug. The box has one routing for both ports, so with a computer on each, a stream
      starting or stopping here (or this Mac connecting) would switch decks the other computer is playing
-     through: Serato DJ Pro 5.1 starting up on the second computer, through its bridge, would put the
-     first computer's decks on thru.
+     through: a second computer starting its app would put the first computer's decks on thru. Each
+     computer on ports A and B should own its routing, changing it only when its own client asks.
    - Fix: while the box reports a computer on its other port (`0x45` at connect, `0x46`/`0x49`), the
      driver leaves the routing alone, as it does while a stream runs; changes a client asks for still go
      through. Each skipped step is logged ("left to the computer on the box's other USB port").
    - Test (needs both of a box's ports and two computers): with Serato on the other computer playing
      through decks 1–4, start and stop a stream on this Mac, connect and replug it: the THRU lamps don't
      change, and the log says the routing was left alone. With one computer, `make hwtest` as before.
-   - Found working on the Serato DJ Pro 5.1 bridge (by reading the code, not seen on a box). Not yet
-     tested: it needs two computers on one box.
+   - Found by reading the code while working on two computers sharing one box (not seen on a box). Not
+     yet tested: it needs two computers on one box.
 9. **Every stream began with the end of the previous stream's audio, and about 1 in 20 with its input
    and output 5–14 frames apart for 2 s.**
    - Cause: selecting capture's alternate setting 1 makes the box's FX2 reset its endpoint and commit
@@ -309,5 +309,5 @@ replugs, `sl4dump` and `sl4flash --check`. Left to check on a box:
    routing left to the clients while both are there (entry 8).
 3. **A real firmware update** with `sl4flash` (the box should stay recoverable over USB, per the
    analysis of Rane's code). With 1.02 the only firmware there is, it would only rewrite what is there.
-4. **Serato DJ Pro 2.5.5** with `SL4Api`, then Serato DJ Pro 4.x / 5.x on the driver directly.
+4. **Serato DJ Pro 2.5.5** with `SL4Api`: timecode control (its decks, thru and outputs are checked).
 5. **An Intel Mac**, and Rane's own SL 4 control panel there.

@@ -11,7 +11,7 @@ v1.4.0) ported to the SL 4, with the SL 4's protocol worked out from Rane's SL4 
 firmware 1.02 (`docs/SL4-COMMANDS.md`). **Tested on one SL 4** (firmware 1.02, its USB port B, an Apple
 Silicon Mac) at 48 and 96 kHz, and with Serato DJ Pro 2.5.5: `docs/SL4-AUDIO-ENGINE.md` gives the results
 ("Results") and what is left to check ("Still open"): two computers on ports A and B, a real firmware
-update, Serato DJ Pro 4.x / 5.x, and an Intel Mac.
+update, and an Intel Mac.
 
 ### Added
 - **The SL 2 driver's low-latency engine** in `SL4Device.driver`: deep-scheduled late-write playback,

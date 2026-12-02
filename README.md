@@ -15,10 +15,9 @@
 
 > ℹ️ **Tested on one SL 4** (firmware 1.02, on an Apple Silicon Mac) at 48 and 96 kHz: audio both ways,
 > thru, the channel order, the sample rate switch, latency, sleep and replugging, and Serato DJ Pro 2.5.5
-> (its decks, thru and all five outputs). **Not yet tested:** Serato's timecode control, Serato DJ Pro 4.x /
-> 5.x, two computers on the box's ports A and B at once, Intel Macs and firmware updates. If you try it,
-> please report what works and what doesn't (an issue with `sl4panel`'s output and the driver's log helps
-> most).
+> (its decks, thru and all five outputs). **Not yet tested:** Serato's timecode control, two computers on the
+> box's ports A and B at once, Intel Macs and firmware updates. If you try it, please report what works and
+> what doesn't (an issue with `sl4panel`'s output and the driver's log helps most).
 
 ---
 
@@ -67,8 +66,8 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 > ℹ️ **Probado con una SL 4** (firmware 1.02, en un Mac con Apple Silicon) a 48 y 96 kHz: audio en ambos
 > sentidos, thru, el orden de los canales, el interruptor de frecuencia, la latencia, reposo y desconexión, y
 > Serato DJ Pro 2.5.5 (sus decks, el thru y las cinco salidas). **Aún sin probar:** el control por timecode en
-> Serato, Serato DJ Pro 4.x / 5.x, dos ordenadores a la vez en los puertos A y B, Macs Intel y la actualización
-> del firmware. Si lo pruebas, cuéntanos qué funciona y qué no.
+> Serato, dos ordenadores a la vez en los puertos A y B, Macs Intel y la actualización del firmware. Si lo
+> pruebas, cuéntanos qué funciona y qué no.
 
 ### ¿Qué es este proyecto?
 Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los nuevos sistemas macOS, las míticas tarjetas **Rane SL 4** quedaron sin soporte oficial porque el driver original de Rane dependía de una extensión de kernel antigua (`SL4.10.9.kext`) para procesadores Intel.
