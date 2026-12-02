@@ -31,6 +31,7 @@ Intel Mac.
 - **Output volume and mute**, master and per channel (10), in the driver.
 - **SL 4 Control Panel.app** (macOS 13+): thru for decks 1–4, level meters, output volume, the sample
   rate, the USB ports, the input safety offset, and the firmware version in red when older than 1.02.
+  Its icon, and the installer's background, are the SL 4's front and top panels as they are on the box.
 - **Firmware tools** (`tools/firmware/`): `extract-sl4-firmware.py` (from Rane's `RaneSL4_2.0.1f1.pkg`
   or its SL4Api, validated as Rane's `IsValidFirmwareImage` does), `sl4flash` (Rane's update
   sequence), and `sl4dump` (read-only status, and the flash summary table of a box in its updater).
