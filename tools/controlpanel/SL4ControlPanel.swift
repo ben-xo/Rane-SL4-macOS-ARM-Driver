@@ -26,7 +26,8 @@ enum SL4Driver {
     static let vendorID = 0x1cc5
     /// The SL 4, and the same box under its alternate product ID (after HID 0x1a).
     static let productIDs = [0x000F, 0x0010]
-    /// The newest SL 4 firmware Rane released: 1.02, the image in its 2.0.1f1 driver.
+    /// The last SL 4 firmware Rane released: 1.02, the image in every SL 4 driver it published
+    /// (tools/firmware/README.md).
     static let latestFirmware = (major: 1, minor: 2)
 
     static let decks = 4

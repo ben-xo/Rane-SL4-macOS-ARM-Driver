@@ -630,6 +630,11 @@ refout=**true** (−0x38/−0x37), xorout=**0xFFFFFFFF** (−0x30). That is plai
   Firmware* only if embedded > device (major, then minor) [read prefPane 0x6d9e–0x6de1]. The button
   runs `SL4_set_update_firmware_from_embedded` on a pthread [prefPane `handleUpdateFirmwareButton:` 0x7a5a, pthread_create 0x7aec; `doFirmwareUpdate` call 0x828d]. There is no
   downgrade path in the UI.
+- **1.02 is the last firmware Rane published** [read]: every SL 4 driver on Rane's download page, in the
+  Wayback Machine's copies of `dj.rane.com/support/downloads` from 2014 to 2019, embeds the same image
+  byte for byte: Mac 1.0.3f1 (12 Dec 2014), Mac 2.0.1f1 (19 Jul 2016) and Windows ASIO 1.0.3f2 (5 Sep
+  2014, in `RaneAsioSL4.dll`). `tools/firmware/README.md` lists them. The box's build stamp
+  (`0x01` reply[7..10], `4d46f2ac` on a box with 1.02) is 31 January 2011 as a Unix time.
 
 #### CPU / flash map
 
