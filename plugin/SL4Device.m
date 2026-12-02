@@ -42,7 +42,7 @@
 #include <math.h>
 
 #ifndef SL4_VERSION
-#define SL4_VERSION  "1.4.0"
+#error "SL4_VERSION is set by the Makefile, from VERSION"
 #endif
 #define VID          0x1cc5
 #define PID          0x000f
