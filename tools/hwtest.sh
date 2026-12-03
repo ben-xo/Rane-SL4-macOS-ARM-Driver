@@ -19,8 +19,16 @@
 #      mute, the level meters, and in a debug build (installed with make install DEBUG=1) the glitch
 #      test under load, the capture packet sizes, the early capture read and the fault hooks;
 #   3. unless --no-physical: steps for a person at the box (flip the box's 48/96 kHz control and back,
-#      sleep and wake the Mac, unplug and replug while idle and while a stream runs). The script prints
-#      what to do and waits until it sees the change, so nothing needs typing.
+#      sleep and wake the Mac, unplug and replug while idle and while a stream runs), all of them last,
+#      behind one gate. The script prints the whole sequence at the start and again at the gate, and
+#      waits at the gate until someone is at the box: Enter on this terminal, or `touch` the ready file
+#      it names. HWTEST_AT_BOX=1 skips the gate; HWTEST_GATE_WAIT (default 900 s) is how long it waits
+#      there before skipping the steps. After the gate, each step waits until it sees the change, so
+#      nothing more needs typing.
+#
+# Every instruction for a person is one line in the format shared by the SL and Sixty test scripts, for
+# a watcher to grep: `>>> [PROMPT <id> wait=<n>s] <text>` (or wait=none), any hint on the next line. <id>
+# is a stable step id (e.g. phys.replug.idle.unplug). HWTEST_WAIT (default 120 s) is each step's wait.
 #
 # Exit status 0 = nothing failed. The full output goes to a log file, named at the end.
 set -u
@@ -35,6 +43,8 @@ NDECKS=4                            # decks with analogue thru (Aux has none)
 LOOP=${SL_LOOP_CH:-1}               # the looped-back channel: 1 = Deck 1 L, 9 = Aux L (the latency scripts read it too)
 OTHER=$(( LOOP % 2 ? LOOP + 1 : LOOP - 1 ))   # the other side of the same deck, which nothing plays to
 WAIT_S=${HWTEST_WAIT:-120}          # how long to wait for a physical step
+GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the gate waits for someone at the box
+READY_FILE="${TMPDIR:-/tmp}"; READY_FILE="${READY_FILE%/}/sl4-hwtest-ready"   # `touch` it to pass the gate
 
 LOOPBACK=0; PHYSICAL=1
 for a in "$@"; do
@@ -72,6 +82,52 @@ wait_until() {   # <description> <command...>: poll every half second, up to WAI
 }
 not() { ! "$@"; }
 running() { echo "      ... $1"; }   # before a test that takes a while, so the script never looks stuck
+# <id> <instruction> [seconds|none] [hint]: one instruction for the person at the box, in the shared prompt
+# format, and always its hint on the next line (by default: nothing to type, the run sees the change).
+act() {
+    local w=${3:-$WAIT_S}
+    [ "$w" = none ] || w="${w}s"
+    printf '>>> [PROMPT %s wait=%s] %s\n' "$1" "$w" "$2"
+    printf '    (%s)\n' "${4:-nothing to type: the run carries on when it sees the change}"
+}
+
+# <id> <instruction> <seconds>: an instruction the run can't see done, answered by Enter on this terminal
+# or by touching the ready file. 0 = answered, 1 = no answer within the wait.
+ack_wait() {
+    rm -f "$READY_FILE"
+    act "$1" "$2" "$3" "answer: press Enter here, or run: touch $READY_FILE"
+    local t=0
+    while [ $t -lt "$3" ]; do
+        [ -e "$READY_FILE" ] && { rm -f "$READY_FILE"; return 0; }
+        if [ -t 0 ]; then read -r -t 1 && return 0; else sleep 1; fi
+        t=$((t + 1))
+    done
+    return 1
+}
+
+# The box's own labels, for the prompts: the socket pairs are printed 1, 2, 3, 4 and AUX; the USB sockets
+# A and B; the rate switch SAMPLE RATE, with positions 96 and 48.
+loop_pair() { [ $(( (LOOP + 1) / 2 )) = 5 ] && echo AUX || echo $(( (LOOP + 1) / 2 )); }
+usb_port() { local p; p=$(field 'USB Port'); echo "${p:-A or B}"; }
+
+# The steps at the box, in order, as one list: printed at the start and at the gate.
+physical_plan() {
+    local other=$([ "$(rate_now)" = 96000 ] && echo 48 || echo 96)
+    local here=$([ "$other" = 96 ] && echo 48 || echo 96)
+    echo "   Steps at the box, at the end of the run (each waits up to ${WAIT_S} s; about 3 min in all):"
+    echo "     1. Unplug the loopback cable from the SL 4's $(loop_pair) sockets, if one is in."
+    echo "     2. The SAMPLE RATE switch, on the back of the SL 4, to $other; when asked, back to $here."
+    echo "     3. Put the Mac to sleep (Apple menu > Sleep), wait about 15 s, then wake it."
+    echo "     4. Unplug the USB cable from the SL 4's USB $(usb_port) socket; when asked, plug it back in there."
+    echo "     5. The same again, while a stream runs."
+}
+
+# Wait until someone is at the box: Enter on this terminal, or the ready file. 0 = go, 1 = nobody came.
+at_box_gate() {
+    [ "${HWTEST_AT_BOX:-0}" = 1 ] && return 0
+    physical_plan
+    ack_wait phys.gate "Ready at the box? The steps above follow, one at a time." "$GATE_S"
+}
 
 driver_log_since() {   # <start time> <grep pattern>: the driver's log lines since then
     sleep 1
@@ -174,6 +230,11 @@ if "$B/sl4dbg" errpkts 0 >/dev/null 2>&1; then BUILD=debug; else BUILD=release; 
 RATE=$(rate_now)
 echo "driver: $BUILD build; firmware $(field 'Firmware Ver'); serial $(field 'Serial Number'); ${RATE:-?} Hz (set on the box)"
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
+if [ $PHYSICAL = 1 ]; then
+    echo
+    physical_plan
+    echo "   Everything before them runs by itself; the run stops at a gate before step 1."
+fi
 echo
 
 # ---------------------------------------------------------------------------- 1. the box only
@@ -481,29 +542,38 @@ else
         record SKIP "fault hook: errored capture packets" "release build (make install DEBUG=1)"
     fi
     [ $have_volume = 1 ] && restore_volume
-    # With nothing streaming the decks are on analogue thru, which connects each deck's input to its
-    # output inside the box: with the loopback cable still in, that is a feedback loop.
-    echo "   >>> Unplug the loopback cable now: with the deck on thru it makes a feedback loop."
 fi
 echo
 
 # ---------------------------------------------------------------------------- 3. physical steps
 
 echo "== 3. steps at the box"
+PHYSICAL_TESTS=("box's rate control followed" "thru and rate after the Mac sleeps" "unplug and replug, idle" "volume and mute survive a replug" "unplug and replug, mid-stream")
+if [ $PHYSICAL = 1 ] && ! at_box_gate; then
+    echo "      nobody at the box within ${GATE_S} s: skipping its steps"
+    PHYSICAL=0; SKIP_WHY="nobody at the box within ${GATE_S} s"
+fi
 if [ $PHYSICAL = 0 ]; then
-    for t in "box's rate control followed" "thru and rate after the Mac sleeps" "unplug and replug, idle" "volume and mute survive a replug" "unplug and replug, mid-stream"; do
-        record SKIP "$t" "--no-physical"
+    for t in "${PHYSICAL_TESTS[@]}"; do
+        record SKIP "$t" "${SKIP_WHY:---no-physical}"
     done
 else
+    # With nothing streaming the decks are on analogue thru, which connects each deck's input to its
+    # output inside the box: with the loopback cable still in, that is a feedback loop.
+    if [ $LOOPBACK = 1 ]; then
+        ack_wait phys.loopback.unplug "Unplug the loopback cable from the SL 4's $(loop_pair) sockets (with the decks on thru it makes a feedback loop)." "$WAIT_S" ||
+            echo "      no answer within ${WAIT_S} s: carrying on"
+    fi
+
     # The box's 48/96 kHz control: the box reports the change (0x4B) and switches its clock, and the
     # device must follow it both ways, the status showing the device and the box at the new rate. It
     # ends where it started. (An optional step: the rest of the tests don't depend on it.)
     first=$([ "$(rate_now)" = 96000 ] && echo 48000 || echo 96000)
     second=$([ $first = 96000 ] && echo 48000 || echo 96000)
     start=$(now)
-    echo "   >>> Set the box's SAMPLE RATE switch (on its back) to $((first / 1000)) kHz."
+    act phys.rate.flip "Set the SAMPLE RATE switch, on the back of the SL 4, to $((first / 1000))."
     if wait_until "the device at $first Hz" rate_is $first; then
-        echo "   >>> Set it back to $((second / 1000)) kHz."
+        act phys.rate.back "Set the SAMPLE RATE switch back to $((second / 1000))."
         if wait_until "the device at $second Hz" rate_is $second; then
             changes=$(driver_log_since "$start" 'Sample rate changed to' | wc -l | tr -d ' ')
             record PASS "box's rate control followed" "$second -> $first -> $second Hz; $changes rate changes logged"
@@ -526,7 +596,7 @@ else
         pm_events() { pmset -g log | grep -E '^[0-9-]+ [0-9:]+ [+-][0-9]{4} (Sleep|Wake) {2,}' | cut -c27-31; }
         sleeps0=$(pm_events | grep -c Sleep)
         start=$(now)
-        echo "   >>> Put the Mac to sleep (Apple menu > Sleep). Wait about 15 s, then wake it."
+        act phys.sleep "Put the Mac to sleep (Apple menu > Sleep). Wait about 15 s, then wake it."
         slept=0
         for i in $(seq 1 $((WAIT_S / 2))); do
             sleep 2; ev=$(pm_events)
@@ -558,9 +628,10 @@ else
     else
         have_volume=0
     fi
-    echo "   >>> Unplug the SL 4's USB cable."
+    port=$(usb_port)
+    act phys.replug.idle.unplug "Unplug the USB cable from the SL 4's USB $port socket."
     if wait_until "the box to go" not connected; then
-        echo "   >>> Plug it back in (into the same port on the box)."
+        act phys.replug.idle.plug "Plug it back into the SL 4's USB $port socket."
         if wait_until "the box to return" connected && wait_until "every deck on thru" all_thru; then
             record PASS "unplug and replug, idle"
             if [ $have_volume = 1 ]; then
@@ -586,13 +657,15 @@ else
     # stream starts after the replug.
     caud=$(pgrep -x coreaudiod)
     start=$(now)
-    "$B/chrec" "$DEV" 60 "${TMPDIR:-/tmp}/sl4-hwtest-chrec.wav" >/dev/null 2>&1 &
+    # The stream lasts as long as the prompt waits, so an unplug at any time within the wait is seen.
+    "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/sl4-hwtest-chrec.wav" >/dev/null 2>&1 &
     rec=$!
     sleep 2
-    echo "   >>> A stream is running: unplug the SL 4's USB cable."
+    port=$(usb_port)
+    act phys.replug.stream.unplug "A stream is running: unplug the USB cable from the SL 4's USB $port socket."
     if wait_until "the box to go" not connected; then
         kill $rec 2>/dev/null; wait $rec 2>/dev/null
-        echo "   >>> Plug it back in (into the same port on the box)."
+        act phys.replug.stream.plug "Plug it back into the SL 4's USB $port socket."
         wait_until "the box to return" connected && wait_until "every deck on thru" all_thru
         back=$?
         # A new stream after the replug.
