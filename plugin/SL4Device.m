@@ -42,7 +42,7 @@
 #include <math.h>
 
 #ifndef SL4_VERSION
-#define SL4_VERSION  "1.3.0"
+#error "SL4_VERSION is set by the Makefile, from VERSION"
 #endif
 #define VID          0x1cc5
 #define PID          0x000f
@@ -154,7 +154,10 @@ static os_log_t g_log;
 static uint32_t dbg_capdelay_hist[24];   /* capture handler time - bus start of its frame: 0.5 ms bins from -2 ms */
 static double   dbg_capdelay_min, dbg_capdelay_max, dbg_capstamp_min, dbg_capstamp_max;
 static uint32_t dbg_cap_pkt_err;         /* capture packets dropped: error status or impossible length */
+static uint32_t dbg_cap_pkt_odd;         /* of those, ones with a success status that aren't live audio (cap_bytes_live) */
 static uint32_t dbg_cap_pkt_frames[PKT_MAX / FRAME_BYTES + 1];   /* good capture packets by frames carried */
+static uint64_t dbg_cap_fc0;             /* USB frame of the stream's first completed capture transfer */
+static uint32_t dbg_cap_odd_logged;      /* odd capture packets logged this stream (dbg_cap_odd_log) */
 static _Atomic uint32_t dbg_dp_written, dbg_dp_late, dbg_dp_unscheduled;   /* WriteMix samples, IO thread */
 /* The HAL's WriteMix calling pattern (see SL4_DoIOOperation): thread switches, concurrent calls,
    and samples written to positions already written */
@@ -173,8 +176,9 @@ static void dbg_reset(void) {
     dbg_er_reset();
     memset(dbg_capdelay_hist, 0, sizeof dbg_capdelay_hist);
     dbg_capdelay_min = dbg_capstamp_min = 1e9; dbg_capdelay_max = dbg_capstamp_max = -1e9;
-    dbg_cap_pkt_err = 0;
+    dbg_cap_pkt_err = 0; dbg_cap_pkt_odd = 0;
     memset(dbg_cap_pkt_frames, 0, sizeof dbg_cap_pkt_frames);
+    dbg_cap_fc0 = 0; dbg_cap_odd_logged = 0;
     dbg_dp_written = dbg_dp_late = dbg_dp_unscheduled = 0;
     dbg_wm_thread_switches = dbg_wm_concurrent = dbg_wm_rewritten = 0;
     dbg_wm_last_thread = dbg_wm_high = 0;
@@ -321,6 +325,19 @@ static UInt32 out_safety_frames(void) {
 static UInt32 out_latency_frames(void) {
     return (UInt32)(DP_OUT_LATENCY_MS * g_sr / 1000.0 + 0.5);
 }
+/* The rest of the round trip, in the box (codecs, FPGA, FX2), reported so that a client's total (device
+   and stream latency, both ways) matches the round trip measured through a loopback cable (rtlat),
+   slightly over rather than under: IN_DEVICE_LATENCY_FRAMES as the input's device latency and
+   OUT_STREAM_LATENCY_MS as the output stream's latency. Part of it is fixed in time rather than in
+   frames, so the output stream's share is in milliseconds. [measured: an SL 4 with firmware 1.02, on its
+   USB port B, connected directly to an Apple Silicon Mac, rtlat through a loopback cable, debug build]
+   The latency the HAL's timestamps don't account for is 130 frames at 48 kHz and 225 at 96 kHz; the
+   reported total is 72 + 32 + 29 = 133 and 144 + 32 + 58 = 234. */
+#define IN_DEVICE_LATENCY_FRAMES 32
+#define OUT_STREAM_LATENCY_MS    0.6
+static UInt32 out_stream_latency_frames(void) {
+    return (UInt32)(OUT_STREAM_LATENCY_MS * g_sr / 1000.0 + 0.5);
+}
 static _Atomic uint64_t g_total_cap_frames = 0;
 static _Atomic uint64_t g_total_play_frames = 0;
 static _Atomic uint64_t g_zts_seed = 1;     /* GetZeroTimeStamp seed: bumped when the timeline changes */
@@ -381,12 +398,27 @@ static IOUSBHostDevice    *g_dev;
 static IOUSBHostInterface *g_play, *g_cap, *g_hid;
 static IOUSBHostPipe      *g_ppipe, *g_cpipe, *g_hpipe_in, *g_hpipe_out;
 
+/* Each isochronous transfer's transaction list sits in its own 256-byte block, aligned to 256 bytes,
+   so no list crosses a memory page (256 divides every page size). macOS's XHCI driver can panic the
+   Mac writing a completion into the part of a list that is on the next page
+   (AppleUSBXHCIIsochronousRequest::update, macOS 27.0.1): see the bug catalogue, entry 11.
+   tools/check-txlists.sh checks the built binary. */
+#define TX_LIST_BYTES 256
+typedef struct {
+    IOUSBHostIsochronousTransaction t[TX_LIST_BYTES / sizeof(IOUSBHostIsochronousTransaction)];
+} __attribute__((aligned(TX_LIST_BYTES))) TxList;
+_Static_assert(sizeof(TxList) == TX_LIST_BYTES, "a transaction list is one aligned block");
+_Static_assert(PLAY_PKTS <= sizeof(((TxList *)0)->t) / sizeof(IOUSBHostIsochronousTransaction) &&
+               CAP_PKTS <= sizeof(((TxList *)0)->t) / sizeof(IOUSBHostIsochronousTransaction),
+               "a transfer's transactions fit in one block");
+
 /* Isoch transfer pools */
 typedef struct {
     NSMutableData *buf;
-    IOUSBHostIsochronousTransaction *tx;
+    IOUSBHostIsochronousTransaction *tx;   /* g_cap_tx[i].t */
 } IsoXfer;
 static IsoXfer g_cap_xf[CAP_NXF];
+static TxList g_cap_tx[CAP_NXF];           /* the capture transfers' transaction lists */
 static uint64_t g_cap_xf_frame[CAP_NXF];   /* USB frame each capture transfer was scheduled for */
 static uint64_t g_cap_frame = 0;
 
@@ -862,7 +894,7 @@ static _Atomic uint64_t g_dp_x0, g_dp_F0;     /* current anchor: first position 
 static _Atomic uint64_t g_dp_newest;          /* newest published frame: where WriteMix starts looking */
 
 /* The schedule's bookkeeping, used only on g_q (reset by usb_open_all before capture starts). */
-static IOUSBHostIsochronousTransaction g_dp_tx[DP_SLOTS][PLAY_PKTS];
+static TxList   g_dp_tx[DP_SLOTS];            /* each slot's transaction list (TxList: one aligned block) */
 static bool     g_dp_started;
 static uint64_t g_dp_next_frame, g_dp_next_pos, g_dp_sent_cum, g_dp_in_cum;
 static double   g_dp_acc, g_dp_err;
@@ -986,7 +1018,7 @@ static void dp_submit(int slot, uint32_t gen) {
         for (int k = 0; k < PLAY_PKTS; k++) {
             int n = dp_packet_frames();
             e->off[k] = off;
-            g_dp_tx[slot][k] = (IOUSBHostIsochronousTransaction){
+            g_dp_tx[slot].t[k] = (IOUSBHostIsochronousTransaction){
                 .requestCount = (uint32_t)(n * FRAME_BYTES), .offset = (uint32_t)(k * PKT_MAX) };
             off += n;
         }
@@ -998,7 +1030,7 @@ static void dp_submit(int slot, uint32_t gen) {
 
         /* Queue it for frame f; its completion queues this slot again at the far end. */
         NSError *err = nil;
-        BOOL ok = [g_ppipe enqueueIORequestWithData:g_dp_data[slot] transactionList:g_dp_tx[slot]
+        BOOL ok = [g_ppipe enqueueIORequestWithData:g_dp_data[slot] transactionList:g_dp_tx[slot].t
                                transactionListCount:PLAY_PKTS firstFrameNumber:f
                                             options:IOUSBHostIsochronousTransferOptionsNone error:&err
                                   completionHandler:^(IOReturn st, IOUSBHostIsochronousTransaction *done) {
@@ -1250,6 +1282,8 @@ static void meter_take(pid_t pid, Float32 out[2 * NCH]) {
  * what the box clocked, and the audio that follows lands at its own timeline position.
  * ============================================================================ */
 static uint64_t g_cap_next_fc;          /* USB frame the next capture completion should cover (g_q) */
+static int      g_cap_start_left;       /* capture transfers still to discard at stream start (g_q; see cap_complete) */
+static bool cap_bytes_live(uint32_t bytes);
 static double   g_cap_fill_frac;        /* fraction of a frame carried between silence fills (g_q) */
 static _Atomic uint64_t g_cap_head;     /* timeline position just past the last frame written to the ring */
 #define CAP_VALID_SPAN (RING_FRAMES / 2)   /* ReadInput trusts positions this far behind the head */
@@ -1485,6 +1519,8 @@ static void cap_read_early(void) {
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_by_kernel_count, 1, memory_order_relaxed));
         }
         if (n == 0) break;
+        /* Not live audio at this rate: the completion fills it with silence (cap_bytes_live). */
+        if (!cap_bytes_live((uint32_t)n * FRAME_BYTES)) break;
         if (cc && (int)(cc / FRAME_BYTES) != n) {   /* the kernel's count disagrees: let the completion decide */
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_cc_differs, 1, memory_order_relaxed));
             break;
@@ -1510,6 +1546,19 @@ static void cap_read_early(void) {
     atomic_store_explicit(&g_cap_early_head, g_er_pos, memory_order_release);
 out:
     atomic_store_explicit(&g_er_busy, false, memory_order_release);
+}
+
+/* Whether a capture packet of this many bytes is live audio at the stream's rate: whole frames, and
+   within one frame of the nominal count (6 at 48 kHz, so 5-7; 12 at 96 kHz, so 11-13), where the box's
+   packet boundaries jitter against its clock. Anything else is not: a packet of backed-up data at a
+   stream's start (an odd length such as 472 bytes, or none), or the empty one a rate change leaves.
+   (The stale packets the box sends when capture starts are whole frames of the nominal size: only the
+   discard in cap_complete keeps them out.) Rane's kext takes the same frame counts as audio
+   (docs/SL4-COMMANDS.md, "Sample rates and how they are set"). */
+static bool cap_bytes_live(uint32_t bytes) {
+    if (bytes % FRAME_BYTES) return false;
+    int n = (int)(bytes / FRAME_BYTES), nom = (int)(g_sr / 8000.0 + 0.5);
+    return n >= nom - 1 && n <= nom + 1;
 }
 
 /* Write n frames of silence into the ring from timeline position pos (at most the ring's size). */
@@ -1546,6 +1595,23 @@ static void early_read_judge(void) {
 
 static void cap_submit(int idx, uint32_t gen);
 
+#if SL4_DEBUG
+/* Log a capture packet that is errored, or not live audio (cap_bytes_live): where it came in the
+   stream, its neighbours in its transfer, and how many frames had been captured before it. At most 8
+   per stream. */
+static void dbg_cap_odd_log(const IOUSBHostIsochronousTransaction *done, int k, uint64_t fc, uint64_t frames_before,
+                            const char *what) {
+    if (dbg_cap_odd_logged >= 8) return;
+    dbg_cap_odd_logged++;
+    int prev = k > 0 ? (int)(done[k - 1].completeCount / FRAME_BYTES) : -1;
+    int next = k + 1 < CAP_PKTS ? (int)(done[k + 1].completeCount / FRAME_BYTES) : -1;
+    double ms = dbg_cap_fc0 ? (double)(fc - dbg_cap_fc0) + k / 8.0 : -1;
+    DBG_LOG("DBG odd capture packet (%{public}s): %u bytes, status 0x%x, at %.3f ms into the stream (USB frame %llu "
+            "microframe %d of %d), neighbours %d / %d frames, %llu frames captured before it",
+            what, done[k].completeCount, done[k].status, ms, fc, k, CAP_PKTS, prev, next, frames_before);
+}
+#endif
+
 /* A capture transfer for USB frame fc completed: put its frames in the ring, keep the clock and the
    playback steering up to date, and queue the transfer again. */
 static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *done, uint32_t gen) {
@@ -1574,12 +1640,27 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
 #endif
     uint64_t before = atomic_load_explicit(&g_total_cap_frames, memory_order_relaxed);   /* frames captured so far */
 
-    /* First capture of the stream: place this transfer's first good frame on the timeline (a
-       transfer with no good packet places nothing; the next one tries again). */
+    /* The stream's first capture transfer is discarded. When capture starts (alternate setting 1),
+       the box's FX2 sends two packets of its buffer's stale contents first, the end of the previous
+       stream's audio (docs/SL4-COMMANDS.md, "Endpoint setup in the FX2"); sometimes a packet of
+       backed-up data of an odd length, or one too long for the transfer (kIOReturnOverrun), follows
+       within the same millisecond. None of it is live audio. */
+    if (before == 0 && g_cap_start_left > 0) {
+        g_cap_start_left--;
+#if SL4_DEBUG
+        if (!dbg_cap_fc0) dbg_cap_fc0 = fc;
+        for (int k = 0; k < CAP_PKTS; k++)
+            if (done[k].status != kIOReturnSuccess || !cap_bytes_live(done[k].completeCount))
+                dbg_cap_odd_log(done, k, fc, 0, "discarded at stream start");
+#endif
+        cap_submit(idx, gen);
+        return;
+    }
+    /* First capture of the stream after that: place this transfer's first live packet on the
+       timeline (a transfer with none places nothing; the next one tries again). */
     if (before == 0) {
         int k = 0;
-        while (k < CAP_PKTS && !(done[k].status == kIOReturnSuccess && done[k].completeCount >= FRAME_BYTES &&
-                                 done[k].completeCount <= PKT_MAX)) k++;
+        while (k < CAP_PKTS && !(done[k].status == kIOReturnSuccess && cap_bytes_live(done[k].completeCount))) k++;
         if (k == CAP_PKTS) { cap_submit(idx, gen); return; }
         clk_first_capture(usb_frame_time((double)fc + k / 8.0));
         g_cap_next_fc = fc;
@@ -1607,16 +1688,19 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
     /* Each packet: convert its frames into the ring, or fill an errored one with silence. */
     const uint8_t *b = g_cap_xf[idx].buf.bytes;
     for (int k = 0; k < CAP_PKTS; k++) {
-        /* An errored packet, or an impossible length (a completion can report a completeCount far
-           above the packet size, e.g. 0xFFFFFE00): the frame loop must never run past the
-           520-byte packet, and the box clocked a packet's worth of frames regardless. */
-        bool bad = done[k].status != kIOReturnSuccess || done[k].completeCount > PKT_MAX;
+        /* An errored packet, or one that isn't live audio at this rate (cap_bytes_live; this also
+           keeps out an impossible completeCount such as 0xFFFFFE00, so the frame loop never runs past
+           the 520-byte packet): the box clocked a packet's worth of frames regardless. */
+        bool bad = done[k].status != kIOReturnSuccess || done[k].completeCount > PKT_MAX ||
+                   !cap_bytes_live(done[k].completeCount);
 #if SL4_DEBUG
         if (!bad && dbg_take_err_pkt()) bad = true;   /* test hook 0xF4 */
 #endif
         if (!ts) ts = usb_frame_time((double)fc + k / 8.0);
         if (bad) {
             DBG_DO(dbg_cap_pkt_err++);
+            DBG_DO(if (done[k].status == kIOReturnSuccess && !cap_bytes_live(done[k].completeCount)) dbg_cap_pkt_odd++);
+            DBG_DO(dbg_cap_odd_log(done, k, fc, before + got, "errored or not live"));
             uint64_t n = cap_frames_in(1);
             cap_fill_silence(ring_pos + got, n);
             got += n;
@@ -1966,7 +2050,7 @@ static bool usb_open_all(void) {
     }
     for (int i = 0; i < CAP_NXF; i++) {
         if (!g_cap_xf[i].buf) g_cap_xf[i].buf = [NSMutableData dataWithLength:CAP_PKTS * PKT_MAX];
-        if (!g_cap_xf[i].tx)  g_cap_xf[i].tx  = calloc(CAP_PKTS, sizeof(IOUSBHostIsochronousTransaction));
+        g_cap_xf[i].tx = g_cap_tx[i].t;
         g_cap_bytes[i] = g_cap_xf[i].buf.mutableBytes;
         atomic_store(&g_cap_tag[i], 0);
     }
@@ -1994,6 +2078,7 @@ static bool usb_open_all(void) {
     atomic_store(&g_cap_prog_last_pos, 0);
     for (int i = 0; i < CAP_MAP_N; i++) atomic_store(&g_cap_idx_of[i], -1);
     g_cap_next_fc = 0;
+    g_cap_start_left = 1;   /* the first transfer: stale and backed-up data (cap_complete) */
     g_cap_fill_frac = 0;
     clk_reset();
     atomic_store(&g_total_cap_frames, 0);
@@ -2024,7 +2109,7 @@ static void usb_stop_streaming(bool box_attached) {
             dbg_dp_enq_fail, dbg_dp_resync, g_dp_err, dbg_dp_err_max);
     {
         const uint32_t *c = dbg_capdelay_hist;
-        char hb[600]; int o = 0;
+        char hb[600] = ""; int o = 0;
         for (int i = 0; i < 24; i++)
             if (c[i]) o += snprintf(hb + o, sizeof hb - o, " %+.1f:%u", -2.0 + 0.5 * i, c[i]);
         DBG_LOG("DBG capture handler vs bus start of its frame (ms, bin start:count):%{public}s | "
@@ -2033,10 +2118,11 @@ static void usb_stop_streaming(bool box_attached) {
     }
     dbg_er_log("result");
     {
-        char pb[200]; int o = 0;
+        char pb[200] = ""; int o = 0;
         for (int i = 0; i <= PKT_MAX / FRAME_BYTES; i++)
             if (dbg_cap_pkt_frames[i]) o += snprintf(pb + o, sizeof pb - o, " %d:%u", i, dbg_cap_pkt_frames[i]);
-        DBG_LOG("DBG capture packet sizes at %.0f Hz (frames:packets):%{public}s", g_sr, pb);
+        DBG_LOG("DBG capture packet sizes at %.0f Hz (frames:packets):%{public}s | not live: %u", g_sr, pb,
+                dbg_cap_pkt_odd);
     }
 #endif
     /* Release the audio interfaces, then put the decks back on analogue thru if the box is here. */
@@ -2660,7 +2746,7 @@ static bool vol_property_settable(AudioObjectID oid, AudioObjectPropertySelector
 }
 
 static OSStatus vol_get_property(AudioObjectID oid, AudioObjectPropertySelector s, UInt32 inSize, UInt32 *outSize, void *outData) {
-    /* The channel order (decks 1-4, then Aux) is not yet confirmed on an SL 4: see docs/SL4-COMMANDS.md. */
+    /* The channel order: decks 1-4, then Aux (docs/SL4-COMMANDS.md, "Channel order"). */
     static CFStringRef const names[1 + NCH] = {
         CFSTR("Output Volume"), CFSTR("Deck 1 Out L"), CFSTR("Deck 1 Out R"), CFSTR("Deck 2 Out L"),
         CFSTR("Deck 2 Out R"), CFSTR("Deck 3 Out L"), CFSTR("Deck 3 Out R"), CFSTR("Deck 4 Out L"),
@@ -3008,13 +3094,13 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioDevicePropertyModelUID: *(CFStringRef*)outData = CFSTR("com.rane.sl4.hal.model"); *outSize = sizeof(CFStringRef); return 0;
             case kAudioDevicePropertyTransportType: *(UInt32*)outData = kAudioDeviceTransportTypeUSB; *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyRelatedDevices: *(AudioObjectID*)outData = kObjDevice; *outSize = sizeof(AudioObjectID); return 0;
-            case kAudioDevicePropertyClockDomain: *(UInt32*)outData = 0x52414E32; *outSize = sizeof(UInt32); return 0;
+            case kAudioDevicePropertyClockDomain: *(UInt32*)outData = 0x52414E34; *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyDeviceIsAlive: *(UInt32*)outData = device_published() ? 1 : 0; *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyDeviceIsRunning: *(UInt32*)outData = (g_io_clients > 0) ? 1 : 0; *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyDeviceCanBeDefaultDevice:
             case kAudioDevicePropertyDeviceCanBeDefaultSystemDevice: *(UInt32*)outData = 1; *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyLatency:
-                *(UInt32*)outData = (sc == kAudioObjectPropertyScopeOutput) ? out_latency_frames() : 32;
+                *(UInt32*)outData = (sc == kAudioObjectPropertyScopeOutput) ? out_latency_frames() : IN_DEVICE_LATENCY_FRAMES;
                 *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertySafetyOffset:
                 *(UInt32*)outData = (sc == kAudioObjectPropertyScopeInput) ? in_safety_frames() : out_safety_frames();
@@ -3063,8 +3149,8 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             }
             case kAudioObjectPropertyElementName: {
-                /* Decks 1-4, then Aux: not yet confirmed on an SL 4 (its descriptors name the channels
-                   only "CH1".."CH10"; see docs/SL4-COMMANDS.md). */
+                /* Decks 1-4, then Aux, as measured through a loopback cable on each jack (its descriptors
+                   name the channels only "CH1".."CH10"; docs/SL4-COMMANDS.md, "Channel order"). */
                 static CFStringRef const inNames[NCH] = {
                     CFSTR("Deck 1 In L"), CFSTR("Deck 1 In R"), CFSTR("Deck 2 In L"), CFSTR("Deck 2 In R"),
                     CFSTR("Deck 3 In L"), CFSTR("Deck 3 In R"), CFSTR("Deck 4 In L"), CFSTR("Deck 4 In R"),
@@ -3190,11 +3276,9 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *outSize = sizeof(UInt32); return 0;
             case kAudioStreamPropertyStartingChannel: *(UInt32*)outData = 1; *outSize = sizeof(UInt32); return 0;
             case kAudioStreamPropertyLatency:
-                /* Clients add device and stream latency. 32 frames on the output stream and none on
-                   the input, as on the SL 2, where the total matches the round trip measured through a
-                   loopback cable (rtlat), slightly over rather than under. Not yet measured on an
-                   SL 4: to check with rtlat at both of its rates. */
-                *(UInt32*)outData = (oid == kObjStreamOut) ? 32 : 0;
+                /* Clients add device and stream latency: OUT_STREAM_LATENCY_MS on the output stream
+                   and none on the input (see IN_DEVICE_LATENCY_FRAMES for the measured totals). */
+                *(UInt32*)outData = (oid == kObjStreamOut) ? out_stream_latency_frames() : 0;
                 *outSize = sizeof(UInt32); return 0;
             case kAudioStreamPropertyVirtualFormat:
             case kAudioStreamPropertyPhysicalFormat:

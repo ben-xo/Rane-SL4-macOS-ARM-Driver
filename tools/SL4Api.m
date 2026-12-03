@@ -37,7 +37,7 @@
 #include <os/log.h>
 
 #ifndef SL4_VERSION
-#define SL4_VERSION "0.0.0"
+#error "SL4_VERSION is set by the Makefile, from VERSION"
 #endif
 
 #define VID              0x1cc5

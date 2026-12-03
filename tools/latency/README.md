@@ -3,8 +3,8 @@
 These tools measure what a DJ feels: the round trip from a deck input, through the computer, back out to
 the deck output, and whether that audio ever breaks up. They come from the SL 2 driver, where they took
 the estimated DVS round trip from ~105 ms to 12.2 ms measured at a 128-frame IO buffer and 9.3 ms at a
-64-frame one, with no glitches under load. The SL 4 driver shares that engine; its own figures are still
-to be measured on an SL 4 (see "Expected results"). See `docs/SL4-AUDIO-ENGINE.md`.
+64-frame one, with no glitches under load. The SL 4 driver shares that engine; on an SL 4 it measures 8.9 ms
+at a 64-frame buffer at 48 kHz and 7.2 ms at 96 kHz (see "Expected results"). See `docs/SL4-AUDIO-ENGINE.md`.
 
 The measurement tools work with any CoreAudio device. `dptest.sh`, `restartcheck.sh` and `logq.sh` take
 the device name, the driver's log subsystem and the looped-back channel from environment variables (the
@@ -19,22 +19,21 @@ adapting for another driver.
 
 ## The SL 4's sample rate and channels
 
-- **The rate is chosen on the box**, 48 or 96 kHz, with its rate control; the driver publishes whatever
+- **The rate is chosen on the box**, 48 or 96 kHz, with the SAMPLE RATE switch on its back; the driver publishes whatever
   rate the box is at and refuses any other. So the tools can't switch rates: `setrate` only shows the
   rate, and the tests run at the rate the box is at. To test the other rate, flip the box's 48/96 kHz
   control and run them again (`ratetest.sh <device> <seconds>` and `make hwtest` can watch for the
   change while someone flips it).
-- **The channel order is not verified on hardware.** The driver assumes channels 1-2, 3-4, 5-6 and 7-8
-  are decks 1-4 (left, right) and 9-10 Aux, in and out. The tests default to channel 1 (Deck 1 Out L →
-  Deck 1 In L). If the clicks are not found on channel 1, find the channel the cable is on (play
-  `bin/chtone "SL 4" 5 <ch>` on each output in turn, and record with `bin/chrec`) and set `SL_LOOP_CH`
-  for the scripts and `make hwtest`.
+- **The channels**: 1-2, 3-4, 5-6 and 7-8 are decks 1-4 (left, right) and 9-10 Aux, in and out
+  (checked on a box with a loopback cable on each jack). The tests default to channel 1 (Deck 1 Out L →
+  Deck 1 In L); for another, set `SL_LOOP_CH` for the scripts and `make hwtest`. Aux (`SL_LOOP_CH=9`)
+  has no thru, so a cable left on it makes no feedback loop.
 
 ## Setup
 
 1. Build the tools: `make latency` (into `tools/latency/bin/`).
-2. Connect a **loopback cable** from Deck 1 Out L to Deck 1 In L: channel 1, if the channel order above
-   holds. Use nothing else on that output: the tools send clicks and a loud tone into it.
+2. Connect a **loopback cable** from Deck 1 Out L to Deck 1 In L: channel 1. Use nothing else on that
+   output: the tools send clicks and a loud tone into it.
 3. Set Deck 1's LINE/PHONO switch to **LINE**. A line-level signal into the phono preamp clips, and the
    glitch test then reports a glitch at its first analysed sample. The SL 4 does not report its
    LINE/PHONO switches, so no tool can check this: look at the switch.
@@ -58,10 +57,10 @@ fewest physical steps:
    device's rate being the box's and a host rate change being refused, the input safety offset setting,
    and the early capture read working;
 2. with `ARGS="--loopback"`, which says the loopback cable is in (the tests play clicks and a loud tone
-   into Deck 1 Out L): `restartcheck.sh`, a 30 s glitch test (with no 0x37 heartbeat sent), IO buffer
-   sizes, the output volume and mute (it puts your volume and mute back afterwards), the level meters,
-   and with a debug build `dptest.sh`, the capture packet sizes and the `sl4dbg` fault hooks (a USB
-   stall, errored capture packets), all at the box's rate;
+   into Deck 1 Out L): `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch
+   test (with no 0x37 heartbeat sent), IO buffer sizes, the output volume and mute (it puts your volume
+   and mute back afterwards), the level meters, and with a debug build `dptest.sh`, the capture packet
+   sizes and the `sl4dbg` fault hooks (a USB stall, errored capture packets), all at the box's rate;
 3. steps for someone at the box: flipping the box's 48/96 kHz control (the device must follow it, both
    ways), sleeping and waking the Mac, and unplugging and replugging while idle and while a (silent)
    stream runs. The script prints each step and waits until it sees the change, so nothing needs
@@ -79,6 +78,7 @@ rates, run the loopback tests once at each: flip the box's rate control between 
 | `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second | "0 glitches, 0 level drops" |
 | `dptest.sh <seconds>` | `sinetest` idle, then with every core busy, plus the driver's counters from its log (debug build) | prints PASS |
 | `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks | prints PASS |
+| `bin/startcheck <device> <ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if the channel isn't an input, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback on that channel) | "0 of N" |
 | `bin/sl4dbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks (debug commands `0xF3`-`0xF5` through the driver's `sl4h` property, never sent to the box) that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sl4panel safety <ms>`.) | — |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
 | `bin/chrec <device> <seconds> <out.wav>` | Starts IO from cold and records the input, reporting when signal first appears and any dropouts | no dropouts |
@@ -95,13 +95,23 @@ go stale when it restarts; `restart-audio.sh` does the restart alone.
 
 ## Expected results
 
-Nothing here has been measured on an SL 4 yet. What to expect, from the engine and the box's USB format:
+Measured on an SL 4 (firmware 1.02, connected directly to an Apple Silicon Mac, loopback on Deck 1 or
+Aux), with the debug build:
 
-- `restartcheck.sh`: three streams, each with "(4/4 clicks)", then PASS.
-- `dptest.sh 30` (debug build): "0 glitches" idle and loaded, then PASS.
-- `DBG capture packet sizes`: 6 frames per microframe at 48 kHz and 12 at 96 kHz, with the odd 5 or 7
-  (11 or 13) where the box corrects its clock (the SL 3 showed about 0.5%).
-- The round trip in milliseconds should come out lower at 96 kHz for the same IO buffer in frames.
+- `restartcheck.sh`: three streams, each with "(4/4 clicks)", then PASS. `startcheck`: "0 of 10".
+- `dptest.sh 30`: "0 glitches" idle and loaded, then PASS.
+- `DBG capture packet sizes`: 6 frames per microframe at 48 kHz and 12 at 96 kHz, with about one packet
+  in 1200 samples one frame either side (0.4–0.5% of packets at 48 kHz, 0.9–1.1% at 96 kHz), and
+  `not live: 0`.
+- `rtlat`: hidden latency 130 frames at 48 kHz, 225 at 96 kHz, at every IO buffer size. DVS round trip
+  (ms) by IO buffer size:
+
+  | Frames | 32 | 48 | 64 | 96 | 128 | 256 | 512 |
+  |---|---|---|---|---|---|---|---|
+  | 48 kHz | 7.5 | 8.2 | 8.9 | 10.2 | 11.5 | 16.9 | 27.5 |
+  | 96 kHz | 6.5 | 6.8 | 7.2 | 7.8 | 8.5 | 11.2 | 16.5 |
+
+- The `DBG dp` and `DBG early read` counters as for the SL 2 below, with sent − captured within 1–2 frames.
 
 The SL 2 driver (the same engine) at 44.1 kHz, for comparison:
 

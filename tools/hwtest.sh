@@ -2,7 +2,7 @@
 # hwtest.sh [--loopback] [--no-physical] — the SL 4 hardware tests in one run, with a PASS / FAIL /
 # SKIP summary. Run by `make hwtest` (ARGS="--loopback ..."), which builds what it needs first.
 #
-# The SL 4 chooses its sample rate on the box (48 or 96 kHz, with its rate control): the tests run at
+# The SL 4 chooses its sample rate on the box (48 or 96 kHz, with the SAMPLE RATE switch on its back): the tests run at
 # whatever rate the box is at, and the host only checks that the device follows the box. To cover both
 # rates, run the loopback tests again after flipping the box's rate control.
 #
@@ -13,11 +13,11 @@
 #      decks 1-4 between USB audio and analogue thru, the input safety offset setting, and the early
 #      capture read working;
 #   2. with --loopback (a cable from Deck 1 Out L to Deck 1 In L, channel 1 unless SL_LOOP_CH says
-#      otherwise: the channel order is not verified on an SL 4; the tests play clicks and a loud tone
-#      into that output, so pass it only when the cable is in): restarts, a glitch test (with no 0x37
-#      heartbeat sent), IO buffer sizes, the output volume and mute, the level meters, and in a debug
-#      build (installed with make install DEBUG=1) the glitch test under load, the capture packet
-#      sizes, the early capture read and the fault hooks;
+#      otherwise, e.g. 9 for Aux, which has no thru; the tests play clicks and a loud tone
+#      into that output, so pass it only when the cable is in): restarts, no stale audio at stream
+#      start, a glitch test (with no 0x37 heartbeat sent), IO buffer sizes, the output volume and
+#      mute, the level meters, and in a debug build (installed with make install DEBUG=1) the glitch
+#      test under load, the capture packet sizes, the early capture read and the fault hooks;
 #   3. unless --no-physical: steps for a person at the box (flip the box's 48/96 kHz control and back,
 #      sleep and wake the Mac, unplug and replug while idle and while a stream runs). The script prints
 #      what to do and waits until it sees the change, so nothing needs typing.
@@ -32,7 +32,7 @@ DEV="SL 4"
 SUBSYS=com.rane.sl4
 NCH=10                              # channels each way
 NDECKS=4                            # decks with analogue thru (Aux has none)
-LOOP=${SL_LOOP_CH:-1}               # the looped-back channel: 1 = Deck 1 L, if the channel order holds (the latency scripts read it too)
+LOOP=${SL_LOOP_CH:-1}               # the looped-back channel: 1 = Deck 1 L, 9 = Aux L (the latency scripts read it too)
 OTHER=$(( LOOP % 2 ? LOOP + 1 : LOOP - 1 ))   # the other side of the same deck, which nothing plays to
 WAIT_S=${HWTEST_WAIT:-120}          # how long to wait for a physical step
 
@@ -146,9 +146,17 @@ boot_mode() {
 # ---------------------------------------------------------------------------- 0. preconditions
 
 echo "SL 4 hardware tests, $(date)"
-for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sl4dbg" "$B/chrec" "$B/volctl" "$B/meters"; do
+for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sl4dbg" "$B/chrec" "$B/volctl" "$B/meters" "$B/startcheck"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
+# The installed driver's transaction lists must not cross a memory page: one that does can panic the
+# Mac (docs/SL4-AUDIO-ENGINE.md, bug catalogue entry 11). Checked before any stream starts.
+DRIVER_BIN=/Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/MacOS/SL4Device
+if ! "$ROOT/tools/check-txlists.sh" "$DRIVER_BIN"; then
+    echo "The installed driver's transaction lists can cross a memory page, which can panic the Mac:"
+    echo "install a driver built from this tree (make install). Not running the tests."
+    exit 2
+fi
 # A box in its firmware updater has no audio: nothing here can run until its firmware is written again.
 if boot_mode; then
     echo "The SL 4 is in its firmware updater (USB bcdDevice 0x9900): it has no audio until its firmware is"
@@ -250,14 +258,14 @@ echo
 
 echo "== 2. loopback cable (at the box's ${RATE:-?} Hz)"
 if [ $LOOPBACK = 0 ]; then
-    for t in "restarts" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
+    for t in "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
         record SKIP "$t" "no --loopback"
     done
 else
     # The line-level loopback signal clips the phono preamp. The SL 4 doesn't report its LINE/PHONO
     # switches, so this can't be checked: say so, and point at it if the first test fails.
     echo "   (Deck 1's LINE/PHONO switch must be on LINE: the SL 4 doesn't report it, so it isn't checked)"
-    echo "   (loopback on channel $LOOP: the SL 4's channel order is not verified; set SL_LOOP_CH if the cable is on another)"
+    echo "   (loopback on channel $LOOP: decks 1-4 are channels 1-8 in L/R pairs, Aux 9-10; set SL_LOOP_CH if the cable is on another)"
 
     # Every test here plays at full level: the user's output volume and mute are saved, set to 0 dB
     # and unmuted for the section, and put back at its end (by a trap if the script is interrupted).
@@ -270,6 +278,13 @@ else
     running "restarts (about 15 s)"
     if "$ROOT/tools/latency/restartcheck.sh" > /dev/null 2>&1; then record PASS "restarts"
     else record FAIL "restarts" "run tools/latency/restartcheck.sh; no clicks found: is the cable on channel $LOOP, Deck 1 on LINE?"; fi
+
+    # A stream that plays a tone, then a silent one: the silent one's input must be silent. When capture
+    # restarts, the box sends the end of the previous stream's audio again first; the driver discards it.
+    running "stale audio at stream start (about 10 s)"
+    out=$("$B/startcheck" "$DEV" $LOOP 10 | grep RESULT)
+    echo "$out" | grep -q 'RESULT: 0 of' && record PASS "no stale audio at stream start" \
+        || record FAIL "no stale audio at stream start" "${out#RESULT: }"
 
     # A 30 s glitch test with the Mac idle. The driver sends the box no 0x37 heartbeat (nothing on the
     # box enforces one): the deck must play USB audio throughout, at full level, without one.
@@ -357,20 +372,26 @@ else
     # The box's capture packet sizes (debug build), at its rate: how many frames each microframe's
     # packet carries. The playback packet sizes are steered to match them (implicit feedback), so they
     # must be the ones expected: 6 at 48 kHz and 12 at 96 kHz, allowing the odd one either side where
-    # the box corrects its clock (seen on an SL 3: about 0.5%), up to 1% of them.
+    # the box's packet boundaries jitter against its clock, as pairs of one short and one long. On an
+    # SL 4 they come about once per 1200 samples at either rate, so twice as many packets carry one at
+    # 96 kHz: 0.4-0.5% of packets at 48 kHz and 0.9-1.1% at 96 kHz. Allowed: 1% per 48 kHz of rate. No
+    # packet may be outside those sizes ("not live", cap_bytes_live; the stream's discarded first
+    # transfer isn't counted): the driver fills each with silence, an input dropout.
     if [ $BUILD = debug ]; then
         running "capture packet sizes (about 5 s)"
         start=$(now)
         "$B/sinetest" "$DEV" $LOOP $LOOP 3 128 >/dev/null 2>&1
-        h=$(driver_log_since "$start" 'DBG capture packet sizes' | head -1 | sed -E 's/.*\): *//')
+        line=$(driver_log_since "$start" 'DBG capture packet sizes' | head -1)
+        h=$(echo "$line" | sed -E 's/.*\(frames:packets\): *//; s/ *\|.*//')
+        odd=$(echo "$line" | sed -nE 's/.*\| not live: ([0-9]+).*/\1/p')
         nom=$(( RATE / 8000 ))
-        if awk -v h="$h" -v nom=$nom 'BEGIN { n = split(h, kv, " "); mid = 0; other = 0
+        if [ "$odd" = 0 ] && awk -v h="$h" -v nom=$nom -v rate=$RATE 'BEGIN { n = split(h, kv, " "); mid = 0; other = 0
                 for (i = 1; i <= n; i++) { split(kv[i], p, ":")
                     if (p[1] == nom) mid += p[2]; else if (p[1] == nom - 1 || p[1] == nom + 1) other += p[2]; else exit 1 }
-                exit !(mid > 0 && other <= (mid + other) / 100) }'; then
-            record PASS "capture packet sizes" "$((RATE / 1000)) kHz: $h"
+                exit !(mid > 0 && other <= (mid + other) / 100 * rate / 48000) }'; then
+            record PASS "capture packet sizes" "$((RATE / 1000)) kHz: $h, not live 0"
         else
-            record FAIL "capture packet sizes" "$((RATE / 1000)) kHz: ${h:-none} (expected $nom frames)"
+            record FAIL "capture packet sizes" "$((RATE / 1000)) kHz: ${h:-none}, not live ${odd:-?} (expected $nom frames, not live 0)"
         fi
     fi
 
@@ -469,7 +490,7 @@ else
     first=$([ "$(rate_now)" = 96000 ] && echo 48000 || echo 96000)
     second=$([ $first = 96000 ] && echo 48000 || echo 96000)
     start=$(now)
-    echo "   >>> Set the box's 48/96 kHz control to $((first / 1000)) kHz."
+    echo "   >>> Set the box's SAMPLE RATE switch (on its back) to $((first / 1000)) kHz."
     if wait_until "the device at $first Hz" rate_is $first; then
         echo "   >>> Set it back to $((second / 1000)) kHz."
         if wait_until "the device at $second Hz" rate_is $second; then
@@ -592,6 +613,6 @@ for r in "${RESULTS[@]}"; do
     case $s in PASS) pass=$((pass + 1)) ;; FAIL) fail=$((fail + 1)) ;; SKIP) skip=$((skip + 1)) ;; esac
 done
 echo "$pass passed, $fail failed, $skip skipped. Log: $LOG"
-[ $LOOPBACK = 1 ] && echo "(loopback tests ran at ${RATE:-?} Hz: flip the box's 48/96 kHz control and run again to cover the other rate)"
+[ $LOOPBACK = 1 ] && echo "(loopback tests ran at ${RATE:-?} Hz: flip the box's SAMPLE RATE switch and run again to cover the other rate)"
 [ $fail = 0 ] && echo "PASS" || echo "FAIL"
 exit $([ $fail = 0 ] && echo 0 || echo 1)

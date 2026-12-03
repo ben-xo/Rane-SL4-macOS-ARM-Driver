@@ -6,7 +6,7 @@ S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
 DEV=${SL_DEVICE:-SL 4}                       # CoreAudio device name (substring)
 SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sl4}     # the driver's os_log subsystem
-LOOP=${SL_LOOP_CH:-1}                        # the looped-back channel: 1 = Deck 1 L (Out to In; channel order unverified)
+LOOP=${SL_LOOP_CH:-1}                        # the looped-back channel: 1 = Deck 1 L, 9 = Aux L (Out to In)
 start=$(date '+%Y-%m-%d %H:%M:%S')
 fail=0
 

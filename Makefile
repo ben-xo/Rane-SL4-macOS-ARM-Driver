@@ -1,6 +1,9 @@
 CC = clang
 ARCH = -arch arm64 -arch x86_64
 VERSION ?= $(shell tr -d '[:space:]' < VERSION)
+ifeq ($(VERSION),)
+$(error no version: VERSION is missing or empty)
+endif
 CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -DSL4_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics and its debug commands
 # (tools/latency/bin/sl4dbg: test hooks); make install DEBUG=1 also installs it
@@ -10,6 +13,12 @@ all: plugin api panel dump flash controlpanel
 
 plugin:
 	$(CC) $(ARCH) -bundle $(CFLAGS) $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL4Device.m -o SL4Device
+	tools/check-txlists.sh SL4Device
+
+# the driver's isochronous transaction lists don't cross a memory page (docs/SL4-AUDIO-ENGINE.md, bug
+# catalogue entry 11); make plugin runs it too
+check-txlists:
+	tools/check-txlists.sh SL4Device
 
 # build the driver and install it into the installed driver bundle, then restart coreaudiod
 # (tools/install-sl4.sh; asks for your password). The release package must be installed first.
@@ -42,7 +51,7 @@ apitest:
 	$(CC) $(ARCH) -O2 tools/sl4apitest.c -o sl4apitest
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
-LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sl4dbg volctl meters
+LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sl4dbg volctl meters startcheck
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h
@@ -61,4 +70,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: all plugin install api panel dump flash controlpanel package apitest latency hwtest clean
+.PHONY: all plugin check-txlists install api panel dump flash controlpanel package apitest latency hwtest clean

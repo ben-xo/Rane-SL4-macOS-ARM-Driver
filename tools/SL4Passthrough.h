@@ -24,7 +24,7 @@
 #define SL4_CMD_BOOT_DEV  0x13    /* reply [5]: 0 = running firmware, non-zero = the firmware updater */
 #define SL4_CMD_PORTS     0x45    /* reply [5] this port's index (0 = A, 1 = B), [6] 1 = other port connected */
 #define SL4_CMD_GET_RATE  0x4A    /* reply [5..7] the box's sample rate, 24-bit big-endian */
-#define SL4_FIRMWARE_CURRENT_MAJOR 1   /* the newest firmware Rane released, in its 2.0.1f1 driver: 1.02 */
+#define SL4_FIRMWARE_CURRENT_MAJOR 1   /* the last firmware Rane released, in every SL 4 driver it published: 1.02 */
 #define SL4_FIRMWARE_CURRENT_MINOR 2
 
 /* The SL 4's HAL device, or kAudioObjectUnknown if there is none. The driver lists its device only

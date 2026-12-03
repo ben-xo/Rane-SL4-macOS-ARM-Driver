@@ -26,7 +26,8 @@ enum SL4Driver {
     static let vendorID = 0x1cc5
     /// The SL 4, and the same box under its alternate product ID (after HID 0x1a).
     static let productIDs = [0x000F, 0x0010]
-    /// The newest SL 4 firmware Rane released: 1.02, the image in its 2.0.1f1 driver.
+    /// The last SL 4 firmware Rane released: 1.02, the image in every SL 4 driver it published
+    /// (tools/firmware/README.md).
     static let latestFirmware = (major: 1, minor: 2)
 
     static let decks = 4
@@ -560,7 +561,6 @@ struct PairMeters: View {
             LabeledContent(PanelView.pairNames[pair]) {
                 StereoMeter(left: meters.levels[first + 2 * pair], right: meters.levels[first + 2 * pair + 1])
             }
-            .help(PanelView.channelOrderNote)
         }
     }
 }
@@ -601,10 +601,8 @@ struct PanelView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
     static let columnWidth: CGFloat = 440
-    /// The ten channels as stereo pairs, for inputs and outputs alike. Which pair is which deck has not
-    /// been checked on a box: this is the assumed order (pairs 1-4 = decks 1-4, 9/10 = Aux).
+    /// The ten channels as stereo pairs, for inputs and outputs alike: pairs 1-4 are decks 1-4, 9/10 Aux.
     static let pairNames = ["Deck 1 (1/2)", "Deck 2 (3/4)", "Deck 3 (5/6)", "Deck 4 (7/8)", "Aux (9/10)"]
-    static let channelOrderNote = "Channel order unverified: channels 1-8 are assumed to be decks 1-4 in pairs, and 9/10 Aux."
 
     @ViewBuilder
     private func connected(_ box: BoxState) -> some View {
@@ -760,7 +758,7 @@ struct PanelView: View {
         } header: {
             Text("Inputs")
         } footer: {
-            Text("The level of each input channel while an app is using the SL 4 (as its input or output device). With nothing using it the decks are on thru, and the box sends the computer no audio. The channel order (decks 1-4, then Aux) has not been checked on a box.")
+            Text("The level of each input channel while an app is using the SL 4 (as its input or output device). With nothing using it the decks are on thru, and the box sends the computer no audio.")
                 .foregroundStyle(.secondary)
         }
         Section {
@@ -792,7 +790,6 @@ struct PanelView: View {
                                         .frame(width: 52, alignment: .trailing)
                                 }
                             }
-                            .help(Self.channelOrderNote)
                         }
                     }
                 }

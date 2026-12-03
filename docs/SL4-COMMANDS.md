@@ -11,11 +11,11 @@
 > driver does not filter opcodes, as Rane's software did not either. Only `tools/firmware/sl4flash`
 > sends the firmware-update commands.
 >
-> **Nothing in this document has been checked on an SL 4 yet.** Every fact is from Rane's binaries
-> (driver package `RaneSL4_2.0.1f1.pkg`, as bundled with Serato DJ Pro 2.5.5): "read" means taken from
-> code at the given address, "inferred" means a conclusion from how the code uses something. The open
-> questions at the end can only be settled on hardware; `make hwtest` checks the parts the driver
-> relies on.
+> **Most of this document comes from Rane's binaries** (driver package `RaneSL4_2.0.1f1.pkg`, as bundled
+> with Serato DJ Pro 2.5.5): "read" means taken from code at the given address, "inferred" means a
+> conclusion from how the code uses something, and "measured" means checked on an SL 4 (firmware 1.02).
+> The parts the driver relies on were checked on a box (`docs/SL4-AUDIO-ENGINE.md`, "Results"); the open
+> questions at the end say which are answered; `make hwtest` checks them again.
 
 Sources (all Rane's, from `RaneSL4_2.0.1f1.pkg`; addresses are those binaries'):
 
@@ -197,7 +197,8 @@ as 3-byte messages (`ARM 0xa250`; read):
 - Note `0x60` = input P0.20 (On = high), sent on change (`0xaa50` end) and in the state dump. Read-only.
 - **No PHONO/LINE report.** The application never sends any note other than `0x5C–0x60` and reads no
   other input that could be a switch (read: all `0xa108`/`0xa1ac` callers). The SL 4's PHONO/LINE
-  switches are therefore not visible to software (inferred: purely analog). The panel's phono
+  switches are therefore not visible to software (inferred: purely analogue). On the box they are a
+  four-way DIP switch on the front panel, PHONO or CD (= line) for each deck. The panel's phono
   sensitivity, MIDI, record and effects controls belong to the Sixty-Eight and are hidden for the SL 4
   (`pane hideControlsForSLx 0x353d`).
 - **`RH_set_control_point` (`SL4Api 0x1f7e`) sends `F0 17 52 <1|2> F7` — the SL 4 application replies
@@ -249,14 +250,14 @@ Serato puts in them was not traced.
 
 - **The box chooses the rate, not the host.** The ARM samples input **P0.29**: high → **48000**, low
   → **96000** (`ARM 0xa904`, `0xba00`); 44100 does not exist on the SL 4. Output P0.30 selects the
-  clock (FIOSET = 48 k, FIOCLR = 96 k; `0xba18`/`0xba30`). What drives P0.29 (a switch, a jumper, the
-  FPGA) is unknown. (Read; P0.29's origin open.)
+  clock (FIOSET = 48 k, FIOCLR = 96 k; `0xba18`/`0xba30`). P0.29 is the SAMPLE RATE switch on the back
+  (read; the switch measured, "Sample rates and how they are set").
 - On a change the ARM sends `0x4B` to every active port and **switches the clock only after every active
   port has acknowledged**; each FX2 acknowledges by itself as it relays the report (`FX2 CODE:18ec`), and
   a port that is not active (state ≠ 2) counts as acknowledged (read).
 - No host path sets the rate: HID `0x30`/`0x31` → `0xFF`; the UAC endpoint `SET_CUR` sampling frequency
-  stalls (`FX2 CODE:1ad6`: only GET, `bmRequestType 0xA2`, `wIndex 0x82`/`0x06`, answered from the rate
-  learned from `0x4A`/`0x4B`) (read).
+  is STALLed (`FX2 CODE:1ad6`: GET, `bmRequestType 0xA2`, `wIndex 0x82`/`0x06`, is answered from the rate
+  learned from `0x4A`/`0x4B`; SET, `0x22`, falls through to the STALL at `CODE:1b06`) (read).
 - **Kext:** advertises one rate at a time (`SetAvailableFormats kext 0x78ac`: 10 channels, 32-bit
   container, 48000 only at init; `DoSetSampleRate 0x59f6` accepts 44100, 48000, 96000 and replaces the
   format list). It follows the box through **`0x4B`** (`ReadCallbackImpl 0x27a2` →
@@ -304,7 +305,7 @@ nothing on the SL 4 uses it (inferred: the SL 4 panel hides the MIDI controls).
 | Channels | **10 in, 10 out**, interleaved, frame = **40 bytes** | read (descriptor bNrChannels 10; kext 10 ch, ×40 maths) |
 | Sample | **4-byte subslot, 24-bit resolution**, little-endian int32; kext presents 32-bit `sint` full-scale (`fBitDepth` 32), so the 24 bits are in the high three bytes (left-justified) | descriptor read; justification inferred |
 | Rates | **48 000 and 96 000 Hz only.** No 44.1 kHz | read (FX2, ARM, PANE); see below |
-| Rate setting | **Selected on the box** (ARM reads pin P0.29: 1 = 48 k, 0 = 96 k). Host cannot set it: no HID command, UAC `SET_CUR` is accepted and ignored. Host reads it with HID `0x4A`, or endpoint `GET_CUR`; changes arrive as unsolicited HID `0x4B` | read |
+| Rate setting | **Selected on the box** with the SAMPLE RATE switch (ARM reads pin P0.29: 1 = 48 k, 0 = 96 k). Host cannot set it: no HID command, UAC `SET_CUR` is STALLed. Host reads it with HID `0x4A`, or endpoint `GET_CUR`; changes arrive as unsolicited HID `0x4B` | read |
 | Packets/µframe | 48 k: nominal 6 frames (240 B), box varies 5–7 (200–280 B). 96 k: nominal 12 frames (480 B), 11–13 (440–520 B) | read (KEXT 0x4947–0x49EE, FX2 0x1420–0x1475) |
 | PIDs | `1CC5:000F` bcdDevice `0x0100` running; `1CC5:0010` after HID `0x1A`; `1CC5:000F` bcdDevice `0x9900` = ARM bootloader ("boot device") | read / inferred |
 
@@ -318,7 +319,7 @@ Verdict on the community driver this project replaced (the repository's earlier 
 | 280-byte packets (`PKT_MAX`) | **Wrong.** wMaxPacketSize is **520** (13 frames). 280 is only the 48 kHz maximum (7 frames); at 96 kHz packets are 440–520 bytes |
 | 44.1 / 48 (/96) kHz | **Wrong.** 48 and 96 kHz only; 44.1 kHz is never produced by the box |
 | Rate set with HID `0x31` | **Wrong.** `0x31` is not an SL 4 command: the FX2 answers `[0]=0xFF` (unknown). Rate is a box-side setting |
-| Order decks 1–4 then aux | **Not verifiable** from these binaries (descriptor names are only "CH1 Out"…"CH10 Out"). See Channel order |
+| Order decks 1–4 then aux | **Correct**: not in these binaries (descriptor names are only "CH1 Out"…"CH10 Out"), measured on a box. See Channel order |
 | HID `0x10` (version), `0x04` (serial) | Not SL 4 commands (FX2 replies `0xFF`). The SL 4 version is `0x01` |
 | Thru via `0x41` note on/off 0x5C–0x5F | **Correct** (matches PANE) |
 
@@ -338,6 +339,14 @@ command `0x0A` returns it in `[5]`, FX2 0x062C).
 
 After that, IN packets are committed by the external FIFO master (FPGA), which decides the 5/6/7 or
 11/12/13-frame pattern; the 8051 never touches sample data **[inferred, as on the SL 3]**.
+
+**[measured]** On a box (firmware 1.02, 48 kHz): the two committed packets hold the end of the previous
+stream's audio (a stream after one that played a tone starts with 5–12 frames of that tone). In about 1
+stream in 20, the first millisecond also brings a packet of an odd length (472 bytes) or one longer than
+the 520 bytes the host asked for (`kIOReturnOverrun`), presumably the FPGA's data backed up while the
+endpoint wasn't polled (the bitstream isn't decoded). Rane's kext selects alt 1 once, when it loads, so it
+sees the two stale packets only then. The driver discards a stream's first millisecond of capture
+(`docs/SL4-AUDIO-ENGINE.md`, entry 9).
 `GET_INTERFACE` (FX2 0x1A43) returns the stored alt settings (IRAM 0x1D for IF1, 0x1C for IF2).
 
 ### Sample format
@@ -362,9 +371,10 @@ After that, IN packets are committed by the external FIFO master (FPGA), which d
 - **[read]** PANE has four per-deck thru switches ("Channel 1 Thru"…"Channel 4 Thru") sent as HIDI note
   on/off **0x5C, 0x5D, 0x5E, 0x5F** (`handleCh1..4FeedThruClick`, `setFeedThru:forChannel:` 0x7615 →
   `SL4_send_note_on/off`). So the box has four decks plus (by the count of 10) one more stereo pair.
-- **[inferred]** Most likely pairs 1/2 … 7/8 = decks 1–4 and 9/10 = aux, as the community driver
-  assumes, but the SL 3 (aux first: 1/2 aux, 3/4 left, 5/6 right) shows Rane did not always put decks
-  first. **Treat the order as unverified**; it must be checked with a loopback on real hardware.
+- **[measured]** Pairs 1/2 … 7/8 = decks 1–4 (left, right) and 9/10 = Aux, in and out (c.f. the SL 3,
+  which puts Aux first: 1/2 aux, 3/4 left, 5/6 right). Measured on an SL 4 (firmware 1.02) with a
+  loopback cable on each jack in turn and a tone on each output channel in turn: each output reached
+  only its own input, at −3 dB with the deck on LINE, and every other channel stayed below −98 dBFS.
 
 ### Sample rates and how they are set
 
@@ -373,7 +383,9 @@ After that, IN packets are committed by the external FIFO master (FPGA), which d
   (literals at ARM 0xB76C = 0xBB80, 0xB774 = 0x17700). 44100 (`44 AC 00 00`) occurs nowhere in FW.
   It is polled; on a change the ARM sets flags (0xA958–0xA9B4) and drives P0.30 (0xBA18/0xBA30,
   presumably the clock select) **[read]**; the notification to the host is `0x4B` **[inferred from FX2/KEXT]**.
-  P0.29 is a hardware input, so the rate is chosen **on the box** (switch or jumper) **[inferred]**.
+  P0.29 is a hardware input, so the rate is chosen **on the box**: it is the **SAMPLE RATE** slide switch
+  (96 | 48) on the back panel **[measured]**. Flipping it, idle or mid-stream, makes the box send `0x4B`
+  and `0x4A` then answers the new rate.
 - **[read] FX2** at boot (0x14E8–0x1576) asks the ARM with `0x4A`, stores the 24-bit rate in IRAM
   0x49–0x4C, and **forces 48 000 unless the answer is 48 000 or 96 000**.
 - **[read] PANE** shows only 48 kHz / 96 kHz lamps (`updateSampleRate:` 0x8658 compares with 0xBB80);
@@ -399,10 +411,15 @@ After that, IN packets are committed by the external FIFO master (FPGA), which d
     - **96 000: 440–559 valid (11–13 frames); 200–319 skipped.**
     - Anything else stops the scan (packet not yet complete). Valid packets: `frames = len/40`,
       `OutPrepMicroframe(frames)` then `InCopyInputToStreams` (implicit feedback).
+    - The packet's status is read only to tell whether it has arrived (`0xFFFFFFFF`, as queued, or
+      `'llit'` `0x6C6C6974`, stop the scan); an error status such as `kIOReturnOverrun` is not checked:
+      the length alone decides (0x48E6–0x48F8).
 - **[read] UAC endpoint request** (FX2 0x1AD6): `bmRequestType` 0xA2 or 0x22, `wValue` high byte 0x01
   (SAMPLING_FREQ_CONTROL), `wIndex` 0x82 or 0x06. **0xA2 (GET) returns the current rate as 3 bytes
-  little-endian** (FX2 0x1C28); **0x22 (SET) is ACKed and ignored**. `bRequest` is not checked. Any other
-  class request (including UAC 2 clock-source `GET_CUR`, wIndex 0x0500) is STALLed.
+  little-endian** (FX2 0x1C28); **0x22 (SET) is STALLed**: it passes the `wValue`/`wIndex` checks, then
+  the handler answers only `0xA2` and falls through to the STALL (FX2 0x1AF8–0x1B0C, `EP0CS` bit 0).
+  `bRequest` is not checked. Any other class request (including UAC 2 clock-source `GET_CUR`, wIndex
+  0x0500) is STALLed.
 
 **What a HAL driver should do [inferred from the above]:** read the rate with HID `0x4A` (or endpoint
 `GET_CUR`), publish only that rate, enable unsolicited reports with `0x36 [5]=01` after every (re)connect,
@@ -615,6 +632,11 @@ refout=**true** (−0x38/−0x37), xorout=**0xFFFFFFFF** (−0x30). That is plai
   Firmware* only if embedded > device (major, then minor) [read prefPane 0x6d9e–0x6de1]. The button
   runs `SL4_set_update_firmware_from_embedded` on a pthread [prefPane `handleUpdateFirmwareButton:` 0x7a5a, pthread_create 0x7aec; `doFirmwareUpdate` call 0x828d]. There is no
   downgrade path in the UI.
+- **1.02 is the last firmware Rane published** [read]: every SL 4 driver on Rane's download page, in the
+  Wayback Machine's copies of `dj.rane.com/support/downloads` from 2014 to 2019, embeds the same image
+  byte for byte: Mac 1.0.3f1 (12 Dec 2014), Mac 2.0.1f1 (19 Jul 2016) and Windows ASIO 1.0.3f2 (5 Sep
+  2014, in `RaneAsioSL4.dll`). `tools/firmware/README.md` lists them. The box's build stamp
+  (`0x01` reply[7..10], `4d46f2ac` on a box with 1.02) is 31 January 2011 as a Unix time.
 
 #### CPU / flash map
 
@@ -848,16 +870,20 @@ Sixty-Eight loader `0x1009f4f86` does not fill; medium confidence):
 
 ## Open questions only hardware can answer
 
-1. What drives **ARM P0.29** (48/96 kHz)? Is there a physical control, and does the rate really change
-   only with it? Does `0x4A` answer 48000 on a stock box?
-2. Which USB jack is port index 0 (`thisPort` 1) — "A"?
+1. What drives **ARM P0.29** (48/96 kHz)? **Answered:** the SAMPLE RATE switch on the back; `0x4A`
+   answers 48000 or 96000 with it, and `0x4B` reports a flip (one box, firmware 1.02).
+2. Which USB jack is port index 0 (`thisPort` 1) — "A"? **Answered in part:** the jack labelled USB B
+   is index 1 (`0x45`); port A was not tested.
 3. What is **P0.20** / note `0x60` (external power? audio power?) and does thru really default to on with
-   it high and off with it low?
+   it high and off with it low? (On a box powered from USB alone, with no DC supply: off.)
 4. Thru polarity on the real box: Note On `0x5C–0x5F` = analog thru (as Rane's panel labels it) and Note
    Off = USB? Which deck is which note (1–4 left to right?), and which stereo pair of the 10 channels is
-   the one without a thru (aux)? Channel order of the 10 channels is not in the code.
+   the one without a thru (aux)? Channel order of the 10 channels is not in the code. **Answered:** Note
+   On = thru (each deck's THRU lamp on the front follows it), notes `0x5C`–`0x5F` = decks 1–4, and Aux,
+   channels 9/10, has none (see "Channel order").
 5. Are the PHONO/LINE switches really invisible to software (no report at all)?
 6. Does the box play USB audio with no `0x37` at all (expected: yes) and with `0x36` never sent?
+   **Answered in part:** it plays with no `0x37` (the driver never sends it).
 7. Are the `0x40` confirmations really delivered to both computers, and does a thru change by one
    computer override the other's?
 8. Exact `0x0a` values, and whether `0x13` answers 1 in boot mode; what the boot-mode device looks like
@@ -872,7 +898,10 @@ Sixty-Eight loader `0x1009f4f86` does not fill; medium confidence):
 13. Whether capture's pad byte (byte 0 of each 32-bit sample) is always 0. The driver's early capture
     read doesn't depend on it.
 14. The exact 48 kHz packet pattern (5/6/7 frames), and how the box behaves at a rate change mid-stream
-    (the first packets at the new size reach the driver before the device has switched).
+    (the first packets at the new size reach the driver before the device has switched). **Answered:**
+    6 (or 12) frames, with one in about 1200 samples moved between neighbouring packets (5/7, 11/13); at
+    a flip mid-stream one empty packet arrives, the device follows within about 50 ms and the client's
+    stream restarts at the new rate.
 15. Firmware update: whether the box answers the seven posted `0x14` blocks of each page; what is at
     flash `0x0000–0x0FFF`; whether leaving the updater by rewriting the table (below) works.
 

@@ -19,7 +19,7 @@ speak
 [ "$WATCH" -gt 0 ] 2>/dev/null || exit 0
 # Watch for the box's rate to change (someone flips its 48/96 kHz control), then speak again.
 r0=$(rate)
-echo ">>> Flip the box's 48/96 kHz control now (watching for ${WATCH}s; the device is at $r0)."
+echo ">>> Flip the box's SAMPLE RATE switch (on its back) now (watching for ${WATCH}s; the device is at $r0)."
 for _ in $(seq 1 $((WATCH * 2))); do
     sleep 0.5
     r=$(rate)

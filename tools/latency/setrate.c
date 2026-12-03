@@ -69,6 +69,6 @@ int main(int argc, char **argv) {
 
     // Any other rate: refuse, and say how to change it.
     printf("%s: %.0f Hz, not %.0f Hz. The SL 4's rate is chosen on the box, not by the computer: set\n"
-           "the box's 48/96 kHz control to the rate you want and the driver follows it.\n", name, r, want);
+           "the box's SAMPLE RATE switch (on its back) to the rate you want and the driver follows it.\n", name, r, want);
     return 1;
 }

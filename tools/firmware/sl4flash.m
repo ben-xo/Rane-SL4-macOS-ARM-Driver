@@ -549,9 +549,15 @@ static void save_table_backup(const devtable_t *t) {
     time_t now = time(NULL);
     strftime(name, sizeof name, "sl4-table-backup-%Y%m%d-%H%M%S.bin", localtime(&now));
     FILE *f = fopen(name, "wb");
-    if (f && fwrite(t->raw, 1, PAGE, f) == PAGE) printf("saved the box's summary table as it was to %s\n", name);
+    bool written = f && fwrite(t->raw, 1, PAGE, f) == PAGE;
+    /* fwrite may leave the last of it in stdio's buffer: write that out, have the system put the file
+       on the disk, and close it, each checked, before the backup counts as saved. */
+    if (f) {
+        if (fflush(f) != 0 || fsync(fileno(f)) != 0) written = false;
+        if (fclose(f) != 0) written = false;
+    }
+    if (written) printf("saved the box's summary table as it was to %s\n", name);
     else printf("(could not save the box's summary table to %s; continuing: it is informational only)\n", name);
-    if (f) fclose(f);
 }
 
 /* ---- the running box, through the driver ---- */

@@ -17,6 +17,22 @@ driver, `RaneSL4_2.0.1f1.pkg`, with `extract-sl4-firmware.py`; `.gitignore` keep
 the repository. (Serato DJ Pro 2.5.5 carries that package among its resources and offers to install it
 when an SL 4 is connected; it is also in Rane's and Serato's driver archives.)
 
+**1.02 is the only SL 4 firmware Rane published.** Every SL 4 driver on Rane's download page
+(`dj.rane.com/support/downloads`, in the Wayback Machine's copies from 2014 to 2019) carries the same image,
+byte for byte (SHA-256 `93f22e8e…`):
+
+| Rane download | Dated on the page | Firmware |
+|---|---|---|
+| `SL4-1.0.3f1.zip`, CoreAudio driver for Mac OS X 10.7.5–10.10.5 | 12 December 2014 | 1.02 |
+| `SL4-2.0.1f1.zip`, CoreAudio driver for Mac OS X 10.11.4 and later (the same `SL4.pkg` as Serato's) | 19 July 2016 | 1.02 |
+| `RaneAsioSl4Ver1.0.3f2.zip`, ASIO driver for Windows 7 SP1–10 (in `RaneAsioSL4.dll`) | 5 September 2014 | 1.02 |
+
+The page also listed `SL4-1.0.2f1.zip` (5 September 2014), which isn't archived; it is older than 1.0.3f1,
+so it can't hold anything newer. Nothing later was listed up to 2019. The running firmware's build stamp
+(`0x01`, bytes 7–10: `4d46f2ac`) read as a Unix time is 31 January 2011. A box older than 1.02 shows its
+version in red in the control panel and in `sl4panel status`; `sl4flash` would update it to 1.02 (an update
+has not been tried on a box).
+
 ## Writing it over USB, with `sl4flash`
 
 `sl4flash` follows Rane's own update sequence (`UpdateFirmware` in SL4Api 2.0.1f1):

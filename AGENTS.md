@@ -8,10 +8,11 @@ and SL 3 drivers (pepeleedj/Rane-SL2-Macos-ARM-Driver and Rane-SL3-Macos-ARM-Dri
 `docs/SL2-AUDIO-ENGINE.md` holds the engine's own bug catalogue; keep the drivers' shared code the same
 where the hardware allows, so they can later share one code base.
 
-**No SL 4 has been connected to this driver yet.** Everything about the box comes from Rane's driver,
-API and firmware (`docs/SL4-COMMANDS.md`, which says what is "read" from code and what is "inferred");
-`docs/SL4-AUDIO-ENGINE.md` "Still open" lists what to check first on hardware. Treat every SL 4 fact as
-unconfirmed until it has been checked on a box, and say in the docs when it has.
+**The driver has been tested on one SL 4** (firmware 1.02, on its USB port B only), at 48 and 96 kHz:
+`docs/SL4-AUDIO-ENGINE.md` "Results" gives what was checked, and "Still open" what wasn't. The rest of
+what is known about the box comes from Rane's driver, API and firmware (`docs/SL4-COMMANDS.md`, which
+says what is "read" from code, "inferred" or "measured"). Treat an SL 4 fact as unconfirmed until it has
+been checked on a box, and say in the docs when it has.
 
 ## What is here
 
@@ -51,12 +52,15 @@ diagnostics and debug commands.
   Rane's driver does; protection belongs in documentation and in the tools, not in a driver-side filter.
 - **Never commit Rane's firmware or binaries**: extracted images, disassembly, `SL4Api` binaries. They
   stay in git-ignored or local directories.
-- **Connect the box directly or through one hub.** Isochronous streaming through nested hubs has
-  kernel-panicked a Mac inside Apple's XHCI driver.
+- **A transaction list that crossed a memory page crashed macOS** inside Apple's XHCI driver (bug
+  catalogue entry 11). The driver aligns its lists so none can cross one, and `make check-txlists`
+  enforces it. Keep that check passing. Hub depth isn't a known cause: test results record it, nothing
+  more.
 
 ## Facts about the box
 
-From Rane's binaries; none confirmed on a box yet (`docs/SL4-COMMANDS.md` gives the evidence for each).
+From Rane's binaries, and checked on a box where it says so (`docs/SL4-COMMANDS.md` gives the evidence
+for each).
 
 - An ARM7 main processor (NXP LPC2148-class) with an FPGA, and a Cypress FX2 on each of the box's two USB
   ports (A and B, for two computers). The FX2 answers a few commands itself and passes the rest to the ARM,
@@ -64,17 +68,21 @@ From Rane's binaries; none confirmed on a box yet (`docs/SL4-COMMANDS.md` gives 
 - Isochronous endpoints `0x06` OUT and `0x82` IN (implicit feedback), **520-byte** packets: up to 13 frames
   × 10 channels × 4 bytes (24-bit samples in the top three bytes). 5–7 frames per microframe at 48 kHz,
   11–13 at 96 kHz.
-- **The box chooses its rate, 48 or 96 kHz** (an input on the ARM; what drives it is not known). There is
-  no 44.1 kHz and no command to set the rate: `0x30`/`0x31` answer `0xFF`. Read it with `0x4A`; the box
-  reports a change with `0x4B`. The device follows the box.
-- Thru for decks 1–4 is notes `0x5C`–`0x5F` through `0x41` (Note On = thru), confirmed by `0x40` reports;
+- **The box chooses its rate, 48 or 96 kHz**, with the SAMPLE RATE switch on its back (an input on the
+  ARM, P0.29). There is no 44.1 kHz and no command to set the rate: `0x30`/`0x31` answer `0xFF`. Read it
+  with `0x4A`; the box reports a change with `0x4B`. The device follows the box, while idle and
+  mid-stream (checked).
+- Thru for decks 1–4 is notes `0x5C`–`0x5F` through `0x41` (Note On = thru, checked on a box: the
+  front THRU lamps follow), confirmed by `0x40` reports;
   `F0 17 04 F7` dumps their state and note `0x60`. Aux has no thru. Reports need `0x36` with `[5]` exactly 1.
-- The LINE/PHONO switches are not reported.
-- The channel order is not known: the descriptors say only "CH1".."CH10". The code assumes decks 1–4 on
-  channels 1–8 and Aux on 9–10.
-- The firmware version comes from HID `0x01` (1.02 is current); bcdDevice says running firmware (`0x0100`)
+- The input switches (a four-way DIP switch on the front, PHONO or CD = line for each deck) are not
+  reported.
+- The channel order: decks 1–4 on channels 1–8 (left, right) and Aux on 9–10, in and out. The
+  descriptors say only "CH1".."CH10"; the order was measured with a loopback cable on each jack.
+- The firmware version comes from HID `0x01` (1.02, the last Rane published: `tools/firmware/README.md`); bcdDevice says running firmware (`0x0100`)
   or the updater (`0x9900`). The serial string `"RH.01.00"` is the same on every box.
-- The box doesn't check the `0x37` challenge (the FX2 answers it alone). The driver doesn't send it.
+- The box doesn't check the `0x37` challenge (the FX2 answers it alone). The driver doesn't send it, and
+  the box plays USB audio without it (checked: `hwtest`'s glitch test).
 - Rane's own `SL4Api.framework` and control panel are the reference for what clients expect: match their
   function signatures and behaviour (from their disassembly), not what seems reasonable.
 
@@ -98,6 +106,14 @@ the design:
   `coreaudiod`.
 - After `killall coreaudiod`, Control Center, QuickLookUIService and AirPlayXPCHelper keep stale state;
   `tools/install-sl4.sh` restarts them. Judge a change only after that.
+- **Memory handed to the kernel must not cross a page boundary.** That covers isochronous transaction
+  lists, and anything the kernel wires or maps for a user client.
+  - A transaction list that crossed a page crashed macOS in Apple's XHCI driver: three kernel panics in
+    `AppleUSBXHCIIsochronousRequest::update`, bug catalogue entry 11.
+  - Where a static array or a heap block lands changes with every build, so this can't be left to luck.
+    The driver puts each list in a 256-byte block aligned to 256 (`TxList`), with `_Static_assert`s.
+  - `make check-txlists` (also run by `make plugin` and `make hwtest`) checks every architecture slice:
+    the x86_64 slice has 4 KiB pages, the arm64 slice 16 KiB.
 
 ## Coding standards
 
@@ -153,15 +169,20 @@ the design:
 
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
 - Install with `tools/install-sl4.sh` (needs `sudo`).
+- **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log
+  held in memory, and with it the last seconds before the panic. For example, in one terminal:
+  `script -q -F sl4.log /usr/bin/log stream --level debug --predicate 'subsystem == "com.rane.sl4"'`,
+  and in another, `while true; do sync; sleep 1; done`. After a panic, read the panic report's
+  process list (`processByPid`: what was running, its parent, its age) as well as the backtrace.
 - `make hwtest` runs the hardware tests in one go; read `tools/latency/README.md` for the setup.
-- Audio changes: a loopback cable from Deck 1 Out L to Deck 1 In L (channel 1, if the channel order is as
-  assumed; see `docs/SL4-COMMANDS.md`), with deck 1's input switch on LINE (PHONO's preamp clips the test
+- Audio changes: a loopback cable from Deck 1 Out L to Deck 1 In L (channel 1), with deck 1's input
+  switch on LINE (PHONO's preamp clips the test
   tones). Test at both of the box's rates, 48 and 96 kHz (set on the box). Then `tools/latency/dptest.sh` and
   `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have changed. Use the debug
   hooks (`sl4dbg stall`, `sl4dbg errpkts`) to reproduce stalls and errors instead of waiting for them.
 - Connect and status changes: unplug and replug while idle and while streaming; check Audio MIDI Setup
   and `sl4panel`.
-- Client changes: `sl4apitest` (both slices), Rane's SL 4 control panel (Intel Macs only), and Serato DJ Pro where possible.
-  Serato DJ Pro 4.x / 5.x use the driver directly; only 2.5.x loads `SL4Api`.
+- Client changes: `sl4apitest` (both slices), Rane's SL 4 control panel (Intel Macs only), and Serato DJ
+  Pro 2.5.5 where possible, which loads `SL4Api`.
 - When testing with someone at the hardware, ask for each physical step explicitly (connect the
   loopback, flip a switch, replug), and order the tests so they need the fewest of those steps.

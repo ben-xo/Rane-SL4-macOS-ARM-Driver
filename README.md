@@ -13,10 +13,11 @@
   <a href="#-español-instrucciones-en-español"><strong>🇪🇸 LEER EN ESPAÑOL</strong></a>
 </p>
 
-> ⚠️ **Not yet tested on an SL 4.** This driver is built on the engine of the Rane SL 2 and SL 3 drivers, which
-> are tested on their hardware, and on what Rane's own SL 4 driver and firmware show about the box. If you try
-> it with an SL 4, please report what works and what doesn't (an issue with `sl4panel`'s output and the
-> driver's log helps most).
+> ℹ️ **Tested on one SL 4** (firmware 1.02, on an Apple Silicon Mac) at 48 and 96 kHz: audio both ways,
+> thru, the channel order, the sample rate switch, latency, sleep and replugging, and Serato DJ Pro 2.5.5
+> (its decks, thru, all five outputs and timecode control). **Not yet tested:** the box's USB port A, two
+> computers on ports A and B at once, Intel Macs and firmware updates. If you try it, please report what works and
+> what doesn't (an issue with `sl4panel`'s output and the driver's log helps most).
 
 ---
 
@@ -31,8 +32,8 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 * ✅ **NO SIP Disable Required & NO Reboot Required:** Runs 100% in user space via Apple's `AudioServerPlugIn` (CoreAudio HAL) and `IOUSBHost` frameworks.
 * ✅ **Includes the SL 4 Control Panel app** (in Applications, macOS 13+) and a terminal control utility (`sl4panel`): **Thru** per deck (decks 1–4), level meters, output volume, the sample rate, which USB port (A or B) the Mac is on and whether a computer is on the other, and the firmware version.
 * ✅ **Works as a 10-In / 10-Out (24-bit) CoreAudio Soundcard** in **Mixxx, Traktor, Ableton Live, Rekordbox, Logic Pro**, and system-wide macOS audio.
-* ✅ **48 kHz or 96 kHz, chosen on the SL 4 itself:** the box sets its own rate and the driver follows it (the SL 4 has no 44.1 kHz, and no computer can change its rate).
-* ✅ **Low-latency DVS engine, shared with the Rane SL 2 and SL 3 drivers:** deep-scheduled late-write playback and early-read capture (`docs/SL4-AUDIO-ENGINE.md`). On the SL 2 and SL 3 it measures an 8.5–9.3 ms DVS round trip at a 48–64-frame buffer; the SL 4's figures are still to be measured.
+* ✅ **48 kHz or 96 kHz, chosen on the SL 4 itself** (its SAMPLE RATE switch, on the back): the driver follows it (the SL 4 has no 44.1 kHz, and no computer can change its rate). Set it before starting Serato DJ Pro 2.5.5, or restart Serato DJ Pro after changing it: one left running at the old rate can put a buzz on the outputs.
+* ✅ **Low-latency DVS engine, shared with the Rane SL 2 and SL 3 drivers:** deep-scheduled late-write playback and early-read capture (`docs/SL4-AUDIO-ENGINE.md`). On the SL 4 it measures an 8.9 ms DVS round trip at a 64-frame buffer at 48 kHz, and 7.2 ms at 96 kHz.
 * ✅ **Output volume and mute** from the menu bar and the volume keys, and per channel in Audio MIDI Setup (the SL 4 has no volume control of its own, so the driver provides one). It applies to everything the SL 4 plays, **Serato's decks included**, and macOS remembers it: if your decks sound quiet in Serato, check the SL 4's volume.
 
 ---
@@ -50,7 +51,6 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 
 #### Audio channels (10 in / 10 out, 24-bit, 48 / 96 kHz)
 * **Channels 1–2:** Deck 1 · **3–4:** Deck 2 · **5–6:** Deck 3 · **7–8:** Deck 4 · **9–10:** Aux
-* *This order is assumed, not yet checked on a box: the SL 4 names its channels only "CH1"–"CH10".*
 
 ---
 
@@ -63,9 +63,12 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 
 ## 🇪🇸 Español (Instrucciones en Español)
 
-> ⚠️ **Todavía no probado con una SL 4.** Este driver usa el motor de los drivers de la Rane SL 2 y SL 3, probados
-> en su hardware, y lo que el driver y el firmware de Rane muestran de la SL 4. Si lo pruebas con una SL 4, cuéntanos
-> qué funciona y qué no.
+> ℹ️ **Probado con una SL 4** (firmware 1.02, en un Mac con Apple Silicon) a 48 y 96 kHz: audio en ambos
+> sentidos, thru, el orden de los canales, el interruptor de frecuencia, la latencia, reposo y desconexión, y
+> Serato DJ Pro 2.5.5 (sus decks, el thru, las cinco salidas y el control por timecode). **Aún sin probar:** el
+> puerto USB A de la tarjeta, dos ordenadores a la vez en los puertos A y B, Macs Intel y la actualización
+> del firmware. Si lo
+> pruebas, cuéntanos qué funciona y qué no.
 
 ### ¿Qué es este proyecto?
 Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los nuevos sistemas macOS, las míticas tarjetas **Rane SL 4** quedaron sin soporte oficial porque el driver original de Rane dependía de una extensión de kernel antigua (`SL4.10.9.kext`) para procesadores Intel.
@@ -74,8 +77,8 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 * ✅ **SIN desactivar la seguridad del Mac (SIP) y SIN reiniciar:** todo funciona en espacio de usuario (plugin HAL de CoreAudio `SL4Device.driver` sobre `IOUSBHost`).
 * ✅ **Incluye la app SL 4 Control Panel** (en Aplicaciones, macOS 13+) y la utilidad `sl4panel`: **Thru** por plato (1–4), medidores, volumen de salida, frecuencia de muestreo, puerto USB (A o B) y el estado del otro puerto, y la versión del firmware.
 * ✅ **Tarjeta de sonido de 10 Entradas y 10 Salidas (24-bit)** en **Ableton Live, Traktor, Mixxx, Rekordbox, Logic Pro** y el audio general de macOS.
-* ✅ **48 kHz o 96 kHz, elegido en la propia SL 4:** la tarjeta fija su frecuencia y el driver la sigue (la SL 4 no tiene 44.1 kHz y ningún ordenador puede cambiarla).
-* ✅ **Motor de audio de baja latencia, compartido con los drivers de la SL 2 y la SL 3** (en ellas mide 8.5–9.3 ms de ida y vuelta DVS; las cifras de la SL 4 están por medir).
+* ✅ **48 kHz o 96 kHz, elegido en la propia SL 4** (su interruptor SAMPLE RATE, en la parte trasera): el driver la sigue (la SL 4 no tiene 44.1 kHz y ningún ordenador puede cambiarla). Elígela antes de abrir Serato DJ Pro 2.5.5, o reinicia Serato DJ Pro después de cambiarla: si sigue abierto con la frecuencia anterior, puede meter un zumbido en las salidas.
+* ✅ **Motor de audio de baja latencia, compartido con los drivers de la SL 2 y la SL 3** (en la SL 4 mide 8.9 ms de ida y vuelta DVS con un búfer de 64 muestras a 48 kHz, y 7.2 ms a 96 kHz).
 * ✅ **Volumen y silencio de salida** desde la barra de menús y las teclas de volumen, y por canal en Configuración de Audio MIDI. Afecta a todo lo que suena por la SL 4, **incluidos los platos de Serato**.
 
 ---
@@ -88,7 +91,6 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 
 #### Canales de Audio (10 Entradas / 10 Salidas a 24-bit, 48 / 96 kHz)
 * **Canales 1–2:** Deck 1 · **3–4:** Deck 2 · **5–6:** Deck 3 · **7–8:** Deck 4 · **9–10:** Aux
-* *Orden supuesto, todavía sin comprobar en una SL 4.*
 
 ---
 
@@ -103,9 +105,9 @@ make hwtest ARGS="--loopback"   # the hardware tests (see tools/latency/README.m
 * `plugin/SL4Device.m`: the CoreAudio HAL AudioServerPlugIn (`SL4Device.driver`), driving the box over IOUSBHost.
 * `tools/SL4Api.m`: replacement `SL4Api.framework`, matching Rane's 2.0.1f1, for Serato DJ Pro 2.5.5.
 * `tools/sl4panel.m`, `tools/controlpanel/`: status and control, in Terminal and as an app.
-* `tools/firmware/`, `tools/sl4dump.m`: firmware extraction from Rane's driver, over-USB updating (not yet tested on an SL 4), read-only status.
+* `tools/firmware/`, `tools/sl4dump.m`: firmware extraction from Rane's driver, read-only status and the update check (both tried on an SL 4), and over-USB updating (not yet tried on an SL 4).
 * `tools/latency/`, `tools/hwtest.sh`: latency, glitch and hardware tests.
-* Docs: `docs/SL4-AUDIO-ENGINE.md` (design, bug catalogue, and what is still to check on hardware), `docs/SL4-COMMANDS.md` (the box's protocol, from Rane's driver and firmware), `AGENTS.md` (for contributors).
+* Docs: `docs/SL4-AUDIO-ENGINE.md` (design, results on hardware, bug catalogue, and what is still open), `docs/SL4-COMMANDS.md` (the box's protocol, from Rane's driver and firmware), `AGENTS.md` (for contributors).
 
 ---
 
