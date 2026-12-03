@@ -1903,7 +1903,14 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
 /* Open the box's HID side (device, HID interface, its two pipes), if not already open. The device
    is opened once and kept: if its HID interface isn't registered yet (interfaces appear
    asynchronously after the device is configured), a later call only looks for it again. */
-static bool usb_ensure_hid(void) {
+/* Open the box's device and HID interface, unless already open. With idle_routing, a box opened here
+   gets its decks' routing for when nothing streams (set_idle_routing) as the first commands after its
+   pipes open, before the status queries: a box that has just powered up passes analogue thru until
+   then (*routed says whether it was sent here). */
+static uint64_t g_box_arrived;   /* host time the box last appeared (on_usb_added) */
+static uint64_t g_box_routed;    /* host time its routing was sent at open */
+static bool usb_open_hid(bool idle_routing, bool *routed) {
+    if (routed) *routed = false;
     if (g_dev && g_hid && g_hpipe_in && g_hpipe_out) return true;
     NSError *e = nil;
     /* The USB queue and hid_cmd's reply semaphore, created once and kept. */
@@ -1961,11 +1968,17 @@ static bool usb_ensure_hid(void) {
     [g_hpipe_in clearStallWithError:nil];
     g_hbuf_in   = [NSMutableData dataWithLength:64];
     hid_read();
+    if (idle_routing) {
+        set_idle_routing();
+        g_box_routed = mach_absolute_time();
+        if (routed) *routed = true;
+    }
     refresh_hw_status();
     /* Connected. (Only a box with bcdDevice 0x0100 is opened, find_sl4_service.) */
     atomic_store(&g_hw_connected, true);
     return true;
 }
+static bool usb_ensure_hid(void) { return usb_open_hid(false, NULL); }
 
 /* Switch the deep schedule off and wait for any WriteMix still writing into it, after which its
    buffers can be released. */
@@ -2302,13 +2315,14 @@ static void connect_box(int attempt) {
     if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
     /* Open it (which reads its rate: the device follows it); unless a stream is already running, set thru. */
     pthread_mutex_lock(&g_mutex);
-    bool ok = usb_ensure_hid();
-    bool resuming = false;
+    bool resuming = false, routed = false;
     uint32_t window = 0;
     if (g_resume_pending && (double)(mach_absolute_time() - g_resume_since) > RESUME_MAX_GAP_S * 1000.0 * ticks_per_ms())
         g_resume_pending = false;   /* back long after the unplug: not the same session */
+    /* The routing goes as soon as the box is open, before its status is read (usb_open_hid). */
+    bool ok = usb_open_hid(!atomic_load(&g_io_running), &routed);
     if (ok && !atomic_load(&g_io_running)) {
-        set_idle_routing();   /* thru, or as before the unplug if a client was streaming */
+        if (!routed) { set_idle_routing(); g_box_routed = mach_absolute_time(); }   /* thru, or as before the unplug */
         resuming = g_resume_pending;
         /* A fallback of its own: one left from an earlier replug (the box unplugged again before the
            stream restarted) must not put the decks on thru early; on_usb_removed moves the window on too. */
@@ -2317,7 +2331,8 @@ static void connect_box(int attempt) {
     pthread_mutex_unlock(&g_mutex);
     /* Expecting a client back: if no stream has started after RESUME_WAIT_MS, thru after all. */
     if (resuming) {
-        LOG("Decks routed as before the unplug; waiting %d s for the stream to restart", RESUME_WAIT_MS / 1000);
+        LOG("Decks routed as before the unplug; waiting %d s for the stream to restart (routed %.0f ms after the box appeared)",
+            RESUME_WAIT_MS / 1000, (double)(g_box_routed - g_box_arrived) / ticks_per_ms());
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESUME_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
             pthread_mutex_lock(&g_mutex);
             if (g_resume_pending && g_resume_window == window && !atomic_load(&g_io_running)) {
@@ -2364,6 +2379,7 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
         atomic_store(&g_in_dropouts, 0);
         atomic_store(&g_boot_mode, false);
         atomic_store(&g_box_present, true);
+        g_box_arrived = mach_absolute_time();
         LOG("Rane SL 4 USB connected");
         connect_box(0);
     }
