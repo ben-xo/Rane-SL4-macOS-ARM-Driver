@@ -309,7 +309,8 @@ flipping it), thru on decks 1–4, and the port status.
 
 Checked in the first session with a box ("Results"): streaming at both rates, the channel order, thru
 polarity and deck order, the early read, latency, the rate switch (idle and mid-stream), sleep and
-replugs, `sl4dump` and `sl4flash --check`. Left to check on a box:
+replugs, `sl4dump` and `sl4flash --check`. Serato DJ Pro 2.5.5's timecode control (ABS, REL and THRU)
+was checked later, at 48 and 96 kHz. Left to check on a box:
 
 1. **Whether the capture pad byte is 0.** **Answered:** yes.
    - [measured] Debug build, a tone on the loopback, firmware 1.02, port B through 2 USB hubs,
@@ -328,5 +329,4 @@ replugs, `sl4dump` and `sl4flash --check`. Left to check on a box:
    designed for.
 3. **A real firmware update** with `sl4flash` (the box should stay recoverable over USB, per the
    analysis of Rane's code). With 1.02 the only firmware there is, it would only rewrite what is there.
-4. **Serato DJ Pro 2.5.5** with `SL4Api`: timecode control (its decks, thru and outputs are checked).
-5. **An Intel Mac**, and Rane's own SL 4 control panel there.
+4. **An Intel Mac**, and Rane's own SL 4 control panel there.

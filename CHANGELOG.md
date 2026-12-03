@@ -13,14 +13,15 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
   template. The SL 4 writes each capture sample's pad byte as 0 (measured at 48 and 96 kHz, and checked
   by `make hwtest` in the debug build: "capture pad byte is 0").
 
-## [1.4.0] — 2026-12-02
+## [1.4.0] — 2026-12-03
 
 The SL 2 and SL 3 drivers' work (pepeleedj/Rane-SL2-Macos-ARM-Driver and Rane-SL3-Macos-ARM-Driver,
 v1.4.0) ported to the SL 4, with the SL 4's protocol worked out from Rane's SL4 driver 2.0.1f1 and
 firmware 1.02 (`docs/SL4-COMMANDS.md`). **Tested on one SL 4** (firmware 1.02, its USB port B, an Apple
-Silicon Mac) at 48 and 96 kHz, and with Serato DJ Pro 2.5.5: `docs/SL4-AUDIO-ENGINE.md` gives the results
-("Results") and what is left to check ("Still open"): the box's USB port A, two computers on ports A and
-B at once, Serato's timecode control, an Intel Mac, and a real firmware update.
+Silicon Mac) at 48 and 96 kHz, and with Serato DJ Pro 2.5.5, its timecode control (ABS, REL and THRU)
+included: `docs/SL4-AUDIO-ENGINE.md` gives the results ("Results") and what is left to check ("Still
+open"): the box's USB port A, two computers on ports A and B at once, an Intel Mac, and a real firmware
+update.
 
 ### Added
 - **The SL 2 driver's low-latency engine** in `SL4Device.driver`: deep-scheduled late-write playback,
@@ -80,6 +81,16 @@ B at once, Serato's timecode control, an Intel Mac, and a real firmware update.
   capture restarts, and sometimes a packet of an odd length; the driver discards a stream's first
   millisecond of capture, and ignores packets that aren't whole frames of a size the box uses, as
   Rane's driver does.
+
+### Known issues
+- **Moving the SAMPLE RATE switch while Serato DJ Pro 2.5.5 is running** can leave Serato DJ Pro
+  working at the old rate: the SL 4's outputs may then carry a continuous buzz, even with nothing
+  playing, until the switch is moved back or Serato DJ Pro is restarted. Set SAMPLE RATE before
+  starting Serato DJ Pro, or restart it after a change. The driver itself follows the switch: an app
+  that keeps playing across the change gets clean output at the new rate.
+- After a USB replug while Serato DJ Pro is running, or when SAMPLE RATE changes, the decks can pass
+  the turntable signal through for a fraction of a second before Serato takes them back. A later
+  release removes this.
 
 ## [1.3.0] — 2026-11-10
 
