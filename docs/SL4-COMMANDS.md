@@ -882,7 +882,7 @@ Sixty-Eight loader `0x1009f4f86` does not fill; medium confidence):
 3. What is **P0.20** / note `0x60` (external power? audio power?) and does thru really default to on with
    it high and off with it low? (On a box powered from USB alone, with no DC supply: off.)
 4. Thru polarity on the real box: Note On `0x5C–0x5F` = analog thru (as Rane's panel labels it) and Note
-   Off = USB? Which deck is which note (1–4 left to right?), and which stereo pair of the 10 channels is
+   Off = USB? Which of the box's decks is which note, and which stereo pair of the 10 channels is
    the one without a thru (aux)? Channel order of the 10 channels is not in the code. **Answered:** Note
    On = thru (each deck's THRU lamp on the front follows it), notes `0x5C`–`0x5F` = decks 1–4, and Aux,
    channels 9/10, has none (see "Channel order").

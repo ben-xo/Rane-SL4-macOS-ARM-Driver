@@ -305,6 +305,11 @@ As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.
 loopback on channel 1, the rate tests at whatever rate the box is set to (and, as a physical step, after
 flipping it), thru on decks 1–4, and the port status.
 
+In a test with Serato DJ Pro 2.5.5, name each channel by the SL 4's own deck number (Deck 1–4, Aux) and
+the mixer channel it feeds by its position and label (for example, "the leftmost channel"), never by a
+Serato deck number alone. Serato's 4-deck numbering is a user setting (1-2 the left pair, or 1-2 the
+centre pair), so record the setting with the results.
+
 ## Still open
 
 Checked in the first session with a box ("Results"): streaming at both rates, the channel order, thru
