@@ -258,7 +258,7 @@ echo
 
 echo "== 2. loopback cable (at the box's ${RATE:-?} Hz)"
 if [ $LOOPBACK = 0 ]; then
-    for t in "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
+    for t in "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "capture pad byte is 0" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
         record SKIP "$t" "no --loopback"
     done
 else
@@ -394,6 +394,15 @@ else
         else
             record FAIL "capture packet sizes" "$((RATE / 1000)) kHz: ${h:-none}, not live ${odd:-?} (expected $nom frames, not live 0)"
         fi
+        # The same stream's pad bytes (the low byte of each 32-bit capture sample, under the 24 bits
+        # of audio; the tone makes the audio bytes non-zero): the box must write every one as 0.
+        padnz=$(echo "$line" | sed -nE 's/.*\| pad byte not 0: ([0-9]+) of ([0-9]+) samples.*/\1/p')
+        padn=$(echo "$line" | sed -nE 's/.*\| pad byte not 0: ([0-9]+) of ([0-9]+) samples.*/\2/p')
+        if [ "$padnz" = 0 ] && [ "${padn:-0}" -gt 0 ]; then
+            record PASS "capture pad byte is 0" "$((RATE / 1000)) kHz: $padn samples"
+        else
+            record FAIL "capture pad byte is 0" "$((RATE / 1000)) kHz: ${padnz:-?} of ${padn:-?} samples not 0"
+        fi
     fi
 
     # The early capture read (debug build): a 20 ms stall in USB completion delivery, 3 s into a 10 s
@@ -465,6 +474,7 @@ else
         done
     else
         record SKIP "capture packet sizes" "release build (make install DEBUG=1)"
+        record SKIP "capture pad byte is 0" "release build (make install DEBUG=1)"
         record SKIP "early capture read" "release build (make install DEBUG=1)"
         record SKIP "early read reported not working" "release build (make install DEBUG=1)"
         record SKIP "fault hook: USB stall" "release build (make install DEBUG=1)"

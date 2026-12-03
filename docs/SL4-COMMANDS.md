@@ -357,8 +357,13 @@ sees the two stale packets only then. The driver discards a stream's first milli
   `fDriverTag` 0x65/0x66 (out/in). Input is converted with Apple's
   `convertFromAppleUSBAudioInputStream_NoWrap` (0x7988), i.e. as full-scale int32.
 - **[inferred]** Therefore the 24 valid bits sit in bytes 1–3 of each little-endian 32-bit slot
-  (left-justified), and byte 0 is padding, as on the SL 2. Whether byte 0 is always 0 on capture (the SL 2
-  arrival-detection trick) is not knowable from the firmware: the FPGA fills the FIFO.
+  (left-justified), and byte 0 is padding, as on the SL 2.
+- **[read]** Whether byte 0 is always 0 on capture can't be known from the firmware. The update image has
+  no DSP section (ARM boot program, ARM application, Spartan-3E bitstream, FX2), so the FPGA packs the
+  codecs' samples into the FIFO, and its bitstream isn't decoded.
+- **[measured]** It is 0. With the debug build and a tone on the loopback: 0 non-zero in 1,910,860 samples
+  at 48 kHz and in 3,822,670 at 96 kHz (firmware 1.02, 2026-12-03). The driver's early capture read relies
+  on it, as the SL 2's does.
 - **[read]** Every frame-size calculation that is `<<4` (16-byte frames) in the SL 2 kext is `×40` in the
   SL 4 kext (e.g. KEXT 0x3247–0x3263, 0x4A0A–0x4A13, `imull $-0x28` at 0x4172 region); this is the only
   structural difference between the two kexts' engines besides rate handling.
@@ -895,8 +900,8 @@ Sixty-Eight loader `0x1009f4f86` does not fill; medium confidence):
 11. Bridge packets: what Serato sends, and whether a two-computer setup works without both hosts enabling
     reports.
 12. Is the 32-bit container with 24 valid bits (descriptor) what arrives, and is any byte constant?
-13. Whether capture's pad byte (byte 0 of each 32-bit sample) is always 0. The driver's early capture
-    read doesn't depend on it.
+13. Whether capture's pad byte (byte 0 of each 32-bit sample) is always 0. **Answered:** yes [measured]
+    ("Sample format", above). The driver's early capture read relies on it.
 14. The exact 48 kHz packet pattern (5/6/7 frames), and how the box behaves at a rate change mid-stream
     (the first packets at the new size reach the driver before the device has switched). **Answered:**
     6 (or 12) frames, with one in about 1200 samples moved between neighbouring packets (5/7, 11/13); at
