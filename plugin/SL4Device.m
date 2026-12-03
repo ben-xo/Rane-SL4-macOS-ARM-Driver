@@ -751,13 +751,20 @@ static void set_usb_switches(bool usb_mode) {
     set_thru(thru);
 }
 
-/* The decks' routing across an unplug while a client streams. The client restarts its stream after
-   the replug (Serato DJ Pro does, by itself) and takes each deck's thru state from the box's reports to
-   decide its own deck modes: putting every deck on thru at connect would put them in THRU there, and
-   send the turntables' timecode straight to the mixer. So the routing at the unplug is remembered and
-   restored at connect and at the next stream start; if no stream starts within RESUME_WAIT_MS (the app
-   was quit meanwhile), the decks go back on thru. Only for a box back within RESUME_MAX_GAP_S of the
-   unplug (a replug, not a box plugged in again later). All under g_mutex. */
+/* The decks' routing while a client is expected back. With nothing streaming the decks are on analogue
+   thru, so the turntables reach the mixer; while a client streams they are on USB audio. But a client
+   doesn't always stream without a break: Serato DJ Pro 2.5.5 stops and restarts its stream at launch and
+   around a reconnect, and after a replug restarts it by itself, taking each deck's thru state from the
+   box's reports to decide its own deck modes. Putting the decks on thru in those gaps sends the
+   turntables' timecode to the mixer, and after a replug puts Serato's decks in THRU. So the decks go on
+   thru only once no client has come back within a wait:
+   - after the last stream stops, STOP_WAIT_MS (thru_restore_later). A stream starting, or an unplug,
+     cancels it (g_thru_restore_gen).
+   - after a replug mid-stream, RESUME_WAIT_MS (connect_box). The routing at the unplug is remembered and
+     restored at connect and at the next stream start (g_resume_*), for a box back within
+     RESUME_MAX_GAP_S of the unplug (a replug, not a box plugged in again later).
+   All under g_mutex. */
+#define STOP_WAIT_MS     1000
 #define RESUME_WAIT_MS   5000
 #define RESUME_MAX_GAP_S 30
 static uint64_t g_resume_since;                 /* host time of the unplug */
@@ -765,6 +772,8 @@ static bool     g_resume_pending;
 static uint8_t  g_resume_thru[SL4_NDECKS];      /* each deck's thru state at the unplug: 1 = analogue thru */
 static uint32_t g_resume_window;                /* the latest fallback scheduled: an older one, or one whose
                                                    box has gone again, does nothing */
+static uint32_t g_thru_restore_gen;             /* the latest stop's thru restore: a stream starting or an
+                                                   unplug moves it on, so a restore still waiting does nothing */
 /* The routing with nothing streaming: the remembered one while a client is expected back, else thru. */
 static void set_idle_routing(void) {
     if (g_resume_pending) set_thru(g_resume_thru);
@@ -1886,7 +1895,14 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
 /* Open the box's HID side (device, HID interface, its two pipes), if not already open. The device
    is opened once and kept: if its HID interface isn't registered yet (interfaces appear
    asynchronously after the device is configured), a later call only looks for it again. */
-static bool usb_ensure_hid(void) {
+/* Open the box's device and HID interface, unless already open. With idle_routing, a box opened here
+   gets its decks' routing for when nothing streams (set_idle_routing) as the first commands after its
+   pipes open, before the status queries: a box that has just powered up passes analogue thru until
+   then (*routed says whether it was sent here). */
+static uint64_t g_box_arrived;   /* host time the box last appeared (on_usb_added) */
+static uint64_t g_box_routed;    /* host time its routing was sent at open */
+static bool usb_open_hid(bool idle_routing, bool *routed) {
+    if (routed) *routed = false;
     if (g_dev && g_hid && g_hpipe_in && g_hpipe_out) return true;
     NSError *e = nil;
     /* The USB queue and hid_cmd's reply semaphore, created once and kept. */
@@ -1950,11 +1966,17 @@ static bool usb_ensure_hid(void) {
     g_hbuf_out = out;
     pthread_mutex_unlock(&g_hout_mtx);
     hid_read();
+    if (idle_routing) {
+        set_idle_routing();
+        g_box_routed = mach_absolute_time();
+        if (routed) *routed = true;
+    }
     refresh_hw_status();
     /* Connected. (Only a box with bcdDevice 0x0100 is opened, find_sl4_service.) */
     atomic_store(&g_hw_connected, true);
     return true;
 }
+static bool usb_ensure_hid(void) { return usb_open_hid(false, NULL); }
 
 /* Switch the deep schedule off and wait for any WriteMix still writing into it, after which its
    buffers can be released. */
@@ -2024,6 +2046,8 @@ static void usb_release_audio(void) {
 /* Start streaming: claim the audio interfaces, open their isochronous pipes, switch the decks to
    USB audio and queue the capture transfers (playback starts from the capture handler). On any
    failure, everything opened so far is released again. */
+static void thru_restore_later(void);
+
 static bool usb_open_all(void) {
     if (!usb_ensure_hid()) return false;
     NSError *e = nil;
@@ -2065,7 +2089,10 @@ static bool usb_open_all(void) {
         return false;
     }
 
-    /* Decks to USB audio, or as they were if this is the stream restarting after a replug. */
+    /* Decks to USB audio, or as they were if this is the stream restarting after a replug. A thru restore
+       still waiting from the last stop is cancelled here, past every failure return above: a start that
+       fails leaves it to run, so the decks don't stay on USB audio with nothing streaming. */
+    g_thru_restore_gen++;
     if (g_resume_pending) {
         g_resume_pending = false;
         set_thru(g_resume_thru);
@@ -2136,7 +2163,8 @@ static void usb_stop_streaming(bool box_attached) {
                 "%llu of %llu samples", g_sr, pb, dbg_cap_pkt_odd, g_cap_pad_nonzero, g_cap_samples);
     }
 #endif
-    /* Release the audio interfaces, then put the decks back on analogue thru if the box is here. */
+    /* Release the audio interfaces, then, if the box is here, put the decks back on analogue thru unless a
+       stream starts again first (thru_restore_later). */
     usb_release_audio();
     /* An assumption about the box's data that didn't hold this stream (every build; one line, only if
        broken). usb_release_audio drained g_q, so the counts are final. */
@@ -2144,8 +2172,8 @@ static void usb_stop_streaming(bool box_attached) {
         LOG_ERR("capture: assumption broken: %llu of %llu samples had a non-zero pad byte (the early read relies on it)",
                 g_cap_pad_nonzero, g_cap_samples);
     if (box_attached) {
-        set_usb_switches(false);
-        LOG("Streaming stopped; Analog Thru restored");
+        thru_restore_later();
+        LOG("Streaming stopped");
     } else {
         LOG("Streaming stopped (box disconnected)");
     }
@@ -2236,6 +2264,20 @@ static void note_bootloader_device(void) {
 
 static dispatch_queue_t g_hotplug_q;
 
+/* After the last stream stops: the decks back on analogue thru STOP_WAIT_MS later, if no stream has
+   started, the box hasn't gone, and no later stop has taken over (see RESUME_WAIT_MS). Under g_mutex. */
+static void thru_restore_later(void) {
+    uint32_t gen = ++g_thru_restore_gen;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, STOP_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
+        pthread_mutex_lock(&g_mutex);
+        if (gen == g_thru_restore_gen && !atomic_load(&g_io_running) && atomic_load(&g_box_present) && usb_ensure_hid()) {
+            set_usb_switches(false);
+            LOG("Analogue thru restored");
+        }
+        pthread_mutex_unlock(&g_mutex);
+    });
+}
+
 /* Have the HAL set the device up again, so it reads a changed input safety offset (it reads safety
    offsets only at device setup; a configuration change doesn't refresh them): take the device out of
    the device list and put it back half a second later. Only with nothing streaming; on the hot-plug
@@ -2320,13 +2362,14 @@ static void connect_box(int attempt) {
     if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
     /* Open it (which reads its rate: the device follows it); unless a stream is already running, set thru. */
     pthread_mutex_lock(&g_mutex);
-    bool ok = usb_ensure_hid();
-    bool resuming = false;
+    bool resuming = false, routed = false;
     uint32_t window = 0;
     if (g_resume_pending && (double)(mach_absolute_time() - g_resume_since) > RESUME_MAX_GAP_S * 1000.0 * ticks_per_ms())
         g_resume_pending = false;   /* back long after the unplug: not the same session */
+    /* The routing goes as soon as the box is open, before its status is read (usb_open_hid). */
+    bool ok = usb_open_hid(!atomic_load(&g_io_running), &routed);
     if (ok && !atomic_load(&g_io_running)) {
-        set_idle_routing();   /* thru, or as before the unplug if a client was streaming */
+        if (!routed) { set_idle_routing(); g_box_routed = mach_absolute_time(); }   /* thru, or as before the unplug */
         resuming = g_resume_pending;
         /* A fallback of its own: one left from an earlier replug (the box unplugged again before the
            stream restarted) must not put the decks on thru early; on_usb_removed moves the window on too. */
@@ -2335,7 +2378,8 @@ static void connect_box(int attempt) {
     pthread_mutex_unlock(&g_mutex);
     /* Expecting a client back: if no stream has started after RESUME_WAIT_MS, thru after all. */
     if (resuming) {
-        LOG("Decks routed as before the unplug; waiting %d s for the stream to restart", RESUME_WAIT_MS / 1000);
+        LOG("Decks routed as before the unplug; waiting %d s for the stream to restart (routed %.0f ms after the box appeared)",
+            RESUME_WAIT_MS / 1000, (double)(g_box_routed - g_box_arrived) / ticks_per_ms());
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESUME_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
             pthread_mutex_lock(&g_mutex);
             if (g_resume_pending && g_resume_window == window && !atomic_load(&g_io_running)) {
@@ -2382,6 +2426,7 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
         atomic_store(&g_in_dropouts, 0);
         atomic_store(&g_boot_mode, false);
         atomic_store(&g_box_present, true);
+        g_box_arrived = mach_absolute_time();
         LOG("Rane SL 4 USB connected");
         connect_box(0);
     }
@@ -2436,6 +2481,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
         /* Any fallback still waiting belongs to a replug that has just ended: the next replug restores
            the routing and waits again. */
         g_resume_window++;
+        g_thru_restore_gen++;   /* a thru restore still waiting is for a box that has gone */
         usb_close_all();
         /* The device leaves the HAL's list with the box, and a client using it again after a
            replug sends a new StartIO: start counting clients from zero. */
@@ -3490,7 +3536,8 @@ static OSStatus SL4_StartIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UIn
 }
 
 static OSStatus SL4_StopIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UInt32 cid) {
-    /* The last client stops the stream and puts the decks back on analogue thru. A client not
+    /* The last client stops the stream, and the decks go back on analogue thru STOP_WAIT_MS later
+       unless a stream starts again first (thru_restore_later). A client not
        counted is one whose session ended with an unplug (on_usb_removed clears the clients): its
        StopIO, however late, mustn't stop a stream started since the replug. */
     pthread_mutex_lock(&g_mutex);
