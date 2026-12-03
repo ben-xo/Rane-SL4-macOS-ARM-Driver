@@ -4,6 +4,8 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 
 ## [Unreleased]
 
+## [1.4.1] — 2026-12-03
+
 ### Changed
 - Every buffer the driver and `sl4flash` hand to USB comes from IOUSBHost's `ioDataWithCapacity:`, as
   Apple recommends, instead of the heap: capture's per stream, the HID interface's for the connection.
