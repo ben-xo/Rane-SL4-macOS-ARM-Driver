@@ -156,6 +156,7 @@ static double   dbg_capdelay_min, dbg_capdelay_max, dbg_capstamp_min, dbg_capsta
 static uint32_t dbg_cap_pkt_err;         /* capture packets dropped: error status or impossible length */
 static uint32_t dbg_cap_pkt_odd;         /* of those, ones with a success status that aren't live audio (cap_bytes_live) */
 static uint32_t dbg_cap_pkt_frames[PKT_MAX / FRAME_BYTES + 1];   /* good capture packets by frames carried */
+static uint64_t dbg_cap_samples, dbg_cap_pad_nonzero;   /* samples in good capture packets, and those whose pad byte isn't 0 */
 static uint64_t dbg_cap_fc0;             /* USB frame of the stream's first completed capture transfer */
 static uint32_t dbg_cap_odd_logged;      /* odd capture packets logged this stream (dbg_cap_odd_log) */
 static _Atomic uint32_t dbg_dp_written, dbg_dp_late, dbg_dp_unscheduled;   /* WriteMix samples, IO thread */
@@ -178,6 +179,7 @@ static void dbg_reset(void) {
     dbg_capdelay_min = dbg_capstamp_min = 1e9; dbg_capdelay_max = dbg_capstamp_max = -1e9;
     dbg_cap_pkt_err = 0; dbg_cap_pkt_odd = 0;
     memset(dbg_cap_pkt_frames, 0, sizeof dbg_cap_pkt_frames);
+    dbg_cap_samples = dbg_cap_pad_nonzero = 0;
     dbg_cap_fc0 = 0; dbg_cap_odd_logged = 0;
     dbg_dp_written = dbg_dp_late = dbg_dp_unscheduled = 0;
     dbg_wm_thread_switches = dbg_wm_concurrent = dbg_wm_rewritten = 0;
@@ -1723,6 +1725,12 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         int n = done[k].completeCount / FRAME_BYTES;
         DBG_DO(dbg_cap_pkt_frames[n]++);
         const uint8_t *p = b + k * PKT_MAX;
+#if SL4_DEBUG
+        /* The pad byte (the low byte of each 32-bit sample, below the 24 bits of audio): whether the
+           box always writes it as 0. */
+        for (int i = 0; i < n * NCH; i++) if (p[i * 4] != 0) dbg_cap_pad_nonzero++;
+        dbg_cap_samples += (uint64_t)n * NCH;
+#endif
         for (int s = 0; s < n; s++) {
             float *fr = &g_in_ring[((ring_pos + got) & RING_MASK) * NCH];
             /* A frame the early reader placed must be the same frame (early_read_judge counts those
@@ -2163,8 +2171,8 @@ static void usb_stop_streaming(bool box_attached) {
         char pb[200] = ""; int o = 0;
         for (int i = 0; i <= PKT_MAX / FRAME_BYTES; i++)
             if (dbg_cap_pkt_frames[i]) o += snprintf(pb + o, sizeof pb - o, " %d:%u", i, dbg_cap_pkt_frames[i]);
-        DBG_LOG("DBG capture packet sizes at %.0f Hz (frames:packets):%{public}s | not live: %u", g_sr, pb,
-                dbg_cap_pkt_odd);
+        DBG_LOG("DBG capture packet sizes at %.0f Hz (frames:packets):%{public}s | not live: %u | pad byte not 0: "
+                "%llu of %llu samples", g_sr, pb, dbg_cap_pkt_odd, dbg_cap_pad_nonzero, dbg_cap_samples);
     }
 #endif
     /* Release the audio interfaces, then put the decks back on analogue thru if the box is here. */
