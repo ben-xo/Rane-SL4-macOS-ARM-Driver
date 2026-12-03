@@ -225,7 +225,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
 5. **A box in its firmware updater would have been streamed from.**
    - Cause: no boot-mode check; the updater enumerates with the same IDs (bcdDevice `0x9900`).
    - Fix: only bcdDevice `0x0100` is opened; `0x9900` sets boot mode (§6).
-   - Test: `sl4flash` (with a box): while it runs, `sl4panel` reports boot mode and the driver's log says
+   - Test: `sl4flash --update` (with a box): while it runs, `sl4panel` reports boot mode and the driver's log says
      the box is in its firmware updater.
    - In the commit that rebuilt the driver.
 6. **A second unplug before the stream restarted could put every deck on thru at the next replug.**
