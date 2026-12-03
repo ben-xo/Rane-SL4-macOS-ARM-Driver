@@ -38,6 +38,11 @@ dump:
 flash:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sl4flash.m tools/SL4Passthrough.m -o sl4flash
 
+# flashargstest: sl4flash's argument rules (exactly one action, and the options that go with it), on a
+# build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sl4flash-args.sh)
+flashargstest:
+	tools/firmware/test-sl4flash-args.sh
+
 # SL 4 Control Panel.app (SwiftUI, universal), in the repository root
 controlpanel:
 	tools/controlpanel/build-app.sh
@@ -70,4 +75,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: all plugin check-txlists install api panel dump flash controlpanel package apitest latency hwtest clean
+.PHONY: all plugin check-txlists install api panel dump flash flashargstest controlpanel package apitest latency hwtest clean
