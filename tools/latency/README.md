@@ -63,8 +63,13 @@ fewest physical steps:
    sizes and the `sl4dbg` fault hooks (a USB stall, errored capture packets), all at the box's rate;
 3. steps for someone at the box: flipping the box's 48/96 kHz control (the device must follow it, both
    ways), sleeping and waking the Mac, and unplugging and replugging while idle and while a (silent)
-   stream runs. The script prints each step and waits until it sees the change, so nothing needs
-   typing. `ARGS="--no-physical"` skips them.
+   stream runs. They all come last, behind one gate. The run prints the whole list of steps at the start
+   and again at the gate, then waits there until someone is at the box: press Enter, or `touch` the
+   ready file it names. `HWTEST_AT_BOX=1` skips the gate, and `HWTEST_GATE_WAIT` (default 900 s) is how
+   long it waits there. After the gate, each step waits (`HWTEST_WAIT`, default 120 s) until it sees the
+   change. `ARGS="--no-physical"` skips the steps at the box.
+   Each instruction is one line, `>>> [PROMPT <id> wait=<n>s] <text>` (any hint on the next line), the
+   format the SL and Sixty test scripts share, so a watcher can grep for it.
 
 Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that
 need the debug build's counters and hooks; run it again with a debug build to cover those. To cover both
