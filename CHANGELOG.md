@@ -4,6 +4,12 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 
 ## [Unreleased]
 
+### Changed
+- Every buffer the driver and `sl4flash` hand to USB comes from IOUSBHost's `ioDataWithCapacity:`, as
+  Apple recommends, instead of the heap: capture's per stream, the HID interface's for the connection.
+  `make check-kernel-buffers` (run by `make plugin`) checks for heap IO buffers, as well as the
+  transaction lists' alignment.
+
 ## [1.4.0] — 2026-12-02
 
 The SL 2 and SL 3 drivers' work (pepeleedj/Rane-SL2-Macos-ARM-Driver and Rane-SL3-Macos-ARM-Driver,
