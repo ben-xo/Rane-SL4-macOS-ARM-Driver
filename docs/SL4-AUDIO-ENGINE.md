@@ -317,6 +317,9 @@ replugs, `sl4dump` and `sl4flash --check`. Left to check on a box:
    - [read] The firmware can't show it. The SL 4's image has no DSP section, so the FPGA packs the AK4556
      codecs' samples, and its bitstream isn't decoded.
    - The early read relies on it (§2), and hwtest checks it in the debug build ("capture pad byte is 0").
+     Every build counts the pad bytes that aren't 0, and at stream stop logs one error line if any
+     weren't: "capture: assumption broken: N of M samples had a non-zero pad byte (the early read relies
+     on it)".
 2. **Port A, and two computers on ports A and B**: the port status, `0x46`/`0x49`, Serato's bridge
    packets, and the decks' routing. The box has one routing for both ports, and the driver routes the
    decks by itself (USB audio at stream start, thru at stream stop and at connect), so with a computer
