@@ -4,6 +4,12 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 
 ## [Unreleased]
 
+### Fixed
+- The decks no longer pass thru for a few hundred ms when a client stops and restarts its stream (Serato
+  DJ Pro 2.5.5 does at launch and after a replug): thru at a stop waits 1 s, and a stream starting in
+  that time cancels it. After a replug, the decks' routing goes to the box as soon as it is open, before
+  its status is read.
+
 ## [1.4.0] — 2026-12-02
 
 The SL 2 and SL 3 drivers' work (pepeleedj/Rane-SL2-Macos-ARM-Driver and Rane-SL3-Macos-ARM-Driver,

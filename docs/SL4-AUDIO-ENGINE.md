@@ -147,14 +147,17 @@ As the SL 2's, with:
   apart the same way). The driver never opens it, so `sl4flash` can, and lists the device with
   `boot_mode` set so clients can say the box needs its firmware. There is no RAM-loaded bootstrap to
   detect by version (c.f. the SL 2's 1.02 and the SL 3's 2.25).
-- **At connect**: firmware version (`0x01`), USB link (`0x0a`), the serial string, the port status
-  (`0x45`: which of the box's ports this Mac is on, and whether a computer is on the other one), reports
-  enabled (`0x36`, exactly 1) and a state dump (`F0 17 04 F7`: the four decks' thru and note `0x60`), the
-  rate (`0x4A`). Then every deck on thru (or as before a replug mid-stream).
+- **At connect**: first, as soon as the HID pipes are open, every deck on thru (or as before a replug
+  mid-stream): a box that has just powered up passes thru until then. Then the firmware version (`0x01`),
+  USB link (`0x0a`), the serial string, the port status (`0x45`: which of the box's ports this Mac is on,
+  and whether a computer is on the other one), reports enabled (`0x36`, exactly 1) and a state dump
+  (`F0 17 04 F7`: the four decks' thru and note `0x60`), and the rate (`0x4A`).
 - **The settle check** (2 s after connecting, 4 s after a wake): with nothing streaming, the decks'
   routing from a state dump is put back if the box lost it (the box itself forces every deck to thru
   while its input P0.20 is high and no USB port is active); the rate as above.
 - **The routing across a replug mid-stream** is kept for all four decks, as on the SL 2 (entry 53 there).
+- **Thru at stream stop** waits 1 s (`STOP_WAIT_MS`), and a stream starting within it cancels it, as a
+  replug mid-stream waits 5 s for the stream to restart (`RESUME_WAIT_MS`): entry 12.
 - **Two computers**: each of the box's USB ports is a separate USB device, both `1CC5:000F` with the same
   serial. The driver opens the first one it finds; a Mac connected to both ports gets one SL 4 device.
   The other computer's coming and going reaches clients as `0x46`/`0x49` reports and updates `port_b`
@@ -301,6 +304,26 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Test: `make plugin` runs `tools/check-txlists.sh` (`nm`: `g_dp_tx` and `g_cap_tx` aligned to 256
      bytes in every slice), and `make hwtest` runs it on the installed driver before any stream.
    - Commit `80262d7`.
+12. **After a replug mid-stream, or at a client's launch, the decks passed thru for a few hundred ms.**
+   - Symptom: an audible burst of the turntables' timecode at the mixer, with Serato DJ Pro 2.5.5: after a
+     replug mid-stream (the THRU lamps flashing), and at every launch.
+   - Cause, two parts:
+     - Serato DJ Pro 2.5.5 stops and restarts its stream at launch and around a reconnect. The driver put
+       the decks on thru as soon as the last stream stopped, so each of those stops passed thru until the
+       restart: 131 ms after a replug, 320 ms at a launch, 194 ms around a rate flip [measured: driver
+       log, 2026-12-03].
+     - A box that has just powered up passes thru until the host routes it [measured: the THRU lamps
+       flash on at a replug; read: the box forces thru while its input P0.20 is high and no USB port is
+       active]. The driver routed it only after its status queries: 72 ms after it appeared, or 272 ms
+       when the first open was refused [measured].
+   - Fix: thru at a stop waits 1 s (`STOP_WAIT_MS`, `thru_restore_later`), and a stream starting or an
+     unplug cancels it. At connect the routing goes as soon as the HID pipes are open, before the status
+     queries (`usb_open_hid`). The time before the box enumerates can't be shortened from the Mac.
+   - Found: a booth test of 1.4.0 with Serato DJ Pro 2.5.5, and the driver log.
+   - Test: `make hwtest`, "thru held across a stream restart" (two streams back to back: no thru read in
+     between, and one restore logged, after the second). After a replug mid-stream, the driver logs how
+     long the routing took ("routed N ms after the box appeared").
+   - Commits `0bcaa86` (the stop wait), `ea099a8` (routing at connect), `638836d` (the test).
 
 ## Testing
 
