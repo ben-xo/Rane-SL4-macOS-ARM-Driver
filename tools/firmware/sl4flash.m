@@ -3,20 +3,26 @@
  * sl4flash — write the Rane SL 4's firmware into its ARM's flash over USB, with Rane's own update
  * sequence.
  *
- *   sl4flash [--firmware PATH] [--check] [--force] [--yes] [--wait SECONDS]
- *   sl4flash --leave-updater [--check] [--yes] [--wait SECONDS]
- *     --firmware PATH  the firmware image, or a directory holding it (*.bin, recognised by its
- *                      header); default: /Library/Audio/Plug-Ins/HAL/SL4Device.firmware
- *     --check          check the image and the box and say what would be done; change nothing.
- *                      A running box is only asked 0x01, 0x13, 0x45, 0x0a and 0x4A; a box already
- *                      in its updater is also read its summary table (0x15)
- *     --force          write an image that is not newer than the firmware the box runs, or that
- *                      is not Rane's known 1.02 build (it must still pass every check Rane makes)
- *     --yes            don't ask before changing the box
- *     --wait SECONDS   wait up to this long for a box to be connected
+ *   sl4flash --update | --check | --leave-updater [options]
+ *   Exactly one action. With none, sl4flash prints its usage and does nothing: it never writes the box
+ *   unless told to by name.
+ *     --update         write the firmware if the image is newer than what the box runs (asks first)
+ *     --check          check the image and the box and say what --update would do; change nothing
+ *                      (--dry-run is the same). A running box is only asked 0x01, 0x13, 0x45, 0x0a
+ *                      and 0x4A; a box already in its updater is also read its summary table (0x15),
+ *                      and told whether --leave-updater would apply
  *     --leave-updater  UNTESTED. For a box left in its updater by 0x17 alone (an update that
  *                      stopped before writing anything): repair the summary table's own CRC and
  *                      restart the box into the firmware it already holds, without a reflash
+ *   Options, with any action:
+ *     --firmware PATH  the firmware image, or a directory holding it (*.bin, recognised by its
+ *                      header); default: /Library/Audio/Plug-Ins/HAL/SL4Device.firmware
+ *     --wait SECONDS   wait up to this long for a box to be connected
+ *   Options with an action that can change the box (not --check):
+ *     --force          (--update only) write an image that is not newer than the firmware the box
+ *                      runs, or that is not Rane's known 1.02 build (it must still pass every check
+ *                      Rane makes)
+ *     --yes            don't ask before changing the box
  *
  *   Exit status: 0 done, or nothing to do; 1 failed or refused; 2 bad arguments; 3 (--check only)
  *   the box would be written.
@@ -713,11 +719,11 @@ static bool finish_and_check(uint64_t updater_id, const image_t *im) {
 }
 
 /* --leave-updater: write back the box's own table with 0x17's mark undone, then 0x16. Untested. */
-static int leave_updater(uint64_t updater_id, const devtable_t *dev, bool check, bool yes) {
+static int leave_updater(uint64_t updater_id, const devtable_t *dev, bool yes) {
     uint8_t fixed[PAGE];
     if (dev->valid_crc) {
         printf("the box's summary table is valid, so it is in its updater because a section fails its CRC check\n"
-               "(an update that did not finish): only writing the firmware brings it back. Run sl4flash without --leave-updater.\n");
+               "(an update that did not finish): only writing the firmware brings it back. Run sl4flash --update.\n");
         return 1;
     }
     if (!table_only_marked_by_0x17(dev, fixed)) {
@@ -734,7 +740,6 @@ static int leave_updater(uint64_t updater_id, const devtable_t *dev, bool check,
            "UNTESTED: sl4flash can rewrite the table page with that byte put back (erasing and writing flash\n"
            "sector 4, 0x4000-0x4FFF) and restart the box (0x16). If its other sections are intact it then runs\n"
            "the firmware it already has; if not, it stays in its updater, as now.\n");
-    if (check) return EXIT_WOULD_WRITE;
     if (!confirm(yes)) { printf("nothing changed\n"); return 1; }
     if (!flash_write_page(TABLE_FLASH, fixed)) { printf("the table write failed; the box stays in its updater\n"); return 1; }
     uint8_t back[PAGE];
@@ -750,25 +755,55 @@ static int leave_updater(uint64_t updater_id, const devtable_t *dev, bool check,
 
 /* tools/sl4dump.m includes this file for the image, USB and updater helpers above, without main. */
 #ifndef SL4FLASH_NO_MAIN
-static void usage(const char *argv0) {
-    fprintf(stderr, "usage: %s [--firmware PATH] [--check] [--force] [--yes] [--wait SECONDS]\n"
-                    "       %s --leave-updater [--check] [--yes] [--wait SECONDS]   (untested)\n", argv0, argv0);
+/* The usage, on stderr: the three actions first, since one must be named. */
+static int usage(const char *argv0, const char *why) {
+    if (why) fprintf(stderr, "%s: %s\n\n", argv0, why);
+    fprintf(stderr,
+        "usage: %s --update | --check | --leave-updater [options]\n"
+        "actions (exactly one; with none, nothing is done):\n"
+        "  --update         write the firmware into the SL 4, if the image is newer than what it runs\n"
+        "                   (saves the box's summary table first, and asks before writing)\n"
+        "  --check          check the image and the box, and say what --update would do; changes nothing\n"
+        "                   (--dry-run is the same; a box in its updater is also told whether --leave-updater\n"
+        "                   would apply)\n"
+        "  --leave-updater  UNTESTED: restart a box left in its updater by 0x17 alone, without a reflash\n"
+        "                   (asks first)\n"
+        "options, with any action: --firmware PATH, --wait SECONDS\n"
+        "options with --update or --leave-updater (the actions that can change the box): --yes; and with\n"
+        "--update only: --force\n", argv0);
+    return 2;
 }
 
 int main(int argc, char **argv) {
   @autoreleasepool {
+    /* The arguments: exactly one action, and the options that go with it. Nothing below runs until
+       they are valid, so a mistyped or missing action never reaches the box. */
     const char *fw = kDefaultFirmware;
-    bool check = false, force = false, yes = false, leave = false;
-    int waitsecs = 0;
+    bool update = false, check = false, force = false, yes = false, leave = false;
+    int actions = 0, waitsecs = 0;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) check = true;
+        if (!strcmp(argv[i], "--update")) { update = true; actions++; }
+        else if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) { check = true; actions++; }
+        else if (!strcmp(argv[i], "--leave-updater")) { leave = true; actions++; }
         else if (!strcmp(argv[i], "--force")) force = true;
         else if (!strcmp(argv[i], "--yes")) yes = true;
-        else if (!strcmp(argv[i], "--leave-updater")) leave = true;
         else if (!strcmp(argv[i], "--firmware") && i + 1 < argc) fw = argv[++i];
         else if (!strcmp(argv[i], "--wait") && i + 1 < argc) waitsecs = atoi(argv[++i]);
-        else { usage(argv[0]); return 2; }
+        else return usage(argv[0], "unknown argument");
     }
+    if (actions == 0) return usage(argv[0], "no action given: name one (sl4flash never writes the box unless asked to)");
+    if (actions > 1) return usage(argv[0], "more than one action given: name exactly one");
+    /* --force and --yes change how the box is changed, so they go only with an action that can change
+       it; --force only with --update (--leave-updater writes no image). */
+    if ((force || yes) && check) return usage(argv[0], "--force and --yes go with --update or --leave-updater, not --check");
+    if (force && leave) return usage(argv[0], "--force goes with --update only");
+#ifdef SL4FLASH_ARGS_ONLY
+    /* The argument test's build (tools/firmware/test-sl4flash-args.sh): report what was parsed and stop,
+       before any image is read or any device is looked for. */
+    printf("action %s; force %d; yes %d; firmware %s; wait %d\n",
+           update ? "update" : check ? "check" : "leave-updater", force, yes, fw, waitsecs);
+    return 0;
+#endif
 
     /* The image (--leave-updater writes none, but compares with one if there is one). */
     image_t im = {0};
@@ -894,7 +929,7 @@ int main(int argc, char **argv) {
     else printf("could not read the box's summary table%s\n", leave ? "" : "; every section will be written");
 
     if (leave) {
-        int rc = have_dev ? leave_updater(box_id, &dev, check, yes) : 1;
+        int rc = have_dev ? leave_updater(box_id, &dev, yes) : 1;
         updater_close();
         return rc;
     }

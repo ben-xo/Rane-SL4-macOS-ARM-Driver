@@ -1,0 +1,52 @@
+#!/bin/bash
+# test-sl4flash-args.sh: sl4flash's argument rules, tested on a build that stops once the arguments are
+# parsed (-DSL4FLASH_ARGS_ONLY), so no image is read and no device is looked for: safe with a box attached.
+# - No action, two actions, --force or --yes with --check, --force with --leave-updater, and unknown
+#   arguments: a usage error (exit 2) that names the actions, before anything else.
+# - Each valid action, with its options: parsed as given (exit 0).
+# Prints PASS or FAIL for each case, then the summary; exit status 0 = every case passed.
+set -u
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+clang -fobjc-arc -O0 -DSL4FLASH_ARGS_ONLY -DSL4_VERSION=\"args-test\" -I"$ROOT/tools" -I"$ROOT/plugin" \
+    -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost \
+    "$ROOT/tools/firmware/sl4flash.m" "$ROOT/tools/SL4Passthrough.m" -o "$T/sl4flash" || { echo "FAIL: build"; exit 1; }
+
+fails=0
+# <want exit> <text the output must hold> <args...>
+case_() {
+    local want=$1 text=$2; shift 2
+    local out rc
+    out=$("$T/sl4flash" "$@" 2>&1); rc=$?
+    if [ "$rc" = "$want" ] && printf '%s' "$out" | grep -qF -- "$text"; then
+        echo "PASS  sl4flash $*  -> exit $rc"
+    else
+        echo "FAIL  sl4flash $*  -> exit $rc (want $want, with \"$text\"): $(printf '%s' "$out" | head -1)"
+        fails=$((fails + 1))
+    fi
+}
+
+# Usage errors: each names the actions and exits 2.
+case_ 2 "no action given"                 # no arguments at all
+case_ 2 "no action given"        --force
+case_ 2 "no action given"        --yes
+case_ 2 "no action given"        --firmware /nonexistent --wait 5
+case_ 2 "more than one action"   --check --update
+case_ 2 "more than one action"   --update --leave-updater
+case_ 2 "more than one action"   --leave-updater --check
+case_ 2 "more than one action"   --dry-run --check
+case_ 2 "not --check"            --check --force
+case_ 2 "not --check"            --dry-run --yes
+case_ 2 "--force goes with --update only"   --leave-updater --force
+case_ 2 "unknown argument"       --upgrade
+case_ 2 "--update | --check | --leave-updater"   # the usage names the three actions
+# Valid: parsed as given.
+case_ 0 "action update; force 0; yes 0"          --update
+case_ 0 "action update; force 1; yes 1"          --update --force --yes
+case_ 0 "action check; force 0; yes 0"           --check
+case_ 0 "action check"                           --dry-run
+case_ 0 "action leave-updater; force 0; yes 1"   --leave-updater --yes
+case_ 0 "firmware /x; wait 5"                    --update --firmware /x --wait 5
+
+[ $fails = 0 ] && echo "test-sl4flash-args: PASS" || { echo "test-sl4flash-args: FAIL ($fails)"; exit 1; }

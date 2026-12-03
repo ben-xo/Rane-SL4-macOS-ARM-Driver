@@ -45,7 +45,10 @@ diagnostics and debug commands.
 - **Recovery is over USB, according to the analysis of Rane's code**: the updater lives in flash sectors it
   refuses to write, and checks every section's CRC at each reset, so an interrupted update leaves the box in
   the updater, where `sl4flash` can write it again. This has not been tried on a box. `sl4flash` keeps
-  Rane's sequence; keep its checks in any change to it.
+  Rane's sequence; keep its checks in any change to it. It writes only when told to by name
+  (`--update`, or the untested `--leave-updater`; with no action it prints its usage and does nothing).
+  Never run it, or `sl4dump`, with a box attached, not even to read a version, unless it's a step in an
+  approved run plan: identify a build with `strings` or the build log.
 - **There is no way to read the firmware back**: `0x15` reads only the summary table, and only in the
   updater. Don't write tools that pretend to verify more than that.
 - **Don't add gates the official software doesn't have.** The passthrough forwards these commands as
@@ -177,6 +180,8 @@ the design:
 ## Testing
 
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
+- Flasher changes: `make flashargstest` (sl4flash's argument rules, on a build that stops after parsing
+  them: it reads no image and touches no device, so it's safe with a box attached).
 - Install with `tools/install-sl4.sh` (needs `sudo`).
 - **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log
   held in memory, and with it the last seconds before the panic. For example, in one terminal:

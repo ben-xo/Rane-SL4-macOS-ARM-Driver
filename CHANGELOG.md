@@ -12,6 +12,9 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - The early capture read counts arrived frames by the SL 2's `0xFF` fill, in place of the SL 3's
   template. The SL 4 writes each capture sample's pad byte as 0 (measured at 48 and 96 kHz, and checked
   by `make hwtest` in the debug build: "capture pad byte is 0").
+- `sl4flash` writes the SL 4 only when told to by name: exactly one action, `--update`, `--check` (or
+  `--dry-run`) or the untested `--leave-updater`. With no action it prints its usage and does nothing.
+  `--force` goes only with `--update`, and `--yes` not with `--check`.
 
 ## [1.4.0] — 2026-12-03
 
