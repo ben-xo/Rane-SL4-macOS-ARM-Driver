@@ -13,10 +13,15 @@ all: plugin api panel dump flash controlpanel
 
 plugin:
 	$(CC) $(ARCH) -bundle $(CFLAGS) $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL4Device.m -o SL4Device
-	tools/check-txlists.sh SL4Device
+	tools/check-kernel-buffers.sh SL4Device
 
-# the driver's isochronous transaction lists don't cross a memory page (docs/SL4-AUDIO-ENGINE.md, bug
-# catalogue entry 11); make plugin runs it too
+# every buffer the driver and sl4flash hand to the kernel is page-safe: the transaction lists aligned in
+# the built driver (check-txlists, docs/SL4-AUDIO-ENGINE.md bug catalogue entry 11), and no IO buffer
+# made on the heap (AGENTS.md, "Platform lessons"); make plugin runs it too
+check-kernel-buffers:
+	tools/check-kernel-buffers.sh SL4Device
+
+# the transaction lists' alignment alone (part of check-kernel-buffers)
 check-txlists:
 	tools/check-txlists.sh SL4Device
 
@@ -70,4 +75,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: all plugin check-txlists install api panel dump flash controlpanel package apitest latency hwtest clean
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest clean
