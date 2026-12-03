@@ -38,6 +38,7 @@ PANEL="$ROOT/sl4panel"
 APITEST="$ROOT/sl4apitest"
 DEV="SL 4"
 SUBSYS=com.rane.sl4
+DRIVER_BUNDLE=SL4Device.driver      # its host process is "Core Audio Driver (SL4Device.driver)"
 NCH=10                              # channels each way
 NDECKS=4                            # decks with analogue thru (Aux has none)
 LOOP=${SL_LOOP_CH:-1}               # the looped-back channel: 1 = Deck 1 L, 9 = Aux L (the latency scripts read it too)
@@ -183,6 +184,7 @@ restore_volume() {
 # "volume <dB> dB, channels 0 ... 0 dB" with every channel at 0 dB, as volctl prints it
 ZEROS=$(printf '0 %.0s' $(seq 1 $NCH)); ZEROS=${ZEROS% }
 
+host_pid() { "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>/dev/null; }   # the driver host's pid, or nothing
 thru_count() { status | grep -cE '^  Deck [1-4] *: ANALOG THRU'; }
 usb_count() { status | grep -cE '^  Deck [1-4] *: USB AUDIO'; }
 all_thru() { [ "$(thru_count)" = $NDECKS ]; }
@@ -229,6 +231,12 @@ fi
 if "$B/sl4dbg" errpkts 0 >/dev/null 2>&1; then BUILD=debug; else BUILD=release; fi
 RATE=$(rate_now)
 echo "driver: $BUILD build; firmware $(field 'Firmware Ver'); serial $(field 'Serial Number'); ${RATE:-?} Hz (set on the box)"
+# The driver's host process, which the survival checks watch (a crash in the driver restarts it).
+if [ -n "$(host_pid)" ]; then
+    echo "driver host: \"Core Audio Driver ($DRIVER_BUNDLE)\", pid $(host_pid)"
+else
+    echo "driver host: no \"Core Audio Driver ($DRIVER_BUNDLE)\" process found: the survival checks will fail"
+fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
 if [ $PHYSICAL = 1 ]; then
     echo
@@ -640,11 +648,13 @@ else
     fi
     [ $have_volume = 1 ] && restore_volume
 
-    # Unplug while a stream runs (a silent, input-only one) and replug: coreaudiod survives, the
-    # driver ends the stream cleanly, routes the decks as they were during the stream (USB audio) while
+    # Unplug while a stream runs (a silent, input-only one) and replug: the driver's host process and
+    # coreaudiod survive (the host is the one a crash in the driver restarts: tools/latency/driver-host.sh),
+    # the driver ends the stream cleanly, routes the decks as they were during the stream (USB audio) while
     # it waits for the client to come back, puts them back on thru when none does within 5 s, and a new
     # stream starts after the replug.
     caud=$(pgrep -x coreaudiod)
+    host=$(host_pid)
     start=$(now)
     # The stream lasts as long as the prompt waits, so an unplug at any time within the wait is seen.
     "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/sl4-hwtest-chrec.wav" >/dev/null 2>&1 &
@@ -663,11 +673,12 @@ else
         started=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
         kept=$(driver_log_since "$start" 'Decks routed as before the unplug' | head -1)
         fell=$(driver_log_since "$start" 'No stream restarted within' | head -1)
-        if [ $back = 0 ] && [ "$(pgrep -x coreaudiod)" = "$caud" ] && [ -n "$ended" ] && [ "$started" -ge 2 ] &&
-           [ -n "$kept" ] && [ -n "$fell" ]; then
-            record PASS "unplug and replug, mid-stream" "routing kept, then thru with no client back"
+        host2=$(host_pid)
+        if [ $back = 0 ] && [ -n "$host" ] && [ "$host2" = "$host" ] && [ "$(pgrep -x coreaudiod)" = "$caud" ] &&
+           [ -n "$ended" ] && [ "$started" -ge 2 ] && [ -n "$kept" ] && [ -n "$fell" ]; then
+            record PASS "unplug and replug, mid-stream" "routing kept, then thru with no client back; driver host pid $host kept"
         else
-            record FAIL "unplug and replug, mid-stream" "returned $([ $back = 0 ] && echo yes || echo no), coreaudiod pid $caud -> $(pgrep -x coreaudiod), stream end logged: ${ended:-no}, streams started $started, routing kept: ${kept:+yes}, thru after 5 s: ${fell:+yes}"
+            record FAIL "unplug and replug, mid-stream" "returned $([ $back = 0 ] && echo yes || echo no), driver host pid ${host:-not found} -> ${host2:-not found}, coreaudiod pid $caud -> $(pgrep -x coreaudiod), stream end logged: ${ended:-no}, streams started $started, routing kept: ${kept:+yes}, thru after 5 s: ${fell:+yes}"
         fi
     else
         kill $rec 2>/dev/null; wait $rec 2>/dev/null
