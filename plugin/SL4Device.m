@@ -2031,7 +2031,6 @@ static void usb_release_audio(void) {
 static void thru_restore_later(void);
 
 static bool usb_open_all(void) {
-    g_thru_restore_gen++;   /* a stream starting cancels a thru restore still waiting */
     if (!usb_ensure_hid()) return false;
     NSError *e = nil;
 
@@ -2080,7 +2079,10 @@ static bool usb_open_all(void) {
         atomic_store(&g_cap_tag[i], 0);
     }
 
-    /* Decks to USB audio, or as they were if this is the stream restarting after a replug. */
+    /* Decks to USB audio, or as they were if this is the stream restarting after a replug. A thru restore
+       still waiting from the last stop is cancelled here, past every failure return above: a start that
+       fails leaves it to run, so the decks don't stay on USB audio with nothing streaming. */
+    g_thru_restore_gen++;
     if (g_resume_pending) {
         g_resume_pending = false;
         set_thru(g_resume_thru);
