@@ -1334,7 +1334,6 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
 static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread (cap_alloc) */
 static _Atomic uint64_t g_cap_tag[CAP_NXF];       /* USB frame the buffer holds, 0 while refilled */
 static _Atomic int      g_cap_idx_of[CAP_MAP_N];  /* the transfer queued for USB frame f, at [f % CAP_MAP_N] */
-static uint8_t  g_cap_fill[CAP_PKTS * PKT_MAX];   /* fills a capture buffer before it is queued: see above */
 /* The completions' progress (g_q writes, the IO thread reads; seqlock): the next USB frame to
    complete and the timeline position of its first frame. fc 0 = no completion yet. */
 static _Atomic uint32_t g_cap_prog_seq;
@@ -1366,24 +1365,20 @@ static _Atomic uint64_t g_in_dropouts;            /* IO cycles in which some inp
                                                      another offset say nothing about this one) */
 #if SL4_DEBUG
 static _Atomic uint32_t dbg_er_restarts, dbg_er_torn, dbg_er_cc_differs, dbg_er_errored;
-static _Atomic uint32_t dbg_er_by_kernel_count;   /* the template matched off a frame boundary: counted by completeCount */
-static _Atomic uint32_t dbg_er_left;              /* ... with no completeCount yet: left to the completion */
 static _Atomic uint64_t dbg_rd_early, dbg_rd_short;   /* ReadInput, after the first capture */
 static _Atomic int64_t  dbg_rd_margin_min;        /* frames between the read's end and the head, least */
 static void dbg_er_reset(void) {
     dbg_er_restarts = dbg_er_torn = dbg_er_cc_differs = dbg_er_errored = 0;
-    dbg_er_by_kernel_count = dbg_er_left = 0;
     dbg_rd_early = dbg_rd_short = 0;
     dbg_rd_margin_min = INT64_MAX;
 }
 static void dbg_er_log(const char *what) {
     int64_t m = atomic_load(&dbg_rd_margin_min);
     DBG_LOG("DBG early read %{public}s: frames placed early %llu, restarts %u, torn %u, errored %u, count "
-        "differs %u, off-boundary by kernel count %u, off-boundary left %u | completion found %llu different "
-        "| ReadInput frames %llu: only there early %llu, SILENCE (not captured yet) %llu | least margin %.2f ms",
+        "differs %u | completion found %llu different | ReadInput frames %llu: only there early %llu, "
+        "SILENCE (not captured yet) %llu | least margin %.2f ms",
         what, atomic_load(&g_er_placed), atomic_load(&dbg_er_restarts), atomic_load(&dbg_er_torn),
-        atomic_load(&dbg_er_errored), atomic_load(&dbg_er_cc_differs),
-        atomic_load(&dbg_er_by_kernel_count), atomic_load(&dbg_er_left), g_er_differ,
+        atomic_load(&dbg_er_errored), atomic_load(&dbg_er_cc_differs), g_er_differ,
         atomic_load(&g_rd_frames), atomic_load(&dbg_rd_early), atomic_load(&dbg_rd_short),
         m == INT64_MAX ? 0.0 : 1000.0 * (double)m / g_sr);
 }
@@ -1404,28 +1399,6 @@ static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr)
                      (uint32_t)q[c * 4 + 3] << 24;
         fr[c] = (float)((int32_t)u >> 8) * (1.0f / 8388608.0f);
     }
-}
-
-/* Build the capture fill template (see "Early read"): per 32-bit sample slot, little-endian, the pad
-   byte 0xA5, then the slot's position in the buffer plus one, then 0x7E or 0x81, alternating by
-   channel and by frame. */
-static void cap_fill_init(void) {
-    for (int s = 0; s < CAP_PKTS * PKT_MAX / 4; s++) {
-        int frame = s / NCH, ch = s % NCH;
-        uint16_t pos = (uint16_t)(s + 1);
-        g_cap_fill[s * 4]     = 0xA5;
-        g_cap_fill[s * 4 + 1] = (uint8_t)pos;
-        g_cap_fill[s * 4 + 2] = (uint8_t)(pos >> 8);
-        g_cap_fill[s * 4 + 3] = ((ch + frame) & 1) ? 0x81 : 0x7E;
-    }
-}
-
-/* How many bytes of a queued capture packet the controller has written: the slot's length less the
-   bytes at its end that still match the fill template (see "Early read"). */
-static inline int cap_written_bytes(const volatile uint8_t *p, const uint8_t *fill) {
-    int end = PKT_MAX;
-    while (end > 0 && p[end - 1] == fill[end - 1]) end--;
-    return end;
 }
 
 /* The completions' progress (g_q). */
@@ -2082,9 +2055,7 @@ static bool usb_open_all(void) {
         return false;
     }
 
-    /* Buffers: the playback schedule's and capture's, each from its own interface, and the capture
-       fill template. */
-    cap_fill_init();
+    /* Buffers: the playback schedule's and capture's, each from its own interface. */
     dp_ref_refresh();   /* USB frame clock, used for bus times from the first capture on */
     if (!dp_alloc() || !cap_alloc()) {
         usb_release_audio();
