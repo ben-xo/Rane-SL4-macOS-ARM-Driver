@@ -9,6 +9,9 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
   Apple recommends, instead of the heap: capture's per stream, the HID interface's for the connection.
   `make check-kernel-buffers` (run by `make plugin`) checks for heap IO buffers, as well as the
   transaction lists' alignment.
+- The early capture read counts arrived frames by the SL 2's `0xFF` fill, in place of the SL 3's
+  template. The SL 4 writes each capture sample's pad byte as 0 (measured at 48 and 96 kHz, and checked
+  by `make hwtest` in the debug build: "capture pad byte is 0").
 
 ## [1.4.0] — 2026-12-02
 

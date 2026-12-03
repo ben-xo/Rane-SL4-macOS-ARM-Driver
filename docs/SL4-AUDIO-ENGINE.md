@@ -62,7 +62,6 @@ and on Aux (channel 9) at 96 kHz:
 | Thru | 2 decks, notes `0x5C`/`0x5D` | **4 decks**, notes `0x5C`–`0x5F`; the fifth stereo pair (Aux) has no thru | `set_thru` |
 | LINE/PHONO | one switch, reported as note `0x61` | not reported at all (the switches are not visible to software) | — |
 | Firmware | FX2 + FPGA in an I2C EEPROM; USB bootloader at bcdDevice `0x0000`; RAM-loaded bootstrap | ARM flash behind a protected **firmware updater**, which enumerates as bcdDevice **`0x9900`** | §6, `tools/firmware/` |
-| Early capture read | the pad byte of every sample is 0, which marks arrival | not known whether the pad byte is 0: a fill template marks it instead (as on the SL 3) | §2 |
 | Reports | `0x40` Hidi | `0x40` Hidi, `0x43` bridge packet, `0x46`/`0x49` the other port's computer left/came, `0x4B` rate change; `0x36 [5]` must be exactly 1 | §7 |
 | Serial | the USB serial string | the same constant `"RH.01.00"` on every SL 4 | — |
 
@@ -79,12 +78,10 @@ accepts exactly those); the clock tracks the box's real count from capture eithe
 
 ### 2. Capture
 
-As the SL 2's, with the SL 3's way of seeing which frames of a queued packet have arrived (the early read):
-every capture buffer is filled from a template before it is queued, and a packet's written part ends where
-the template stops matching. Each 32-bit sample slot of the template holds `0xA5` in its pad byte, the
-slot's position in the buffer in the next two bytes, and `0x7E`/`0x81` in its top byte, alternating by
-channel and frame: it works whether the box writes 0 in the pad byte (as the SL 2 does) or not. The ring
-is 131072 frames (1.36 s at 96 kHz).
+As the SL 2's, the early read included: every capture buffer is filled with `0xFF` (`CAP_MARK`) before it
+is queued, and a frame has arrived once the pad bytes of its first and last samples read 0. The SL 4
+writes every pad byte as 0, as the SL 2 does [measured: "Still open" item 1]. The ring is 131072 frames
+(1.36 s at 96 kHz).
 
 **A stream's first capture transfer (1 ms) is discarded.** When capture starts (alternate setting 1),
 the box's FX2 sends two packets of its buffer's stale contents first (240 bytes each at 48 kHz, 480 at
@@ -314,8 +311,12 @@ Checked in the first session with a box ("Results"): streaming at both rates, th
 polarity and deck order, the early read, latency, the rate switch (idle and mid-stream), sleep and
 replugs, `sl4dump` and `sl4flash --check`. Left to check on a box:
 
-1. **Whether the capture pad byte is 0** (it doesn't matter to the driver; worth recording). Needs a
-   look at the raw capture bytes, which no tool shows.
+1. **Whether the capture pad byte is 0.** **Answered:** yes.
+   - [measured] Debug build, a tone on the loopback, firmware 1.02, port B through 2 USB hubs,
+     2026-12-03: 0 non-zero in 1,910,860 samples at 48 kHz and in 3,822,670 at 96 kHz.
+   - [read] The firmware can't show it. The SL 4's image has no DSP section, so the FPGA packs the AK4556
+     codecs' samples, and its bitstream isn't decoded.
+   - The early read relies on it (§2), and hwtest checks it in the debug build ("capture pad byte is 0").
 2. **Port A, and two computers on ports A and B**: the port status, `0x46`/`0x49`, Serato's bridge
    packets, and the decks' routing. The box has one routing for both ports, and the driver routes the
    decks by itself (USB audio at stream start, thru at stream stop and at connect), so with a computer
