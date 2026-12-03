@@ -358,9 +358,15 @@ if [ $LOOPBACK = 0 ]; then
         record SKIP "$t" "no --loopback"
     done
 else
-    # The line-level loopback signal clips the phono preamp. The SL 4 doesn't report its LINE/PHONO
-    # switches, so this can't be checked: say so, and point at it if the first test fails.
-    echo "   (Deck 1's LINE/PHONO switch must be on LINE: the SL 4 doesn't report it, so it isn't checked)"
+    # The line-level loopback signal clips a deck's phono preamp. The SL 4 doesn't report its PHONO/CD
+    # switches, so this can't be checked: say so for the deck the cable is on (Aux has no such switch),
+    # and point at it if the first test fails.
+    if [ "$(loop_pair)" = AUX ]; then
+        PHONO_HINT=""
+    else
+        PHONO_HINT=", Deck $(loop_pair)'s PHONO/CD switch on CD"
+        echo "   (Deck $(loop_pair)'s PHONO/CD switch, on the front of the SL 4, must be on CD: the SL 4 doesn't report it, so it isn't checked)"
+    fi
     echo "   (loopback on channel $LOOP: decks 1-4 are channels 1-8 in L/R pairs, Aux 9-10; set SL_LOOP_CH if the cable is on another)"
 
     # Every test here plays at full level: the user's output volume and mute are saved, set to 0 dB
@@ -373,7 +379,7 @@ else
     # Three streams in a row, each starting cleanly and finding all its clicks.
     running "restarts (about 15 s)"
     if "$ROOT/tools/latency/restartcheck.sh" > /dev/null 2>&1; then record PASS "restarts"
-    else record FAIL "restarts" "run tools/latency/restartcheck.sh; no clicks found: is the cable on channel $LOOP, Deck 1 on LINE?"; fi
+    else record FAIL "restarts" "run tools/latency/restartcheck.sh; no clicks found: is the cable on channel $LOOP$PHONO_HINT?"; fi
 
     # A stream that plays a tone, then a silent one: the silent one's input must be silent. When capture
     # restarts, the box sends the end of the previous stream's audio again first; the driver discards it.

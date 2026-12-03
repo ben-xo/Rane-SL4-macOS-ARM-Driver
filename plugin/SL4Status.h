@@ -15,7 +15,7 @@ typedef struct {
     uint32_t version_maj;
     uint32_t version_min;
     uint8_t  serial[32];
-    uint8_t  phono[4];       /* always 0: the SL 4 does not report its LINE/PHONO switches */
+    uint8_t  phono[4];       /* always 0: the SL 4 does not report its PHONO/CD switches */
     uint8_t  thru[4];        /* decks 1-4: 1 = Analog Thru, 0 = USB Audio */
     uint8_t  port_a;         /* this Mac's USB port on the box (0x45): 1 = A, 2 = B, 0 = not known */
     uint8_t  port_b;         /* the box's other USB port: 1 = A, 2 = B, 0 = no computer there */

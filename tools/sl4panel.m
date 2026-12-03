@@ -10,7 +10,7 @@
  *   sl4panel rate               the sample rate (chosen on the box; the computer cannot set it)
  *   sl4panel safety [ms]        the input safety offset setting
  *
- * The SL 4's LINE/PHONO switches are not reported to the computer, so they are not shown.
+ * The SL 4's PHONO/CD switches are not reported to the computer, so they are not shown.
  */
 #import <Foundation/Foundation.h>
 #import <CoreAudio/CoreAudio.h>

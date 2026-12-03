@@ -35,9 +35,10 @@ adapting for another driver.
 1. Build the tools: `make latency` (into `tools/latency/bin/`).
 2. Connect a **loopback cable** from Deck 1 Out L to Deck 1 In L: channel 1. Use nothing else on that
    output: the tools send clicks and a loud tone into it.
-3. Set Deck 1's LINE/PHONO switch to **LINE**. A line-level signal into the phono preamp clips, and the
-   glitch test then reports a glitch at its first analysed sample. The SL 4 does not report its
-   LINE/PHONO switches, so no tool can check this: look at the switch.
+3. Set Deck 1's PHONO/CD switch, on the front of the SL 4, to **CD**. A line-level signal into the phono
+   preamp clips, and the glitch test then reports a glitch at its first analysed sample. The SL 4 does
+   not report its PHONO/CD switches, so no tool can check this: look at the switch. (Aux has no such
+   switch: a loopback on Aux, `SL_LOOP_CH=9`, needs nothing set.)
 
    Unplug the cable when the tests are done. With nothing streaming the decks are on analogue thru, which
    connects each deck's input to its output inside the box: with the cable in, that is a feedback loop.

@@ -8,7 +8,7 @@
 //   'sl4m'  the peak level of each input and output channel since the last read
 //   'sl4i'  the input safety offset setting, in microseconds (set with nothing streaming)
 // and the device's standard output volumes (the master and each of the ten channels).
-// The SL 4's LINE/PHONO switches are not reported to the computer, so the panel doesn't show them.
+// The SL 4's PHONO/CD switches are not reported to the computer, so the panel doesn't show them.
 // Built by tools/controlpanel/build-app.sh (make controlpanel).
 
 import AppKit
