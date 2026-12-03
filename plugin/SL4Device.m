@@ -1893,13 +1893,12 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
     return found;
 }
 
-/* Open the box's HID side (device, HID interface, its two pipes), if not already open. The device
-   is opened once and kept: if its HID interface isn't registered yet (interfaces appear
-   asynchronously after the device is configured), a later call only looks for it again. */
-/* Open the box's device and HID interface, unless already open. With idle_routing, a box opened here
-   gets its decks' routing for when nothing streams (set_idle_routing) as the first commands after its
-   pipes open, before the status queries: a box that has just powered up passes analogue thru until
-   then (*routed says whether it was sent here). */
+/* Open the box's HID side (device, HID interface, its two pipes), unless already open. The device is
+   opened once and kept: if its HID interface isn't registered yet (interfaces appear asynchronously
+   after the device is configured), a later call only looks for it again. With idle_routing, a box
+   opened here gets its decks' routing for when nothing streams (set_idle_routing) as the first commands
+   after its pipes open, before the status queries: a box that has just powered up passes analogue thru
+   until then (*routed says whether it was sent here). */
 static uint64_t g_box_arrived;   /* host time the box last appeared (on_usb_added) */
 static uint64_t g_box_routed;    /* host time its routing was sent at open */
 static bool usb_open_hid(bool idle_routing, bool *routed) {
