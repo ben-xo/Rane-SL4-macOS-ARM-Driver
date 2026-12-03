@@ -88,16 +88,21 @@ act() {   # <id> <instruction> [seconds|none]: one line for the person at the bo
     printf '>>> [PROMPT %s wait=%s] %s\n' "$1" "$w" "$2"
 }
 
+# The box's own labels, for the prompts: the socket pairs are printed 1, 2, 3, 4 and AUX; the USB sockets
+# A and B; the rate switch SAMPLE RATE, with positions 96 and 48.
+loop_pair() { [ $(( (LOOP + 1) / 2 )) = 5 ] && echo AUX || echo $(( (LOOP + 1) / 2 )); }
+usb_port() { local p; p=$(field 'USB Port'); echo "${p:-A or B}"; }
+
 # The steps at the box, in order, as one list: printed at the start and at the gate.
 physical_plan() {
     local other=$([ "$(rate_now)" = 96000 ] && echo 48 || echo 96)
     local here=$([ "$other" = 96 ] && echo 48 || echo 96)
     echo "   Steps at the box, at the end of the run (each waits up to ${WAIT_S} s; about 3 min in all):"
-    echo "     1. Unplug the loopback cable, if one is in (with a deck on thru it makes a feedback loop)."
-    echo "     2. The SAMPLE RATE switch on the box's back to $other kHz; when asked, back to $here kHz."
+    echo "     1. Unplug the loopback cable from the SL 4's $(loop_pair) sockets, if one is in."
+    echo "     2. The SAMPLE RATE switch, on the back of the SL 4, to $other; when asked, back to $here."
     echo "     3. Put the Mac to sleep (Apple menu > Sleep), wait about 15 s, then wake it."
-    echo "     4. Unplug the SL 4's USB cable; when asked, plug it back into the same port."
-    echo "     5. Again while a stream runs: unplug the USB cable; when asked, plug it back in."
+    echo "     4. Unplug the USB cable from the SL 4's USB $(usb_port) socket; when asked, plug it back in there."
+    echo "     5. The same again, while a stream runs."
 }
 
 # Wait until someone is at the box: Enter on this terminal, or the ready file. 0 = go, 1 = nobody came.
@@ -537,7 +542,8 @@ else
     # With nothing streaming the decks are on analogue thru, which connects each deck's input to its
     # output inside the box: with the loopback cable still in, that is a feedback loop.
     if [ $LOOPBACK = 1 ]; then
-        act phys.loopback.unplug "Unplug the loopback cable now (with a deck on thru it makes a feedback loop)." 15
+        act phys.loopback.unplug "Unplug the loopback cable from the SL 4's $(loop_pair) sockets now." 15
+        echo "    (with the decks on thru, a cable from an output to its input makes a feedback loop)"
         sleep 15
     fi
 
@@ -547,9 +553,9 @@ else
     first=$([ "$(rate_now)" = 96000 ] && echo 48000 || echo 96000)
     second=$([ $first = 96000 ] && echo 48000 || echo 96000)
     start=$(now)
-    act phys.rate.flip "Set the box's SAMPLE RATE switch (on its back) to $((first / 1000)) kHz."
+    act phys.rate.flip "Set the SAMPLE RATE switch, on the back of the SL 4, to $((first / 1000))."
     if wait_until "the device at $first Hz" rate_is $first; then
-        act phys.rate.back "Set it back to $((second / 1000)) kHz."
+        act phys.rate.back "Set the SAMPLE RATE switch back to $((second / 1000))."
         if wait_until "the device at $second Hz" rate_is $second; then
             changes=$(driver_log_since "$start" 'Sample rate changed to' | wc -l | tr -d ' ')
             record PASS "box's rate control followed" "$second -> $first -> $second Hz; $changes rate changes logged"
@@ -604,9 +610,10 @@ else
     else
         have_volume=0
     fi
-    act phys.replug.idle.unplug "Unplug the SL 4's USB cable."
+    port=$(usb_port)
+    act phys.replug.idle.unplug "Unplug the USB cable from the SL 4's USB $port socket."
     if wait_until "the box to go" not connected; then
-        act phys.replug.idle.plug "Plug it back in (into the same port on the box)."
+        act phys.replug.idle.plug "Plug it back into the SL 4's USB $port socket."
         if wait_until "the box to return" connected && wait_until "every deck on thru" all_thru; then
             record PASS "unplug and replug, idle"
             if [ $have_volume = 1 ]; then
@@ -635,10 +642,11 @@ else
     "$B/chrec" "$DEV" 60 "${TMPDIR:-/tmp}/sl4-hwtest-chrec.wav" >/dev/null 2>&1 &
     rec=$!
     sleep 2
-    act phys.replug.stream.unplug "A stream is running: unplug the SL 4's USB cable."
+    port=$(usb_port)
+    act phys.replug.stream.unplug "A stream is running: unplug the USB cable from the SL 4's USB $port socket."
     if wait_until "the box to go" not connected; then
         kill $rec 2>/dev/null; wait $rec 2>/dev/null
-        act phys.replug.stream.plug "Plug it back in (into the same port on the box)."
+        act phys.replug.stream.plug "Plug it back into the SL 4's USB $port socket."
         wait_until "the box to return" connected && wait_until "every deck on thru" all_thru
         back=$?
         # A new stream after the replug.
