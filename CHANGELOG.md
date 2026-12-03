@@ -15,12 +15,29 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `sl4flash` writes the SL 4 only when told to by name: exactly one action, `--update`, `--check` (or
   `--dry-run`) or the untested `--leave-updater`. With no action it prints its usage and does nothing.
   `--force` goes only with `--update`, and `--yes` not with `--check`.
+- Every build logs one error line at stream stop if the box's capture data broke the early read's
+  assumption (a pad byte that isn't 0).
+- `make hwtest`: the steps at the box come last, behind one gate, with the whole list printed first and
+  every prompt naming the SL 4's sockets and switch by their labels. It and `restartcheck.sh` check that
+  the driver's own host process ("Core Audio Driver (SL4Device.driver)") survives, not only coreaudiod.
+- `dptest.sh` loads the memory system (`memload`), not only the cores.
 
 ### Fixed
 - The decks no longer pass thru for a few hundred ms when a client stops and restarts its stream (Serato
   DJ Pro 2.5.5 does at launch and after a replug): thru at a stop waits 1 s, and a stream starting in
   that time cancels it. After a replug, the decks' routing goes to the box as soon as it is open, before
   its status is read.
+- Playback data from an app that isn't audio (not a number, or beyond +24 dBFS) plays as silence on
+  that channel for that IO buffer, in place of a full-scale buzz, and the log says how much there was.
+  Serato DJ Pro 2.5.5, left running across a SAMPLE RATE change, wrote such data. `make mixtest` checks
+  it on the Mac, with no box.
+- At a SAMPLE RATE change the stream pauses for 0.35 s, so Serato DJ Pro 2.5.5 notices the change and
+  reconnects at the new rate. Before, the pause was about 0.25 s and it did so at about one change in
+  four.
+
+### Known issues
+- **Moving the SAMPLE RATE switch while Serato DJ Pro 2.5.5 is running:** Serato DJ Pro should
+  reconnect at the new rate and show its sample-rate message. If it doesn't, restart it.
 
 ## [1.4.0] — 2026-12-03
 

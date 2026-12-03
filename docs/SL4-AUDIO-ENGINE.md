@@ -125,10 +125,12 @@ Audio Class sampling-frequency SET is STALLed (`docs/SL4-COMMANDS.md`, FX2 0x1AD
   HAL reads it when it sets the device up.
 - When the box changes its rate it sends `0x4B` (with reports enabled) and switches its clock once the
   FX2 on each active port has passed it on. `hid_read` hands it to `rate_follow`, which asks the HAL for a
-  configuration change to the new rate (off the USB queue: the HAL may call back at once);
-  `SL4_PerformDeviceConfigurationChange` stops any stream, switches the rate and the timeline, and
-  restarts the stream at the new rate. The first packets at the new size can reach the driver before the
-  device has switched; they are a few milliseconds of wrong-rate audio before the restart.
+  configuration change to the new rate (off the USB queue: the HAL may call back at once). The HAL stops
+  IO, `SL4_PerformDeviceConfigurationChange` switches the rate and the timeline (restarting any stream
+  still running), and the HAL starts IO again. That start waits until 350 ms after the stream stopped
+  (`RATE_GAP_MS`), so Serato DJ Pro 2.5.5 sees the pause and reconnects at the new rate (bug catalogue
+  entry 14). The first packets at the new size can reach the driver before the device has switched; they
+  are a few milliseconds of wrong-rate audio before the restart.
 - The settle check (§6) reads `0x4A` again 2 s after connecting and after a wake, in case a `0x4B` was
   missed.
 - A client asking for another rate (Audio MIDI Setup, an app's format) is refused, and the log says the
@@ -321,6 +323,37 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      between, and one restore logged, after the second). After a replug mid-stream, the driver logs how
      long the routing took ("routed N ms after the box appeared").
    - Commits `0bcaa86` (the stop wait), `ea099a8` (routing at connect), `638836d` (the test).
+13. **Data from a client that wasn't audio played as a full-scale buzz.**
+   - Symptom: with Serato DJ Pro 2.5.5 running and nothing playing, a SAMPLE RATE change 96 → 48 kHz
+     could leave a continuous harsh buzz on the outputs until the switch went back or Serato was quit.
+   - Cause: Serato wrote values around 1e34 into outputs 1-6 (the driver's output meters, which show the
+     clients' mix, read about +680 dB) [measured, 2026-12-03]. The driver clipped every sample to
+     [-1, 1], so the garbage went out at full scale. NaN wasn't caught either: its conversion to an
+     integer is undefined in C.
+   - Fix: in ProcessMix, a channel whose samples in that IO buffer include one that isn't finite or is
+     beyond +24 dBFS (`MIX_MAX_AUDIO` 16) is silenced for the buffer, before the volume and the meters
+     (`mix_mute_non_audio`, `plugin/SL4Mix.h`). The whole channel, as the garbage's smaller values would
+     still crackle. Overs up to 16 clip as before, and the conversion maps NaN to 0 (`mix_to_s32`). Every
+     build logs one line at stream stop if anything was muted.
+   - Found: a booth test of 1.4.0, with the meters read while it buzzed; a test client holding its
+     stream across the same changes and writing silence got clean output.
+   - Test: `make mixtest` (`tools/test-mix.c`), on the Mac with no box. It fails on a copy without the
+     limit or the NaN case.
+   - Commit `625c48e`.
+14. **Serato DJ Pro 2.5.5 followed only some SAMPLE RATE changes.**
+   - Symptom: after about 3 changes in 4, Serato carried on at the old rate (and wrote the data of
+     entry 13); after the rest it reconnected and showed its sample-rate message.
+   - Cause: Serato DJ Pro 2.5.5 doesn't follow the device's rate by itself. It reconnects only when its
+     dropout check finds IO stopped for over 200 ms, looking every 100 ms once its stream has run 4 s
+     [inferred: a static reading of its binary, and its log: 52 changes, 11 reconnects]. The HAL's stop,
+     rate change and start leave about 0.25 s without IO [measured: driver log], so a check landed in
+     that window only sometimes.
+   - Fix: the first StartIO after a rate change waits until 350 ms after the stream stopped
+     (`RATE_GAP_MS`, `rate_gap_wait`), so IO stops for about 0.4 s. The decks stay off thru (`STOP_WAIT_MS`
+     is 1 s). The log says how long the start was held.
+   - Found: Serato's log next to the driver's.
+   - Test: Serato DJ Pro 2.5.5 at the box: each change shows its message, with no buzz.
+   - Commit `a00e988`.
 
 ## Testing
 

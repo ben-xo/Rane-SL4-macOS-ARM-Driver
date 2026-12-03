@@ -99,7 +99,9 @@ OPCION B (Con el asistente grafico RaneSL4-macOS-Universal.pkg):
 - Frecuencia de muestreo: la elige la propia SL4 (48 kHz o 96 kHz, con su
   interruptor SAMPLE RATE, en la parte trasera), no el ordenador. El driver
   la sigue sola: para cambiarla, cambia el interruptor en la SL4. No se puede cambiar desde
-  Configuracion de Audio MIDI ni desde la app.
+  Configuracion de Audio MIDI ni desde la app. Si Serato DJ Pro 2.5.5 esta abierto al
+  cambiarla, deberia seguir el cambio y mostrar su aviso de frecuencia de muestreo; si no
+  lo hace, reinicialo.
 - App SL 4 Control Panel (en Aplicaciones):
     * Activa o desactiva Thru en cada plato (Decks 1-4; Aux no tiene
       Thru), muestra la frecuencia de muestreo de la SL4, el puerto USB de
