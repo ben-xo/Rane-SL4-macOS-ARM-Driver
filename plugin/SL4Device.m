@@ -2137,10 +2137,12 @@ static bool usb_open_all(void) {
 }
 
 /* Stop streaming. box_attached false means the box is gone, so nothing is sent to it. */
+static _Atomic uint64_t g_stream_stopped_at;   /* host time the last stream stopped (rate_gap_wait) */
 static void usb_stop_streaming(bool box_attached) {
     dp_stop();   /* WriteMix stops touching the schedule */
     /* Nothing more to do if no stream is running. */
     if (!atomic_exchange(&g_io_running, false)) return;
+    atomic_store(&g_stream_stopped_at, mach_absolute_time());
     atomic_fetch_add(&g_stream_gen, 1);   /* completions and retries of this stream now do nothing */
 #if SL4_DEBUG   /* this stream's results */
     if (g_dp_started)
@@ -2602,6 +2604,25 @@ static OSStatus SL4_CreateDevice(AudioServerPlugInDriverRef d, CFDictionaryRef d
 static OSStatus SL4_DestroyDevice(AudioServerPlugInDriverRef d, AudioObjectID id) { return kAudioHardwareUnsupportedOperationError; }
 static OSStatus SL4_AddDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
 static OSStatus SL4_RemoveDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
+/* The stream's pause at a SAMPLE RATE change. The HAL stops IO, has the rate changed
+   (SL4_PerformDeviceConfigurationChange), and starts IO again: about 0.25 s without an IO cycle. Serato DJ
+   Pro 2.5.5 doesn't follow the device's rate by itself: it reconnects at the new rate only when its
+   dropout check sees IO stopped for over 200 ms (it looks every 100 ms, once its stream has run 4 s), so
+   at about 0.25 s it caught some changes and not others, and carried on at the old rate after the rest
+   (a buzz, until it was restarted). So the first stream start after a rate change waits until
+   RATE_GAP_MS after the stream stopped: with the start-up after it, IO stops for about 0.4 s, which the
+   check can't miss. It's a wait at a rate change only, where the stream restarts anyway; the decks don't
+   go on thru in it (STOP_WAIT_MS is longer). */
+#define RATE_GAP_MS 350
+static _Atomic uint64_t g_rate_gap_until;   /* host time the next StartIO waits for; 0 = no wait */
+static void rate_gap_wait(void) {
+    uint64_t until = atomic_exchange(&g_rate_gap_until, 0), now = mach_absolute_time();
+    if (until <= now) return;
+    double ms = (double)(until - now) / ticks_per_ms();
+    usleep((useconds_t)(ms * 1000.0));
+    LOG("Stream start held %.0f ms after the rate change, %d ms after the stream stopped", ms, RATE_GAP_MS);
+}
+
 /* Sample-rate changes go through the HAL's configuration-change handshake: when the box's rate is
    not the device's, rate_follow calls RequestDeviceConfigurationChange with the box's rate as the
    action, and the HAL calls this with IO stopped, then re-reads the device's rate and formats. The
@@ -2619,6 +2640,10 @@ static OSStatus SL4_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef 
         rate_save();
         clk_reset();
         atomic_fetch_add(&g_zts_seed, 1);   /* new timeline for the HAL */
+        /* The next stream start waits out the rest of the pause (rate_gap_wait), unless the restart
+           below starts it here. */
+        if (!was_streaming)
+            atomic_store(&g_rate_gap_until, atomic_load(&g_stream_stopped_at) + (uint64_t)(RATE_GAP_MS * ticks_per_ms()));
         /* Restart the stream at the new rate. */
         if (was_streaming && !usb_open_all()) LOG("Could not restart streaming at %.0f Hz", g_sr);
         LOG("Sample rate changed to %.0f Hz, the box's", g_sr);
@@ -3520,6 +3545,8 @@ static OSStatus SL4_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
 }
 
 static OSStatus SL4_StartIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UInt32 cid) {
+    /* The first start after a SAMPLE RATE change waits out the pause (RATE_GAP_MS), before the lock. */
+    rate_gap_wait();
     /* The first client starts the stream; if the box can't be opened, the client gets an error
        rather than silence on a timeline with no box behind it. */
     pthread_mutex_lock(&g_mutex);
