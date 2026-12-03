@@ -328,4 +328,8 @@ replugs, `sl4dump` and `sl4flash --check`. Left to check on a box:
 3. **A real firmware update** with `sl4flash` (the box should stay recoverable over USB, per the
    analysis of Rane's code). With 1.02 the only firmware there is, it would only rewrite what is there.
 4. **Serato DJ Pro 2.5.5** with `SL4Api`: timecode control (its decks, thru and outputs are checked).
+   Name each channel by the SL 4's own deck number (Deck 1–4, Aux) and the mixer channel it feeds by
+   its position and label (for example, "the leftmost channel"), never by a Serato deck number alone.
+   Serato's 4-deck numbering is a user setting (1-2 the left pair, or 1-2 the centre pair), so record
+   the setting with the results.
 5. **An Intel Mac**, and Rane's own SL 4 control panel there.

@@ -184,5 +184,11 @@ the design:
   and `sl4panel`.
 - Client changes: `sl4apitest` (both slices), Rane's SL 4 control panel (Intel Macs only), and Serato DJ
   Pro 2.5.5 where possible, which loads `SL4Api`.
+- **Name channels so a reader can find them.**
+  - Name a channel by the SL 4's own deck number (Deck 1–4, Aux).
+  - Name a mixer channel by its position and its label ("the leftmost channel"), not "strip", and never
+    by a Serato deck number alone: Serato's 4-deck numbering is a user setting (1-2 the left pair, or
+    1-2 the centre pair).
+  - Record the tester's Serato deck-numbering setting with the results.
 - When testing with someone at the hardware, ask for each physical step explicitly (connect the
   loopback, flip a switch, replug), and order the tests so they need the fewest of those steps.
