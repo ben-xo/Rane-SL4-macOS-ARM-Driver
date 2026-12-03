@@ -1309,19 +1309,9 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
  * microframe, and the input safety offset only has to cover that, not the completion delay.
  *
  * - How many frames a packet carried is only reported with its completion. So every buffer is
- *   filled from a template (g_cap_fill) before it is queued, and the early reader counts how many
- *   bytes at the end of a packet's slot still match it. In the template, each 32-bit sample slot
- *   (little-endian) holds 0xA5 in its pad byte, the sample's position in the buffer plus one in the
- *   next two, and 0x7E or 0x81 in its top byte, alternating from one channel to the next and from one
- *   frame to the next. The SL 2's samples have a pad byte that is always 0, which marks arrival by
- *   itself; whether the SL 4's is always 0 is not known (its FPGA fills it), so the mark is something
- *   audio doesn't produce either way: a whole frame matching it would need every channel at
- *   alternating near-full-scale values, at the exact values for that position. Silence, ordinary
- *   audio, clipping (0x7FFFFF / 0x800000 in the top bytes) and test tones don't.
- * - The written part of a packet ends where the template stops matching. If that is on a frame
- *   boundary, that is the frame count. If not (a frame caught part-written, or the last frame's last
- *   bytes happen to match the template), the packet is counted from the kernel's completeCount if
- *   the kernel has already filled it in, and is otherwise left to the completion.
+ *   filled with CAP_MARK before it is queued: the low byte of a real sample is always 0 (24-bit
+ *   audio, left-justified in 32 bits; measured on the SL 4 at 48 and 96 kHz, hwtest's "capture pad
+ *   byte is 0"), so the frames whose first byte reads 0 are the ones that arrived.
  * - A packet is read only once its microframe has been over for CAP_SETTLE_UF microframes (one can
  *   be caught part-written during its microframe), and not if the kernel has already marked it
  *   errored in the transaction list.
@@ -1338,6 +1328,7 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
  *   its next frame. The early reader checks the tag before and after reading a packet, converting
  *   into a scratch buffer in between, so it never puts a refilled buffer's contents in the ring.
  * ---------------------------------------------------------------------------- */
+#define CAP_MARK       0xFF
 #define CAP_SETTLE_UF  1           /* microframes after a packet's own before it is read early */
 #define CAP_MAP_N      128         /* USB frame -> transfer map entries: power of two, >= 2 x CAP_NXF */
 static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread (cap_alloc) */
@@ -1518,21 +1509,16 @@ static void cap_read_early(void) {
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_errored, 1, memory_order_relaxed));
             break;
         }
-        /* Count the frames that arrived from where the fill template stops matching. Off a frame
-           boundary, take the kernel's count if it has one that covers the written bytes, or leave
-           the packet to the completion. None means missing or errored. The settle time
-           (CAP_SETTLE_UF) is what keeps the early reader clear of a packet still being written. */
+        /* Count the frames that arrived by their marks; none means missing or errored. A frame counts
+           only once the pad bytes of its first and last samples both read 0: the controller writes a
+           packet in order, so the frame has then arrived up to its last sample, whose three audio bytes
+           come in the same aligned 32-bit word as its pad byte. (c.f. the SL 3, whose packed 24-bit
+           samples have no pad byte to mark.) The settle time (CAP_SETTLE_UF) keeps the early reader
+           clear of a packet still being written. */
         const volatile uint8_t *p = g_cap_bytes[idx] + k * PKT_MAX;
-        int end = cap_written_bytes(p, g_cap_fill + k * PKT_MAX);
-        int n = end / FRAME_BYTES;
-        if (end % FRAME_BYTES) {
-            if (!cc || cc % FRAME_BYTES || (int)cc < end) {
-                DBG_DO(atomic_fetch_add_explicit(&dbg_er_left, 1, memory_order_relaxed));
-                break;
-            }
-            n = (int)(cc / FRAME_BYTES);
-            DBG_DO(atomic_fetch_add_explicit(&dbg_er_by_kernel_count, 1, memory_order_relaxed));
-        }
+        int n = 0;
+        while (n < PKT_MAX / FRAME_BYTES && p[n * FRAME_BYTES] == 0x00 &&
+               p[n * FRAME_BYTES + (NCH - 1) * 4] == 0x00) n++;
         if (n == 0) break;
         /* Not live audio at this rate: the completion fills it with silence (cap_bytes_live). */
         if (!cap_bytes_live((uint32_t)n * FRAME_BYTES)) break;
@@ -1793,7 +1779,7 @@ static void cap_submit(int idx, uint32_t gen) {
            as not arrived, and ask for one full-size packet per microframe. */
         atomic_store_explicit(&g_cap_tag[idx], 0, memory_order_relaxed);
         atomic_thread_fence(memory_order_release);
-        memcpy(g_cap_bytes[idx], g_cap_fill, CAP_PKTS * PKT_MAX);
+        memset(g_cap_bytes[idx], CAP_MARK, CAP_PKTS * PKT_MAX);
         IOUSBHostIsochronousTransaction *tx = g_cap_xf[idx].tx;
         for (int k = 0; k < CAP_PKTS; k++)
             tx[k] = (IOUSBHostIsochronousTransaction){ .requestCount = PKT_MAX, .offset = (uint32_t)(k * PKT_MAX) };
