@@ -178,8 +178,8 @@ record DONE auto.host SYS-04 "coreaudiod runs the driver in $h"
 
 if ! on_usb; then
     echo ""
-    act phys.connect "$WAIT_S" change "Connect the SL 4 to this Mac by USB and switch it on." \
-        "Conecta la SL 4 a este Mac por USB y enciéndela."
+    act phys.connect "$WAIT_S" change "Connect the SL 4 to this Mac by USB." \
+        "Conecta la SL 4 a este Mac por USB."
     if ! wait_until "$WAIT_S" on_usb; then
         record SKIP phys.connect - "no SL 4 seen on USB within ${WAIT_S} s"
         for s in "auto.usb USB-03 USB-04" "auto.status FW-01 USB-01 BOX-01" "auto.stream FMT-01" "guided.socket USB-01" \
