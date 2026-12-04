@@ -7,6 +7,10 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 ### Changed
 - The installer, its title, the Terminal commands (`Instalar-`, `Desinstalar-` and `Panel-Control-SL4.command`) and the instructions follow the Mac's language, in English or Spanish, as in the SL 2, SL 3 and Sixty-series drivers (`docs/LOCALISATION.md`). `README-INSTRUCTIONS.txt` is the English instructions, beside `LEEME-INSTRUCCIONES.txt`; the file names stay as they are.
 - The installer's Welcome pages and the instructions name the decks' input switches PHONO / CD, as printed on the SL 4.
+- `make package` runs `tools/check-package.sh`, which checks the package and the zip as the SL 2, SL 3 and Sixty-series drivers do (checks 1-9, 11 and 12 of their shared list): the payload, the versions, every binary's architectures, macOS and signature, the stub kext's version, the scripts, the tools and the zip, the installer's languages, hwtest's prompts and the one-line CHANGELOG.
+
+### Fixed
+- The Terminal tools in `/usr/local/bin` (`sl4panel`, `sl4dump`, `sl4flash`) are signed in both slices: the x86_64 slice was unsigned (the linker signs only arm64). Found by `check-package.sh`.
 
 ## [1.4.1] — 2026-12-04
 

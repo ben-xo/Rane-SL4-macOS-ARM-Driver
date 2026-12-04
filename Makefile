@@ -60,6 +60,7 @@ controlpanel:
 # the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION)
 package:
 	Installer/build-pkg.sh $(VERSION)
+	tools/check-package.sh build/RaneSL4-macOS-Universal.pkg $(VERSION)
 
 # sl4apitest: checks SL4Api as Serato DJ Pro 2.5.5 uses it (run the x86_64 slice with arch -x86_64)
 apitest:
