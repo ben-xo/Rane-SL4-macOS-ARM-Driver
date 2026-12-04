@@ -16,7 +16,8 @@
 #   2. with --loopback (a cable from Deck 1 Out L to Deck 1 In L, channel 1 unless SL_LOOP_CH says
 #      otherwise, e.g. 9 for Aux, which has no thru; the tests play clicks and a loud tone
 #      into that output, so pass it only when the cable is in): restarts, no stale audio at stream
-#      start, a glitch test (with no 0x37 heartbeat sent), IO buffer sizes, the output volume and
+#      start, a stream as the community test kit runs it (sl4panel stream: a quiet tone, and each
+#      input's peak), a glitch test (with no 0x37 heartbeat sent), IO buffer sizes, the output volume and
 #      mute, the level meters, and in a debug build (installed with make install DEBUG=1) the glitch
 #      test under load, the capture packet sizes, the early capture read and the fault hooks;
 #   3. unless --no-physical: steps for a person at the box (the SAMPLE RATE switch and back, sleep and
@@ -26,6 +27,8 @@
 #      it every step at the box is skipped. Each later step waits up to HWTEST_WAIT (default 300 s) until
 #      it sees the change, so nothing needs typing. A step nobody does is recorded as SKIP with the
 #      reason, not FAIL.
+# Last, any report from the box of a type the driver doesn't know, over the whole run, the steps at the box
+# included (docs/OPEN-QUESTIONS.md, BOX-02).
 #
 # Every instruction for a person is two lines, in the format shared by the SL and Sixty test scripts: the
 # instruction first, `>>> <text>`, then `    (waits up to <n> s for the change; <id>)`, where <id> is a
@@ -181,6 +184,7 @@ boot_mode() {
 # ---------------------------------------------------------------------------- 0. preconditions
 
 echo "SL 4 hardware tests, $(date)"
+RUN_START=$(now)
 for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sl4dbg" "$B/chrec" "$B/volctl" "$B/meters" "$B/startcheck" "$B/memload"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
@@ -326,7 +330,7 @@ echo
 
 echo "== 2. loopback cable (at the box's ${RATE:-?} Hz)"
 if [ $LOOPBACK = 0 ]; then
-    for t in "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "capture pad byte is 0" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
+    for t in "restarts" "no stale audio at stream start" "input peaks (sl4panel stream)" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "capture pad byte is 0" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
         record SKIP "$t" "no --loopback"
     done
 else
@@ -359,6 +363,23 @@ else
     out=$("$B/startcheck" "$DEV" $LOOP 10 | grep RESULT)
     echo "$out" | grep -q 'RESULT: 0 of' && record PASS "no stale audio at stream start" \
         || record FAIL "no stale audio at stream start" "${out#RESULT: }"
+
+    # A stream as the community test kit runs it (docs/COMMUNITY-TESTING.md): sl4panel stream plays a
+    # quiet tone (-30 dBFS) on the looped-back pair for 5 s and prints each input pair's peak every second.
+    # The looped-back pair's input must carry the tone in every second after the first (above -45 dBFS),
+    # and no input may be NaN.
+    running "input peaks, sl4panel stream (about 5 s)"
+    out=$("$PANEL" stream 5 "$(loop_pair)" 2>&1); rc=$?
+    peaks=$(echo "$out" | awk -v want="$(loop_pair)" '/^ *[0-9]+ s  inputs/ {
+            n++; for (i = 5; i < NF; i += 2) { if ($(i + 1) == "NaN") nan++; if ($i == want && n > 1) { k++; v = $(i + 1)
+                if (v == "silent" || v == "NaN" || v + 0 <= -45) low++; if (k == 1 || v + 0 < lo) lo = v + 0; if (k == 1 || v + 0 > hi) hi = v + 0 } } }
+        END { printf "%d %d %d %d %.1f %.1f", n, k, low + 0, nan + 0, lo, hi }')
+    read -r n k low nan lo hi <<< "$peaks"
+    if [ $rc = 0 ] && [ "$k" -ge 3 ] && [ "$low" = 0 ] && [ "$nan" = 0 ]; then
+        record PASS "input peaks (sl4panel stream)" "input $(loop_pair) at $lo to $hi dBFS over $k s, the tone played at -30; no NaN"
+    else
+        record FAIL "input peaks (sl4panel stream)" "exit $rc; input $(loop_pair) low in $low of $k s, $nan NaN; last: $(echo "$out" | tail -1)"
+    fi
 
     # A 30 s glitch test with the Mac idle. The driver sends the box no 0x37 heartbeat (nothing on the
     # box enforces one): the deck must play USB audio throughout, at full level, without one.
@@ -719,6 +740,13 @@ if [ $at_box = 1 ]; then
         fi
     fi
 fi
+echo
+
+# BOX-02 (docs/OPEN-QUESTIONS.md): the box's reports of a type the driver doesn't know, over the whole run.
+# The driver logs the first of each type on a connection. This answers a question rather than checking the
+# driver, so it doesn't fail; a driver older than 1.4.2 doesn't log them.
+unknown=$(driver_log_since "$RUN_START" "a type the driver doesn't know" | grep -oE 'know: 0x[0-9a-f]{2}' | cut -c7- | sort -u | paste -sd " " -)
+record PASS "report types the driver doesn't know (BOX-02)" "${unknown:+types logged: }${unknown:-none logged}"
 echo
 
 # ---------------------------------------------------------------------------- summary

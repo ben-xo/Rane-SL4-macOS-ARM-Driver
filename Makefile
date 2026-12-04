@@ -74,6 +74,14 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h
 	@mkdir -p tools/latency/bin
 	$(CC) -O2 -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
 
+# a whole validation pass in one window (tools/validate.sh, docs/TEST-DESIGN.md goal 1a): it installs the
+# debug build and then the release package itself (one sudo prompt), captures the driver's log, runs every
+# automatic check, the steps at the box last, and prints one summary. The loopback cable in, the package
+# installed once before. ARGS="--package <pkg>" tests a given package, "--serato" adds a Serato DJ Pro 2.5.5
+# step, "--no-physical" leaves out the steps at the box.
+validate: panel apitest latency
+	tools/validate.sh $(ARGS)
+
 # the hardware tests in one run (tools/hwtest.sh), on the installed driver with a box attached
 # (install a debug build first, make install DEBUG=1, to also run the debug-only tests):
 #   make hwtest ARGS="--loopback"   with the loopback cable in (Deck 1 Out L to Deck 1 In L); add
@@ -86,4 +94,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash flashargstest mixtest controlpanel package apitest latency hwtest clean
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash flashargstest mixtest controlpanel package apitest latency hwtest validate clean

@@ -28,6 +28,7 @@ been checked on a box, and say in the docs when it has.
 | `tools/sl4dump.m`, `tools/firmware/` | Read-only status and flash-table dump, the firmware extractor and the flasher |
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
 | `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |
+| `tools/validate.sh` | A whole validation pass in one window: debug build, release package, hwtest, one summary (`make validate`) |
 | `tools/kit/` | The community test kit and diagnostic, in the download for SL 4 owners (`docs/COMMUNITY-TESTING.md`, built from `docs/OPEN-QUESTIONS.md`) |
 | `tools/sl4apitest.c` | SL4Api checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/install-sl4.sh` | Installs a local build over an installed package and restarts what goes stale |
@@ -187,6 +188,11 @@ the design:
 - Flasher changes: `make flashargstest` (sl4flash's argument rules, on a build that stops after parsing
   them: it reads no image and touches no device, so it's safe with a box attached).
 - Install with `tools/install-sl4.sh` (needs `sudo`).
+- **A validation run is one command:** `make validate` (`tools/validate.sh`), with the loopback cable in and
+  the package installed once before. It captures the driver's log with a periodic sync itself, installs the
+  debug build and then the release package (one sudo prompt), runs hwtest and the package checks, ends with
+  the steps at the box, and prints one summary to paste. The box chooses its rate, so a run covers the rate
+  the SAMPLE RATE switch is at. `--package <pkg>` tests a given package; `--serato` adds a Serato DJ Pro 2.5.5 step.
 - **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log
   held in memory, and with it the last seconds before the panic. For example, in one terminal:
   `script -q -F sl4.log /usr/bin/log stream --level debug --predicate 'subsystem == "com.rane.sl4"'`,

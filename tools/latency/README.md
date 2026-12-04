@@ -59,7 +59,8 @@ fewest physical steps:
    device's rate being the box's and a host rate change being refused, the input safety offset setting,
    and the early capture read working;
 2. with `ARGS="--loopback"`, which says the loopback cable is in (the tests play clicks and a loud tone
-   into Deck 1 Out L): `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch
+   into Deck 1 Out L): `restartcheck.sh`, `startcheck` (no stale audio at stream start), `sl4panel
+   stream` as the community test kit runs it (its quiet tone's peak on the looped-back input), a 30 s glitch
    test (with no 0x37 heartbeat sent), IO buffer sizes, the output volume and mute (it puts your volume
    and mute back afterwards), the level meters, and with a debug build `dptest.sh`, the capture packet
    sizes and the `sl4dbg` fault hooks (a USB stall, errored capture packets), all at the box's rate;
@@ -78,6 +79,11 @@ fewest physical steps:
    (SAMPLE RATE, AUX, USB B). The summary at the end gives the counts, each failure with its reason, what
    wasn't tested and why, and the test configuration (box, firmware, rate, port, link, hubs, build,
    macOS).
+4. last, any report from the box of a type the driver doesn't know, over the whole run, the steps at the
+   box included (`docs/OPEN-QUESTIONS.md`, BOX-02). It answers a question, so it doesn't fail.
+
+`make validate` (`tools/validate.sh`) runs hwtest as part of a whole validation pass in one window: the
+debug build and the release package installed in turn, the driver's log captured, and one summary.
 
 Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that
 need the debug build's counters and hooks; run it again with a debug build to cover those. To cover both
