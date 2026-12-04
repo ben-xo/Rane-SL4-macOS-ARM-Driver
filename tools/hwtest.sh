@@ -91,11 +91,11 @@ wait_until() {   # <description> <command...>: poll every half second, up to WAI
 }
 not() { ! "$@"; }
 running() { echo "      ... $1"; }   # before a test that takes a while, so the script never looks stuck
-# <id> <instruction> [seconds]: one instruction for the person at the box, in the shared prompt format: the
-# instruction first, then its wait and step id on the next line. One printf, so both lines go out whole and
-# at once.
+# <id> <instruction> [seconds] [more]: one instruction for the person at the box, in the shared prompt format:
+# the instruction first, then its wait and step id on the next line, with "more" after "for the change" (the
+# PHONO / CD step's ", or press Enter when done"). One printf, so both lines go out whole and at once.
 act() {
-    printf '>>> %s\n    (waits up to %s s for the change; %s)\n' "$2" "${3:-$WAIT_S}" "$1"
+    printf '>>> %s\n    (waits up to %s s for the change%s; %s)\n' "$2" "${3:-$WAIT_S}" "${4:-}" "$1"
 }
 
 # The box's own labels, for the prompts: the socket pairs are printed 1, 2, 3, 4 and AUX; the USB sockets
@@ -749,7 +749,8 @@ if [ $at_box = 1 ]; then
     # [inferred: the phono preamp's gain raises what the input reads, if only its noise]: a silent stream
     # (sl4panel stream) runs through the step, which also keeps Deck 2 off thru so the preamp's level never
     # reaches the mixer. The flip is seen when the input's peak rises at least 15 dB over its level before
-    # the prompt, then falls back within 6 dB of it.
+    # the prompt, then falls back within 6 dB of it. Since that is inferred, Enter (in a terminal) ends the
+    # wait too: the flip is then recorded as done by the person, with the levels seen.
     if ! on_usb; then
         FLIP="not asked: the box isn't attached (not plugged back in after the last step)"
     else
@@ -769,13 +770,24 @@ if [ $at_box = 1 ]; then
                 END { printf "%s %s %s %d", (base == "" ? "?" : base), (hi == "" ? "?" : hi), (last == "" ? "?" : last), back }' "$flipout"
         }
         flip_seen() { [ "$(flip_levels | cut -d' ' -f4)" = 1 ]; }
+        # Enter only from a terminal (stdin closed or a file would read as Enter at once); anything typed
+        # before the prompt is dropped first.
+        if [ -t 0 ]; then enter=1; while read -t 1 -r _; do :; done; else enter=0; fi
         FLIP_START=$(now)
-        act phys.phonocd "Flip Deck 2's PHONO / CD switch, on the front of the SL 4, to PHONO, then back to CD."
-        if wait_until "Deck 2's input up and back" flip_seen; then seen=1; else seen=0; fi
+        act phys.phonocd "Flip Deck 2's PHONO / CD switch, on the front of the SL 4, to PHONO, then back to CD." \
+            "$WAIT_S" "$([ $enter = 1 ] && echo ', or press Enter when done')"
+        seen=0; pressed=0; t0=$SECONDS
+        while [ $((SECONDS - t0)) -lt "$WAIT_S" ]; do
+            flip_seen && { seen=1; break; }
+            if [ $enter = 1 ]; then read -t 1 -r _ && { pressed=1; break; }; else sleep 1; fi
+        done
+        [ $pressed = 1 ] && sleep 1.5 && flip_seen && seen=1   # the last second's levels
         kill $fpid 2>/dev/null; wait $fpid 2>/dev/null
         read -r lv_base lv_hi lv_last _ <<< "$(flip_levels)"
         if [ $seen = 1 ]; then
             FLIP="flip seen from $FLIP_START (Deck 2's input $lv_base, up to $lv_hi, back to $lv_last dBFS)"
+        elif [ $pressed = 1 ]; then
+            FLIP="flip done (Enter) from $FLIP_START (Deck 2's input $lv_base before, up to $lv_hi, last $lv_last dBFS: not seen there)"
         else
             FLIP="no flip seen within ${WAIT_S} s (Deck 2's input $lv_base before, up to $lv_hi, last $lv_last dBFS: not flipped, or the flip doesn't show there)"
         fi
@@ -785,11 +797,11 @@ echo
 
 # BOX-02 (docs/OPEN-QUESTIONS.md): the box's reports of a type the driver doesn't know, during the PHONO / CD
 # flip and over the whole run. The driver logs the first of each type on a connection. This answers a
-# question rather than checking the driver, so it doesn't fail: it is PASS with the flip seen, and SKIP
-# without it, with what was logged either way. A driver older than 1.4.2 doesn't log them.
+# question rather than checking the driver, so it doesn't fail: it is PASS with the flip seen or done
+# (Enter), and SKIP without it, with what was logged either way. A driver older than 1.4.2 doesn't log them.
 types_since() { driver_log_since "$1" "a type the driver doesn't know" | grep -oE 'know: 0x[0-9a-f]{2}' | cut -c7- | sort -u | paste -sd " " -; }
 unknown=$(types_since "$RUN_START")
-if [ "${FLIP#flip seen}" != "$FLIP" ]; then
+if [ "${FLIP#flip seen}" != "$FLIP" ] || [ "${FLIP#flip done}" != "$FLIP" ]; then
     during=$(types_since "$FLIP_START")
     record PASS "report types the driver doesn't know (BOX-02)" "$FLIP; types logged since the flip's prompt: ${during:-none}; over the run: ${unknown:-none}"
 else

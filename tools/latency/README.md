@@ -67,7 +67,7 @@ fewest physical steps:
 3. steps for someone at the box: the SAMPLE RATE switch, on the back of the SL 4 (the device must follow
    it, both ways), sleeping and waking the Mac, unplugging and replugging while idle and while a
    (silent) stream runs, and Deck 2's PHONO / CD switch to PHONO and back (seen on Deck 2's input, while a
-   silent stream keeps the deck off thru). They all come last, and the loopback cable can stay in. There is no separate
+   silent stream keeps the deck off thru, or Enter when done). They all come last, and the loopback cable can stay in. There is no separate
    gate: the first step, the SAMPLE RATE switch, waits up to `HWTEST_GATE_WAIT` (default 900 s) for
    someone to walk to the box, and if nobody flips it, every step at the box is skipped. Each later step
    waits up to `HWTEST_WAIT` (default 300 s) until it sees the change, so nothing needs typing. A step
