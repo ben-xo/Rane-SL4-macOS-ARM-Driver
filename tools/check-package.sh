@@ -14,7 +14,9 @@
 #      lines).
 #   4. The stub kext's CFBundleVersion (SL4.10.9.kext, Info.plist only, where Serato DJ Pro 2.5.5 looks for
 #      Rane's kext) passes Serato's version check: at least 2.0.0b3, with each dotted part read as hex.
-#   5. bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones).
+#   5. /bin/bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones):
+#      macOS's own bash, 3.2, which a tester's Terminal runs, whatever bash is first on this Mac's PATH. (A
+#      newer bash parses a case pattern without its opening parenthesis inside $(...); 3.2 doesn't.)
 #   6. The tools: sl4panel, sl4dump and sl4flash are in /usr/local/bin; the zip holds the commands, the
 #      instructions and the package, tools/firmware's extractor, README and install script, and the test kit
 #      and the diagnostic (tools/kit), with their version stamped in and no firmware tool or command in them
@@ -175,18 +177,18 @@ else
     fail "SL4.10.9.kext: CFBundleVersion $v reads as ($(serato_parts "$v" | sed 's/ $//; s/ /, /g')), older than 2.0.0b3"
 fi
 
-# 5. Every script parses.
+# 5. Every script parses, in macOS's own bash.
 mark=$FAILS
 nscripts=0
 while IFS= read -r -d '' s; do
     head -n 1 "$s" | grep -q '^#!.*sh' || continue
     nscripts=$((nscripts + 1))
-    bash -n "$s" 2>"$WORK/err" || fail "bash -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
+    /bin/bash -n "$s" 2>"$WORK/err" || fail "/bin/bash -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
     if head -n 1 "$s" | grep -q '^#! */bin/sh'; then
         sh -n "$s" 2>"$WORK/err" || fail "sh -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
     fi
 done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
-[ "$FAILS" = "$mark" ] && pass "$nscripts scripts parse (bash -n, and sh -n for /bin/sh ones)"
+[ "$FAILS" = "$mark" ] && pass "$nscripts scripts parse (/bin/bash -n, macOS's bash $(/bin/bash -c 'echo ${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}'), and sh -n for /bin/sh ones)"
 
 # 6. The tools, the zip, and no firmware image anywhere.
 mark=$FAILS

@@ -32,6 +32,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - The installer package and `Uninstall.command` restart the Mac's audio with AirPlay's helper (`AirPlayXPCHelper`), which can otherwise keep it busy and the Mac slow, the keyboard and mouse included; `tools/install-sl4.sh` and `restart-audio.sh` already did.
 - `sl4panel` with no SL 4 on USB says "No SL 4 connected." without calling CoreAudio, so it never waits on a slow coreaudiod or adds to its load; the output and exit code are as before.
 - The Terminal tools in `/usr/local/bin` (`sl4panel`, `sl4dump`, `sl4flash`) are signed in both slices: the x86_64 slice was unsigned (the linker signs only arm64). Found by `check-package.sh`.
+- `check-package.sh` check 5 parses every script with macOS's own `/bin/bash` (3.2), which a tester's Terminal runs, not the first bash on the PATH (a newer bash parses what 3.2 refuses), as the Sixty-series driver does.
 - The Terminal commands get past their screen clear when there is no screen to clear (no TERM, or TERM=dumb: sudo from a script, ssh): `Install.command` and `Uninstall.command` stopped there, silently, having done nothing. `check-package.sh` check 13 checks each command in the zip, as the Sixty-series driver does.
 
 ## [1.4.1] — 2026-12-04
