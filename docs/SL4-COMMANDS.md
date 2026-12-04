@@ -199,7 +199,7 @@ as 3-byte messages (`ARM 0xa250`; read):
   other input that could be a switch (read: all `0xa108`/`0xa1ac` callers). The SL 4's PHONO/CD
   switches are therefore not visible to software (inferred: purely analogue; on a box, no report of a type
   the driver passes on follows a flip, open question 5). On the box they are a
-  four-way DIP switch on the front panel, PHONO or CD (= line) for each deck. The panel's phono
+  four-way DIP switch on the front panel, PHONO (up) or CD (= line, down) for each deck [measured: photos of one box]. The panel's phono
   sensitivity, MIDI, record and effects controls belong to the Sixty-Eight and are hidden for the SL 4
   (`pane hideControlsForSLx 0x353d`).
 - **`RH_set_control_point` (`SL4Api 0x1f7e`) sends `F0 17 52 <1|2> F7` — the SL 4 application replies

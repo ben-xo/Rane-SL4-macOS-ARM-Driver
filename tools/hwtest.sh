@@ -98,9 +98,9 @@ act() {
     printf '>>> %s\n    (waits up to %s s for the change%s; %s)\n' "$2" "${3:-$WAIT_S}" "${4:-}" "$1"
 }
 
-# The box's own labels, for the prompts: the socket pairs are printed 1, 2, 3, 4 and AUX; the USB sockets
-# USB A and USB B (so a prompt says "the SL 4's USB B socket"); the rate switch SAMPLE RATE, with positions
-# 96 and 48.
+# The box's own labels, for the prompts [measured: photos of one box]: the pairs are printed 1, 2, 3, 4 and AUX
+# (OUTPUTS on the back, INPUTS on the front); the sockets USB A and USB B; SAMPLE RATE, 96 / 48, on the back;
+# one four-way DIP switch for the inputs, 1 to 4, PHONO up and CD down.
 loop_pair() { [ $(( (LOOP + 1) / 2 )) = 5 ] && echo AUX || echo $(( (LOOP + 1) / 2 )); }
 usb_port() { local p; p=$(field 'USB Port'); echo "${p:-A or B}"; }
 # The box on USB with its firmware running (1CC5:000F = 7365:15, or 000F's alternate 0010 = 16; bcdDevice

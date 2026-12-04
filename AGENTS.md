@@ -74,14 +74,14 @@ for each).
 - Isochronous endpoints `0x06` OUT and `0x82` IN (implicit feedback), **520-byte** packets: up to 13 frames
   × 10 channels × 4 bytes (24-bit samples in the top three bytes). 5–7 frames per microframe at 48 kHz,
   11–13 at 96 kHz.
-- **The box chooses its rate, 48 or 96 kHz**, with the SAMPLE RATE switch on its back (an input on the
+- **The box chooses its rate, 48 or 96 kHz**, with the SAMPLE RATE switch on its back [measured: photos of one box] (an input on the
   ARM, P0.29). There is no 44.1 kHz and no command to set the rate: `0x30`/`0x31` answer `0xFF`. Read it
   with `0x4A`; the box reports a change with `0x4B`. The device follows the box, while idle and
   mid-stream (checked).
 - Thru for decks 1–4 is notes `0x5C`–`0x5F` through `0x41` (Note On = thru, checked on a box: the
   front THRU lamps follow), confirmed by `0x40` reports;
   `F0 17 04 F7` dumps their state and note `0x60`. Aux has no thru. Reports need `0x36` with `[5]` exactly 1.
-- The input switches (a four-way DIP switch on the front, PHONO or CD = line for each deck) are not
+- The input switches (a four-way DIP switch on the front, PHONO or CD = line for each deck [measured: photos of one box]) are not
   reported.
 - The channel order: decks 1–4 on channels 1–8 (left, right) and Aux on 9–10, in and out. The
   descriptors say only "CH1".."CH10"; the order was measured with a loopback cable on each jack.
