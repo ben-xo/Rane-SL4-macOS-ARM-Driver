@@ -37,10 +37,10 @@ body:
   - type: dropdown
     id: socket
     attributes:
-      label: Which of the SL 4's USB sockets?
+      label: Which USB socket?
       options:
-        - The one printed USB A
-        - The one printed USB B
+        - USB A
+        - USB B
         - Not sure
     validations:
       required: true
