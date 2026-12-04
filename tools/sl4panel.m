@@ -9,6 +9,7 @@
  *   sl4panel usb|thru [1-4]     each deck's (or one deck's) output: USB audio or analog thru
  *   sl4panel rate               the sample rate (chosen on the box; the computer cannot set it)
  *   sl4panel safety [ms]        the input safety offset setting
+ *   sl4panel watch [seconds]    the box's reports as they arrive (default 60 s), after a state dump
  *
  * The SL 4's PHONO/CD switches are not reported to the computer, so they are not shown.
  */
@@ -18,12 +19,14 @@
 #import <IOKit/usb/IOUSBLib.h>
 #import "SL4Passthrough.h"
 #include "SL4Status.h"   /* the driver's status packet ('sl4s') */
+#include <sys/time.h>
 
 #ifndef SL4_VERSION
 #error "SL4_VERSION is set by the Makefile, from VERSION"
 #endif
 #define kSL4PropStatus      'sl4s'
 #define kSL4PropInSafety    'sl4i'
+#define kSL4PropUnsolQueue  'sl4q'    /* this process's queued reports from the box, 64 bytes each */
 
 #define SL4_VENDOR_ID       0x1cc5
 #define SL4_PRODUCT_ID      0x000f    /* the SL 4 */
@@ -168,8 +171,75 @@ static void print_status(AudioObjectID dev) {
 }
 
 static int usage(void) {
-    printf("Usage: sl4panel [status | usb [1-4] | thru [1-4] | rate | safety [ms]]\n");
+    printf("Usage: sl4panel [status | usb [1-4] | thru [1-4] | rate | safety [ms] | watch [seconds]]\n");
     return 2;
+}
+
+/* This process's reports queued by the driver since its last read ('sl4q'), or NULL. The first read
+   registers this process and returns nothing: its queue starts then. */
+static CFDataRef read_reports(AudioObjectID dev) {
+    AudioObjectPropertyAddress a = { kSL4PropUnsolQueue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    CFDataRef d = NULL;
+    UInt32 sz = sizeof d;
+    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &d) != noErr) return NULL;
+    return d;
+}
+
+/* One report from the box, on one line: the time, its bytes, and what it says. Notes the SL 4 isn't
+   known to send are marked, so a new one (a switch, say) stands out. */
+static void print_report(const uint8_t *b) {
+    struct timeval tv; gettimeofday(&tv, NULL);
+    char ts[16]; strftime(ts, sizeof ts, "%H:%M:%S", localtime(&tv.tv_sec));
+    uint8_t len = b[5] > SL4_REPORT - 6 ? SL4_REPORT - 6 : b[5];
+    char hex[3 * 24 + 1] = ""; int o = 0;
+    for (int i = 0; i < 6 + len && i < 24; i++) o += snprintf(hex + o, sizeof hex - o, "%02X ", b[i]);
+    printf("%s.%03d  %-48s ", ts, (int)(tv.tv_usec / 1000), hex);
+    switch (b[0]) {
+        case 0x40:
+            for (uint8_t i = 0; i + 2 < len; i += 3) {
+                uint8_t st = b[6 + i], note = b[7 + i], vel = b[8 + i];
+                const char *onoff = (st & 0xF0) == 0x90 ? "on" : (st & 0xF0) == 0x80 ? "off" : "?";
+                if (note >= SL4_NOTE_THRU_DECK1 && note < SL4_NOTE_THRU_DECK1 + SL4_DECKS)
+                    printf("note %02X %s (deck %d %s)  ", note, onoff, note - SL4_NOTE_THRU_DECK1 + 1,
+                           (st & 0xF0) == 0x90 ? "thru" : "USB audio");
+                else if (note == 0x60)
+                    printf("note 60 %s (input P0.20)  ", onoff);
+                else
+                    printf("%sstatus %02X note %02X velocity %02X: NOT A KNOWN SL 4 NOTE%s  ", warn_on(), st, note, vel, warn_off());
+            }
+            printf("\n");
+            break;
+        case 0x43: printf("bridge packet from the other port's computer, %u bytes\n", len); break;
+        case 0x46: printf("the other port's computer left\n"); break;
+        case 0x49: printf("a computer came on the other port\n"); break;
+        case 0x4B: printf("sample rate changed: %u Hz\n", (unsigned)b[5] << 16 | (unsigned)b[6] << 8 | b[7]); break;
+        default:   printf("%sreport type %02X: NOT A KNOWN SL 4 REPORT%s\n", warn_on(), b[0], warn_off()); break;
+    }
+    fflush(stdout);
+}
+
+/* "watch [seconds]": ask the box for its state dump (F0 17 04 F7, the decks' thru and note 0x60), then
+   print every report it sends, as it arrives. Read-only apart from the dump request, which changes
+   nothing on the box. The driver passes on report types 0x40, 0x43, 0x46, 0x49 and 0x4B, and every
+   note in a 0x40; a report of another type is dropped before it reaches here. */
+static int watch(AudioObjectID dev, double secs) {
+    CFDataRef first = read_reports(dev);   /* registers this process: its queue starts now */
+    if (first) CFRelease(first);
+    printf("Watching the SL 4's reports for %.0f s (Ctrl-C to stop). First, its state dump:\n", secs);
+    fflush(stdout);
+    uint8_t req[SL4_REPORT] = { SL4_CMD_HIDI }, reply[SL4_REPORT];
+    req[5] = 4; req[6] = 0xF0; req[7] = 0x17; req[8] = 0x04; req[9] = 0xF7;
+    if (!sl4h_command(dev, req, reply)) printf("(the box did not take the state dump request)\n");
+    for (double t = 0; t < secs; t += 0.01) {
+        CFDataRef d = read_reports(dev);
+        if (d) {
+            const uint8_t *p = CFDataGetBytePtr(d);
+            for (CFIndex i = 0; i + SL4_REPORT <= CFDataGetLength(d); i += SL4_REPORT) print_report(p + i);
+            CFRelease(d);
+        }
+        usleep(10000);
+    }
+    return 0;
 }
 
 int main(int argc, const char *argv[]) {
@@ -212,6 +282,11 @@ int main(int argc, const char *argv[]) {
             if (!sl4h_rate(dev, &hz) && read_status(dev, &s)) hz = s.box_rate;
             printf("Sample rate: %s. The rate is chosen on the SL 4 (48 or 96 kHz); the computer cannot set it.\n", rate_name(hz));
             if (argc >= 3) return 1;
+        } else if (strcmp(argv[1], "watch") == 0) {
+            /* "watch [seconds]": the box's reports as they arrive. */
+            double secs = argc >= 3 ? atof(argv[2]) : 60;
+            if (secs <= 0) return usage();
+            return watch(dev, secs);
         } else if (strcmp(argv[1], "safety") == 0) {
             /* "safety [ms]": the input safety offset setting. The driver takes it only with nothing
                streaming, and sets the device up again with it (about half a second). */
