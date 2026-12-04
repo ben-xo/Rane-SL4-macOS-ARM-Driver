@@ -46,7 +46,7 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
    ```bash
    xattr -cr ~/Downloads/Rane-SL4-Installer
    ```
-3. Open the **`Rane-SL4-Installer`** folder: `README.txt` says which command to run. Double-click **`Install.command`** (or right-click -> **Open** on **`RaneSL4-macOS-Universal.pkg`**).
+3. Open the **`Rane-SL4-Installer`** folder: `README.txt` says which command to run. Double-click **`Install.command`** (or **`RaneSL4-macOS-Universal.pkg`**). If macOS blocks it, `README.txt` ("IF MACOS BLOCKS IT") has the steps.
 4. Enter your Mac password when prompted.
 5. **Done!** `coreaudiod` reloads automatically (no reboot needed). Plug in your Rane SL 4 via USB A or USB B.
 

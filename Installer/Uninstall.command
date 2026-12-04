@@ -39,4 +39,4 @@ echo ""
 msg "The Rane SL4 driver has been uninstalled." \
     "Driver Rane SL4 desinstalado correctamente."
 echo ""
-read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")"
+read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")" || true

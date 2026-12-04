@@ -103,13 +103,15 @@ git push origin vX.Y.Z
 ```
 
 The release's files come from the merge commit, so they are exactly what is committed. Its notes are an
-install line, the version's CHANGELOG section and the files' SHA-256:
+install line, what to do if macOS blocks it, the version's CHANGELOG section and the files' SHA-256:
 
 ```
 D=$(mktemp -d)
 git show $C:Installer/RaneSL4-macOS-Universal.pkg > $D/RaneSL4-macOS-Universal.pkg
 git show $C:Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip
 { echo '**Install:** download `Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and open the `Rane-SL4-Installer` folder: `README.txt` says which command to run (`Install.command`, then `Test-Kit.command` to help test, or `Diagnostic-Capture.command` if something is wrong). En español: la carpeta `Español` (`LEEME.txt`). Universal (Apple Silicon and Intel).'
+  echo
+  echo '**If macOS blocks it** (macOS 15 and later): click "Done", then open System Settings → Privacy & Security, scroll down to Security, and click "Open Anyway" beside the message about the command (with your password or Touch ID, if asked). macOS asks once more, with three buttons: click "Open Anyway". macOS 12 to 14: right-click the command → Open, then Open.'
   echo
   git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f'
   echo; echo '**SHA-256**'; echo '```'
