@@ -29,7 +29,7 @@ been checked on a box, and say in the docs when it has.
 | `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |
 | `tools/sl4apitest.c` | SL4Api checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/install-sl4.sh` | Installs a local build over an installed package and restarts what goes stale |
-| `Installer/` | The end-user scripts shipped in the package (Spanish) and the package builder |
+| `Installer/` | The end-user scripts and instructions shipped in the package, in English and Spanish following the Mac's language (`docs/LOCALISATION.md`), and the package builder |
 
 `make` builds everything; `make plugin` is the release driver and `make plugin DEBUG=1` adds the
 diagnostics and debug commands.
