@@ -21,14 +21,15 @@
 #      mute, the level meters, and in a debug build (installed with make install DEBUG=1) the glitch
 #      test under load, the capture packet sizes, the early capture read and the fault hooks;
 #   3. unless --no-physical: steps for a person at the box (the SAMPLE RATE switch and back, sleep and
-#      wake the Mac, unplug and replug while idle and while a stream runs), all of them last. The
+#      wake the Mac, unplug and replug while idle and while a stream runs, Deck 2's PHONO / CD switch to
+#      PHONO and back), all of them last. The
 #      loopback cable can stay in. There is no separate gate: the first step, the SAMPLE RATE switch,
 #      waits up to HWTEST_GATE_WAIT (default 900 s) for someone to walk to the box, and if nobody flips
 #      it every step at the box is skipped. Each later step waits up to HWTEST_WAIT (default 300 s) until
 #      it sees the change, so nothing needs typing. A step nobody does is recorded as SKIP with the
 #      reason, not FAIL.
 # Last, any report from the box of a type the driver doesn't know, over the whole run, the steps at the box
-# included (docs/OPEN-QUESTIONS.md, BOX-02).
+# included, and whether the PHONO / CD flip was seen (docs/OPEN-QUESTIONS.md, BOX-02).
 #
 # Every instruction for a person is two lines, in the format shared by the SL and Sixty test scripts: the
 # instruction first, `>>> <text>`, then `    (waits up to <n> s for the change; <id>)`, where <id> is a
@@ -584,6 +585,7 @@ echo
 echo "== 3. steps at the box"
 PHYSICAL_TESTS=("box's rate control followed" "thru and rate after the Mac sleeps" "unplug and replug, idle" "volume and mute survive a replug" "unplug and replug, mid-stream")
 at_box=0
+FLIP="not asked: --no-physical"   # the PHONO / CD step's outcome, for the BOX-02 line
 if [ $PHYSICAL = 0 ]; then
     for t in "${PHYSICAL_TESTS[@]}"; do record SKIP "$t" "--no-physical"; done
 else
@@ -616,6 +618,7 @@ else
         for t in "${PHYSICAL_TESTS[@]}"; do
             record SKIP "$t" "nobody at the box: no SAMPLE RATE switch change seen within ${GATE_S} s"
         done
+        FLIP="not asked: nobody at the box"
     fi
 fi
 
@@ -739,14 +742,59 @@ if [ $at_box = 1 ]; then
             fi
         fi
     fi
+
+    # Deck 2's PHONO / CD switch to PHONO and back: the one step that could make the box send a report of a
+    # type the driver doesn't know (BOX-02), which the line after this section reads. Deck 2, so nothing the
+    # loopback uses is touched. The SL 4 doesn't report the switch, so the flip is seen on Deck 2's input
+    # [inferred: the phono preamp's gain raises what the input reads, if only its noise]: a silent stream
+    # (sl4panel stream) runs through the step, which also keeps Deck 2 off thru so the preamp's level never
+    # reaches the mixer. The flip is seen when the input's peak rises at least 15 dB over its level before
+    # the prompt, then falls back within 6 dB of it.
+    if ! on_usb; then
+        FLIP="not asked: the box isn't attached (not plugged back in after the last step)"
+    else
+        flipout="${TMPDIR:-/tmp}/sl4-hwtest-flip.txt"
+        "$PANEL" stream $((WAIT_S + 10)) > "$flipout" 2>&1 &
+        fpid=$!
+        sleep 3.5   # Deck 2's input before the flip: the stream's seconds 2 and 3
+        flip_levels() {   # "<before> <highest after> <last after> <up and back: 1 or 0>", in dBFS
+            awk '/^ *[0-9]+ s  inputs/ { n++; v = ""
+                    for (i = 5; i < NF; i += 2) if ($i == "2") v = $(i + 1)
+                    if (v == "NaN" || v == "") next
+                    v = (v == "silent") ? -140 : v + 0
+                    if (n <= 3) { if (n > 1 && (base == "" || v > base)) base = v; next }
+                    if (base == "") next
+                    if (hi == "" || v > hi) hi = v; last = v
+                    if (v >= base + 15) up = 1; else if (up && v <= base + 6) back = 1 }
+                END { printf "%s %s %s %d", (base == "" ? "?" : base), (hi == "" ? "?" : hi), (last == "" ? "?" : last), back }' "$flipout"
+        }
+        flip_seen() { [ "$(flip_levels | cut -d' ' -f4)" = 1 ]; }
+        FLIP_START=$(now)
+        act phys.phonocd "Flip Deck 2's PHONO / CD switch, on the front of the SL 4, to PHONO, then back to CD."
+        if wait_until "Deck 2's input up and back" flip_seen; then seen=1; else seen=0; fi
+        kill $fpid 2>/dev/null; wait $fpid 2>/dev/null
+        read -r lv_base lv_hi lv_last _ <<< "$(flip_levels)"
+        if [ $seen = 1 ]; then
+            FLIP="flip seen from $FLIP_START (Deck 2's input $lv_base, up to $lv_hi, back to $lv_last dBFS)"
+        else
+            FLIP="no flip seen within ${WAIT_S} s (Deck 2's input $lv_base before, up to $lv_hi, last $lv_last dBFS: not flipped, or the flip doesn't show there)"
+        fi
+    fi
 fi
 echo
 
-# BOX-02 (docs/OPEN-QUESTIONS.md): the box's reports of a type the driver doesn't know, over the whole run.
-# The driver logs the first of each type on a connection. This answers a question rather than checking the
-# driver, so it doesn't fail; a driver older than 1.4.2 doesn't log them.
-unknown=$(driver_log_since "$RUN_START" "a type the driver doesn't know" | grep -oE 'know: 0x[0-9a-f]{2}' | cut -c7- | sort -u | paste -sd " " -)
-record PASS "report types the driver doesn't know (BOX-02)" "${unknown:+types logged: }${unknown:-none logged}"
+# BOX-02 (docs/OPEN-QUESTIONS.md): the box's reports of a type the driver doesn't know, during the PHONO / CD
+# flip and over the whole run. The driver logs the first of each type on a connection. This answers a
+# question rather than checking the driver, so it doesn't fail: it is PASS with the flip seen, and SKIP
+# without it, with what was logged either way. A driver older than 1.4.2 doesn't log them.
+types_since() { driver_log_since "$1" "a type the driver doesn't know" | grep -oE 'know: 0x[0-9a-f]{2}' | cut -c7- | sort -u | paste -sd " " -; }
+unknown=$(types_since "$RUN_START")
+if [ "${FLIP#flip seen}" != "$FLIP" ]; then
+    during=$(types_since "$FLIP_START")
+    record PASS "report types the driver doesn't know (BOX-02)" "$FLIP; types logged since the flip's prompt: ${during:-none}; over the run: ${unknown:-none}"
+else
+    record SKIP "report types the driver doesn't know (BOX-02)" "$FLIP; types logged over the run: ${unknown:-none}"
+fi
 echo
 
 # ---------------------------------------------------------------------------- summary

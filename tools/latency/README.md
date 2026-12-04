@@ -65,8 +65,9 @@ fewest physical steps:
    and mute back afterwards), the level meters, and with a debug build `dptest.sh`, the capture packet
    sizes and the `sl4dbg` fault hooks (a USB stall, errored capture packets), all at the box's rate;
 3. steps for someone at the box: the SAMPLE RATE switch, on the back of the SL 4 (the device must follow
-   it, both ways), sleeping and waking the Mac, and unplugging and replugging while idle and while a
-   (silent) stream runs. They all come last, and the loopback cable can stay in. There is no separate
+   it, both ways), sleeping and waking the Mac, unplugging and replugging while idle and while a
+   (silent) stream runs, and Deck 2's PHONO / CD switch to PHONO and back (seen on Deck 2's input, while a
+   silent stream keeps the deck off thru). They all come last, and the loopback cable can stay in. There is no separate
    gate: the first step, the SAMPLE RATE switch, waits up to `HWTEST_GATE_WAIT` (default 900 s) for
    someone to walk to the box, and if nobody flips it, every step at the box is skipped. Each later step
    waits up to `HWTEST_WAIT` (default 300 s) until it sees the change, so nothing needs typing. A step
@@ -79,8 +80,9 @@ fewest physical steps:
    (SAMPLE RATE, AUX, USB B). The summary at the end gives the counts, each failure with its reason, what
    wasn't tested and why, and the test configuration (box, firmware, rate, port, link, hubs, build,
    macOS).
-4. last, any report from the box of a type the driver doesn't know, over the whole run, the steps at the
-   box included (`docs/OPEN-QUESTIONS.md`, BOX-02). It answers a question, so it doesn't fail.
+4. last, any report from the box of a type the driver doesn't know, during the PHONO / CD flip and over
+   the whole run (`docs/OPEN-QUESTIONS.md`, BOX-02). It answers a question, so it doesn't fail: PASS with
+   the flip seen, SKIP without it.
 
 `make validate` (`tools/validate.sh`) runs hwtest as part of a whole validation pass in one window: the
 debug build and the release package installed in turn, the driver's log captured, and one summary.
