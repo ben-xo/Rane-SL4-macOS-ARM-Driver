@@ -25,7 +25,7 @@ static AudioObjectID find(const char *sub) {
 }
 
 // The tools take the device, its channels and its rate once, at the start, and don't follow a change
-// (test design goal 11). stop_if_device_changes() makes one say so and stop, exit status 3, if the device
+// (docs/TEST-DESIGN.md, goal 11). stop_if_device_changes() makes one say so and stop, exit status 3, if the device
 // goes away (the SL 4 unplugged, the driver reloaded) or its rate changes during the run, rather than
 // report what it measured after that. Run the tool again on the device as it is then.
 static inline OSStatus device_change_listener(AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a, void *tool) {
@@ -56,7 +56,7 @@ static inline void stop_if_device_changes(AudioObjectID d, const char *tool) {
     AudioObjectAddPropertyListener(d, &rate, device_change_listener, (void *)tool);
 }
 
-// Results as the run goes (test design goal 8). run_for() stands in for a tool's wait while it streams: it
+// Results as the run goes (docs/TEST-DESIGN.md, goal 8). run_for() stands in for a tool's wait while it streams: it
 // makes stdout line-buffered (so a pipe gets each line as it's printed), says how far it has got on stderr
 // every 10 s when that's a terminal, and ends the wait early on Ctrl-C or SIGTERM, so the tool still reports
 // what it measured until then, marked as cut short. A second Ctrl-C quits at once. Returns the seconds

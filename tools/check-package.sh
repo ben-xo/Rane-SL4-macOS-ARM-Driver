@@ -270,7 +270,7 @@ check_instructions() {
 }
 check_instructions
 
-# 11. hwtest's prompts: the shared format (test design goals 2, 5 to 7), from its one helper, and no wait
+# 11. hwtest's prompts: the shared format (docs/TEST-DESIGN.md, goals 2, 5 to 7), from its one helper, and no wait
 # for a person shorter than 300 s. act() is taken out of the script and run alone; nothing else of hwtest runs.
 check_hwtest_prompts() {
     local mark=$FAILS H="$ROOT/tools/hwtest.sh" out body n w calls old

@@ -180,6 +180,7 @@ the design:
 
 ## Testing
 
+- Hardware tests follow `docs/TEST-DESIGN.md`, the design goals the SL 2, SL 3, SL 4 and Sixty-series drivers share: automatic parts first, no gate, prompts that lead with the instruction, SKIP for a step nobody does, results as the run goes, and a summary to paste.
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
 - Flasher changes: `make flashargstest` (sl4flash's argument rules, on a build that stops after parsing
   them: it reads no image and touches no device, so it's safe with a box attached).
