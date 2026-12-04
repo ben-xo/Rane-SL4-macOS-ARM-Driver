@@ -8,6 +8,12 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - The installer, its title, the Terminal commands (`Instalar-`, `Desinstalar-` and `Panel-Control-SL4.command`) and the instructions follow the Mac's language, in English or Spanish, as in the SL 2, SL 3 and Sixty-series drivers (`docs/LOCALISATION.md`). `README-INSTRUCTIONS.txt` is the English instructions, beside `LEEME-INSTRUCCIONES.txt`; the file names stay as they are.
 - The installer's Welcome pages and the instructions name the decks' input switches PHONO / CD, as printed on the SL 4.
 - `make package` runs `tools/check-package.sh`, which checks the package and the zip as the SL 2, SL 3 and Sixty-series drivers do (checks 1-9, 11 and 12 of their shared list): the payload, the versions, every binary's architectures, macOS and signature, the stub kext's version, the scripts, the tools and the zip, the installer's languages, hwtest's prompts and the one-line CHANGELOG.
+- `make hwtest` follows Ben's test design goals, as the SL 2's does: no list of the steps at the box and no Enter gate (the first step, the SAMPLE RATE switch, waits for someone to come); no step to unplug the loopback cable (a loop through it is harmless); each prompt leads with the instruction, naming the box's labels (the SAMPLE RATE switch on the back, the AUX sockets, the USB B socket), with its wait and step id on the next line; waits of 300 s; a step nobody does is SKIP, not FAIL, with the unplug and replug seen in the USB registry, so only what the driver does can fail; and a summary to paste, with each failure's reason, what wasn't tested and why, and the configuration.
+- `restartcheck.sh` says "not run" (exit 2) when there's no device or driver, rather than FAIL, and says it reads the rate once.
+- The latency tools stop, saying so (exit 3), if the device goes away or its rate changes while they run, rather than report nonsense after it. They report as they go: line-buffered output, progress every 10 s in a terminal, and a Ctrl-C that keeps the results so far, marked "cut short". `meters <device> <seconds> <every>` prints a line per interval.
+
+### Added
+- `sl4panel watch [seconds]`: the box's reports as they arrive, after a state dump, each with its time, bytes and meaning; a note or report type the SL 4 isn't known to send is marked.
 
 ### Fixed
 - The Terminal tools in `/usr/local/bin` (`sl4panel`, `sl4dump`, `sl4flash`) are signed in both slices: the x86_64 slice was unsigned (the linker signs only arm64). Found by `check-package.sh`.
