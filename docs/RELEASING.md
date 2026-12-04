@@ -41,11 +41,16 @@ make package        # build/RaneSL4-macOS-Universal.pkg and build/Rane-SL4-Insta
 
 `build-pkg.sh` builds everything from source (the release driver, no debug code), fills the version into
 the installer's pages, and draws the installer's background. `make package` then runs
-`tools/check-package.sh`, which checks the package and the zip (checks 1-9, 11 and 12, in the list the SL
+`tools/check-package.sh`, which checks the package and the zip (checks 1-9 and 11-14, in the list the SL
 2, SL 3, SL 4 and Sixty-series drivers share: the payload against `Installer/package/payload.txt`, the
 versions, every binary's architectures, macOS and signature, the stub kext's version, the scripts, the
 tools and the zip, the installer's languages, `docs/LOCALISATION.md` section 6, hwtest's prompts and the
-one-line CHANGELOG) and prints PASS or FAIL for each. If the payload changes on purpose, update
+one-line CHANGELOG) and prints PASS or FAIL for each. Among the language checks: that the English commands' ui-lang snippet speaks Spanish only when an
+`Español/` command runs it, that every copy is the same and prints each message in both languages, and that
+`Diagnostic-Capture.command` is English only (check 8); that `README.txt` and `Español/LEEME.txt` each name the
+other and every command in its language (check 9); and that the zip is the download layout exactly (one
+folder, `Rane-SL4-Installer`), with each `Español/` command only setting the language and running its English
+twin (check 14). If the payload changes on purpose, update
 `payload.txt` in the same commit. Before committing the result, check it:
 
 ```
@@ -61,7 +66,7 @@ find "$P" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O || exit 0; printf "
     "$(lipo -archs "$1")" "$(vtool -show-build "$1" | awk "/minos/{print \$2}" | sort -u | tr "\n" " ")"' _ {} "$P" \;
 strings "$P/Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/MacOS/SL4Device" | grep -c 'DBG '   # 0: a release build
 grep -h 'class="sub"' /tmp/pkgcheck/Resources/*/Welcome.html                            # X.Y.Z in English and Spanish
-unzip -l build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip   # the Installer folder and tools/firmware only
+unzip -l build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip   # Rane-SL4-Installer/, with Español/, tools/firmware and tools/kit
 ```
 
 The zip takes `tools/firmware` from the files git tracks, so no extracted firmware (Rane's) can get into
@@ -104,7 +109,7 @@ install line, the version's CHANGELOG section and the files' SHA-256:
 D=$(mktemp -d)
 git show $C:Installer/RaneSL4-macOS-Universal.pkg > $D/RaneSL4-macOS-Universal.pkg
 git show $C:Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip
-{ echo '**Install:** download `Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and run `Installer/Instalar-Rane-SL4.command`, or open `RaneSL4-macOS-Universal.pkg` directly. Universal (Apple Silicon and Intel).'
+{ echo '**Install:** download `Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and open the `Rane-SL4-Installer` folder: `README.txt` says which command to run (`Install.command`, then `Test-Kit.command` to help test, or `Diagnostic-Capture.command` if something is wrong). En español: la carpeta `Español` (`LEEME.txt`). Universal (Apple Silicon and Intel).'
   echo
   git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f'
   echo; echo '**SHA-256**'; echo '```'

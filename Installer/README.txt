@@ -4,17 +4,22 @@
             Instagram: @pepeleedj (instagram.com/pepeleedj/)
 ========================================================================
 
-The files in this folder have Spanish names. In English:
+En español: la carpeta Español tiene estas instrucciones (LEEME.txt) y
+los comandos en español.
 
-  Instalar-Rane-SL4.command     -> Install
-  Desinstalar-Rane-SL4.command  -> Uninstall
-  Panel-Control-SL4.command     -> Control panel
-  Diagnostico-Rane-SL4.command  -> Diagnostic
-  Pruebas-Rane-SL4.command      -> Tests (the test kit)
-  LEEME-INSTRUCCIONES.txt       -> these instructions, in Spanish
 
-The commands and the installer speak English or Spanish, following your
-Mac's language (System Settings -> General -> Language & Region).
+WHICH ONE DO I RUN?
+-------------------
+- Install.command installs the driver; Uninstall.command removes it.
+- Test-Kit.command: to help test the driver with your SL4. Guided,
+  about 10 minutes: automatic checks, a quiet tone and a few short
+  questions. It writes a zip on your Desktop that already holds the
+  diagnostic: attach the zip to the "SL 4 test report" form on GitHub.
+- Diagnostic-Capture.command: for when something's wrong. A few
+  seconds, no questions, one text file on your Desktop: attach it to a
+  Bug report on GitHub. It works before installing too.
+- Control-Panel.command opens the SL 4 Control Panel app.
+GitHub issues: https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues
 
 
 1. COMPATIBILITY
@@ -49,19 +54,30 @@ Mac's language (System Settings -> General -> Language & Region).
                                   SL4Api.framework library for Serato DJ
                                   Pro 2.5.5, the SL 4 Control Panel app and
                                   the sl4panel, sl4dump and sl4flash tools.
-- Instalar-Rane-SL4.command    -> One-click installer (install): removes the
+- Install.command              -> One-click installer: removes the
                                   Gatekeeper quarantine and installs
                                   everything.
-- Panel-Control-SL4.command    -> Control panel: opens the SL 4 Control
-                                  Panel app (or, if it isn't there, shows
-                                  the Rane SL4's status in Terminal).
-- Desinstalar-Rane-SL4.command -> Uninstall: removes the driver and its
-                                  parts, if you want to uninstall it.
-- Diagnostico-Rane-SL4.command -> Diagnostic: writes one text file on your
-                                  Desktop, to attach to a bug report.
-- Pruebas-Rane-SL4.command     -> Tests: the test kit (section 6).
-- README-INSTRUCTIONS.txt      -> These instructions.
-- LEEME-INSTRUCCIONES.txt      -> These instructions, in Spanish.
+- Uninstall.command            -> Removes the driver and its parts, if you
+                                  want to uninstall it.
+- Control-Panel.command        -> Opens the SL 4 Control Panel app (or, if
+                                  it isn't there, shows the Rane SL4's
+                                  status in Terminal).
+- Test-Kit.command             -> The test kit (section 6).
+- Diagnostic-Capture.command   -> Writes one text file on your Desktop with
+                                  what the Mac, the driver and the SL4
+                                  report, for a Bug report. It works before
+                                  installing too. English only.
+- README.txt                   -> These instructions.
+- Español                      -> These instructions in Spanish
+                                  (Español/LEEME.txt), and the install,
+                                  uninstall, control-panel and test-kit
+                                  commands in Spanish.
+- tools/firmware               -> The firmware tools (the extractor and the
+                                  install script) and their README. Rane's
+                                  firmware isn't included.
+- tools/kit                    -> The test kit and the diagnostic that
+                                  Test-Kit.command and
+                                  Diagnostic-Capture.command run.
 
 
 3. HOW TO INSTALL IT ON ANY MAC
@@ -70,7 +86,7 @@ There are two ways to install it (both install exactly the same, and
 neither needs a restart):
 
 OPTION A (recommended, and quicker):
-1. Double-click "Instalar-Rane-SL4.command" (install).
+1. Double-click "Install.command".
    (If macOS asks whether to open it, right-click it -> Open.)
 2. Type your Mac's password when the window asks for it, and press ENTER.
 3. Done! The audio engine restarts by itself, and the Rane SL4 works at
@@ -90,12 +106,11 @@ OPTION B (with the RaneSL4-macOS-Universal.pkg graphical installer):
   If Apple's security warning appears when you copy the folder to another
   Mac, open the Terminal app and type:
     xattr -cr 
-  (with a space at the end), drag this folder into the Terminal window and
-  press ENTER. Then open "Instalar-Rane-SL4.command" (install) or the
+  (with a space at the end), drag the Rane-SL4-Installer folder into the
+  Terminal window and press ENTER. Then open "Install.command" or the
   ".pkg".
 
-To uninstall, double-click "Desinstalar-Rane-SL4.command" (the
-uninstaller), in this folder.
+To uninstall, double-click "Uninstall.command", in this folder.
 
 
 4. USING IT WITH SERATO DJ PRO 2.5.5
@@ -143,16 +158,16 @@ The driver has been tested on one SL4. You can help by running the test
 kit on yours (never before a gig):
 1. Install the driver (section 3), connect the SL4, and keep your mixer's
    levels low.
-2. Double-click "Pruebas-Rane-SL4.command" (tests). It checks the driver
-   by itself, then asks a few short questions (press ENTER alone to skip
-   one). It takes about 10 minutes.
+2. Double-click "Test-Kit.command". It checks the driver by itself, then
+   asks a few short questions (press ENTER alone to skip one). It takes
+   about 10 minutes.
 3. At the end, a zip of results appears on your Desktop, and a Finder
    window opens with it selected. Open a new issue with the "SL 4 test
-   results" form, attach the zip, and send it:
+   report" form, attach the zip, and send it:
    https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues/new/choose
-For a problem, "Diagnostico-Rane-SL4.command" (diagnostic) writes one text
-file on your Desktop: attach it to a "Bug report" issue. Neither keeps
-names, serial numbers or personal files.
+For a problem, "Diagnostic-Capture.command" writes one text file on your
+Desktop: attach it to a "Bug report" issue. Neither keeps names, serial
+numbers or personal files.
 
 ========================================================================
   Credits: original idea and project by pepelee (PPLEE)
