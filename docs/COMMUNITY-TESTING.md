@@ -56,7 +56,7 @@ If you close the window or press Control-C, the kit stops and still writes the z
 | Automatic checks | Lines starting `DONE`: your Mac, the driver, the SL 4's firmware and USB link, then 10 seconds of silence played through the driver | All `DONE`. A `FAIL` line says what went wrong |
 | Which socket? | Type **A** or **B**: which socket on the SL 4, printed USB A or USB B, the cable is in | Either |
 | Power supply? | Type **y** or **n**: is a power supply plugged into the SL 4? | Either |
-| The tone | The kit plays a quiet tone on the SL 4's **output 1**. Turn up the mixer channel that output goes to, a little. Type **y** if you hear it, **n** if not | You hear a steady tone |
+| The tone | The kit plays a quiet tone on the SL 4's **Deck 1 output** (the pair of sockets marked **1**, on the back of the SL 4). Find the mixer channel that output goes to, turn it **all the way down, then up a little**. Type **y** if you hear it, **n** if not | You hear a steady tone |
 | PHONO / CD | Turn that channel down. Flip the **PHONO / CD** switch for deck 1, on the front of the SL 4, to the other side and back, then type **y** | Nothing visible happens: the kit reads what the SL 4 reports |
 | Serato (only if Serato DJ Pro 2.5.5 is installed) | If Serato is playing through the SL 4: move the **SAMPLE RATE switch, on the back of the SL 4**, to the other side; wait 10 seconds; move it back. Then type **y** if Serato showed its sample-rate message each time and played on | Serato shows its message and carries on |
 | The installer | Type **y** or **n**: was the installer's window in your Mac's language? | Yes |

@@ -244,14 +244,14 @@ case "$ANSWER" in yes | no) record DONE guided.power BOX-01 "power supply: $ANSW
 tone_step() {   # <step id> <question IDs>
     "$PANEL" stream "$WAIT_S" 1 > "$OUT/$1.txt" 2>&1 &
     BG=$!
-    ask "$1" "Turn up, a little, the channel of your DJ mixer that the SL 4's output 1 goes to: the kit is playing a quiet tone there. Type y if you hear it, n if not." \
-        "Sube un poco el canal de tu mezclador al que va la salida 1 de la SL 4: el kit toca ahi un tono suave. Escribe s si lo oyes, n si no."
+    ask "$1" "Find the channel of your DJ mixer that the SL 4's Deck 1 output goes to (the pair of sockets marked 1, on the back of the SL 4). Turn it all the way down, then up a little: the kit is playing a quiet tone there. Type y if you hear it, n if not." \
+        "Busca el canal de tu mezclador al que va la salida del Deck 1 de la SL 4 (el par de conectores marcado 1, en la parte trasera de la SL 4). Bajalo del todo y despues subelo un poco: el kit toca ahi un tono suave. Escribe s si lo oyes, n si no."
     local a=$ANSWER rc
     kill -INT "$BG" 2>/dev/null; wait "$BG"; rc=$?; BG=
     if [ "$rc" != 0 ] && [ "$rc" != 130 ]; then
         record FAIL "$1" "$2" "the tone's stream stopped: $(tail -1 "$OUT/$1.txt")"
     elif [ "$a" = yes ] || [ "$a" = no ]; then
-        record DONE "$1" "$2" "heard the tone on output 1: $a; port ${CFG_PORT:-not known}"
+        record DONE "$1" "$2" "heard the tone on Deck 1's output: $a; port ${CFG_PORT:-not known}"
     else
         record SKIP "$1" "$2" "no answer"
     fi
