@@ -9,7 +9,8 @@ and SL 3 drivers (pepeleedj/Rane-SL2-Macos-ARM-Driver and Rane-SL3-Macos-ARM-Dri
 where the hardware allows, so they can later share one code base.
 
 **The driver has been tested on one SL 4** (firmware 1.02, on its USB port B only), at 48 and 96 kHz:
-`docs/SL4-AUDIO-ENGINE.md` "Results" gives what was checked, and "Still open" what wasn't. The rest of
+`docs/SL4-AUDIO-ENGINE.md` "Results" gives what was checked, and "Still open" what wasn't;
+`docs/OPEN-QUESTIONS.md` lists every open question, with how a test run answers it. The rest of
 what is known about the box comes from Rane's driver, API and firmware (`docs/SL4-COMMANDS.md`, which
 says what is "read" from code, "inferred" or "measured"). Treat an SL 4 fact as unconfirmed until it has
 been checked on a box, and say in the docs when it has.

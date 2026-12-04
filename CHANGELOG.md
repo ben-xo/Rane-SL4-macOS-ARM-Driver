@@ -13,6 +13,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - The latency tools stop, saying so (exit 3), if the device goes away or its rate changes while they run, rather than report nonsense after it. They report as they go: line-buffered output, progress every 10 s in a terminal, and a Ctrl-C that keeps the results so far, marked "cut short". `meters <device> <seconds> <every>` prints a line per interval.
 
 ### Added
+- `docs/OPEN-QUESTIONS.md`: every open question about the SL 4, one row each, with where it is used and how a test run answers it (automatic, a simple step, a special setup, unsafe, or none).
 - `sl4panel watch [seconds]`: the box's reports as they arrive, after a state dump, each with its time, bytes and meaning; a note or report type the SL 4 isn't known to send is marked.
 
 ### Fixed

@@ -877,6 +877,8 @@ Sixty-Eight loader `0x1009f4f86` does not fill; medium confidence):
 
 ## Open questions only hardware can answer
 
+Every open question, with how a test run answers it, is in `docs/OPEN-QUESTIONS.md`.
+
 1. What drives **ARM P0.29** (48/96 kHz)? **Answered:** the SAMPLE RATE switch on the back; `0x4A`
    answers 48000 or 96000 with it, and `0x4B` reports a flip (one box, firmware 1.02).
 2. Which USB socket is port index 0 (`thisPort` 1)? **Answered in part:** the sockets are printed "USB A"
