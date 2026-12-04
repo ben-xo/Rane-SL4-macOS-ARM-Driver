@@ -178,8 +178,8 @@ record DONE auto.host SYS-04 "coreaudiod runs the driver in $h"
 
 if ! on_usb; then
     echo ""
-    act phys.connect "$WAIT_S" change "Connect the SL 4 to this Mac with its USB cable, and switch it on." \
-        "Conecta la SL 4 a este Mac con su cable USB, y enciendela."
+    act phys.connect "$WAIT_S" change "Connect the SL 4 to this Mac by USB and switch it on." \
+        "Conecta la SL 4 a este Mac por USB y enciendela."
     if ! wait_until "$WAIT_S" on_usb; then
         record SKIP phys.connect - "no SL 4 seen on USB within ${WAIT_S} s"
         for s in "auto.usb USB-03 USB-04" "auto.status FW-01 USB-01 BOX-01" "auto.stream FMT-01" "guided.socket USB-01" \
@@ -230,8 +230,8 @@ echo ""
 msg "== A few steps for you. Each one waits; press Enter without typing anything to skip a question." \
     "== Unos pasos para ti. Cada uno espera; pulsa Enter sin escribir nada para saltar una pregunta."
 
-ask guided.socket "Which of the SL 4's USB sockets is the cable in: the one printed USB A, or USB B? Type A or B." \
-    "En cual de los conectores USB de la SL 4 esta el cable: el rotulado USB A, o USB B? Escribe A o B."
+ask guided.socket "Which socket is the USB cable in: USB A or USB B? Type A or B." \
+    "En que conector esta el cable USB: USB A o USB B? Escribe A o B."
 case "$ANSWER" in a | b) SOCKET=$(printf '%s' "$ANSWER" | tr a-z A-Z)
     record DONE guided.socket USB-01 "tester: socket printed USB $SOCKET; the box reports port ${CFG_PORT:-not known}" ;;
     *) SOCKET=; record SKIP guided.socket USB-01 "no answer" ;; esac
@@ -244,8 +244,8 @@ case "$ANSWER" in yes | no) record DONE guided.power BOX-01 "power supply: $ANSW
 tone_step() {   # <step id> <question IDs>
     "$PANEL" stream "$WAIT_S" 1 > "$OUT/$1.txt" 2>&1 &
     BG=$!
-    ask "$1" "Find the channel of your DJ mixer that the SL 4's Deck 1 output goes to (the pair of sockets marked 1, on the back of the SL 4). Turn it all the way down, then up a little: the kit is playing a quiet tone there. Type y if you hear it, n if not." \
-        "Busca el canal de tu mezclador al que va la salida del Deck 1 de la SL 4 (el par de conectores marcado 1, en la parte trasera de la SL 4). Bajalo del todo y despues subelo un poco: el kit toca ahi un tono suave. Escribe s si lo oyes, n si no."
+    ask "$1" "Bring up the mixer channel for the SL 4's Deck 1 output: a quiet tone is playing there. Type y if you hear it, n if not." \
+        "Sube el canal del mezclador de la salida Deck 1 de la SL 4: ahi suena un tono suave. Escribe s si lo oyes, n si no."
     local a=$ANSWER rc
     kill -INT "$BG" 2>/dev/null; wait "$BG"; rc=$?; BG=
     if [ "$rc" != 0 ] && [ "$rc" != 130 ]; then
@@ -260,8 +260,8 @@ if [ $NEW = 1 ]; then tone_step guided.tone "USB-02 SYS-01"; else record SKIP gu
 
 if [ $NEW = 1 ]; then
     t0=$(now)
-    ask guided.phonocd "Turn that mixer channel down. Then flip the PHONO / CD switch for deck 1, on the front of the SL 4, to the other side and back. Type y when you have, or n to skip." \
-        "Baja ese canal del mezclador. Despues mueve el interruptor PHONO / CD del Deck 1, en el frente de la SL 4, al otro lado y de vuelta. Escribe s cuando lo hayas hecho, o n para saltar."
+    ask guided.phonocd "Turn that mixer channel down, then flip Deck 1's PHONO / CD switch and back. Type y when you have, or n to skip." \
+        "Baja ese canal del mezclador y mueve el interruptor PHONO / CD del Deck 1 y vuelve a ponerlo. Escribe s cuando lo hayas hecho, o n para saltar."
     if [ "$ANSWER" = yes ]; then
         sleep 1
         new=$(log_since "$t0" "type the driver doesn't know" | tr '\n' ' ')
@@ -307,8 +307,8 @@ case "$ANSWER" in yes | no) record DONE guided.installer SYS-05 "tester: $ANSWER
 # ---------------------------------------------------------------------------- optional: special setups
 
 if [ "${CFG_PORT:-}" = B ] && [ $NEW = 1 ]; then
-    act special.usb_a "$WAIT_S" change "Optional: move the USB cable from the SL 4's socket printed USB B to the one printed USB A. Or type n to skip." \
-        "Opcional: pasa el cable USB del conector de la SL 4 rotulado USB B al rotulado USB A. O escribe n para saltar."
+    act special.usb_a "$WAIT_S" change "Optional: move the USB cable from USB B to USB A. Or type n to skip." \
+        "Opcional: pasa el cable USB de USB B a USB A. O escribe n para saltar."
     wait_until "$WAIT_S" port_is A
     case $? in
         0) CFG_PORT=A

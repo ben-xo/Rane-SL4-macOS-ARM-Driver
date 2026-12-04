@@ -342,7 +342,7 @@ else
         PHONO_HINT=""
     else
         PHONO_HINT=", Deck $(loop_pair)'s PHONO/CD switch on CD"
-        echo "   (Deck $(loop_pair)'s PHONO/CD switch, on the front of the SL 4, must be on CD: the SL 4 doesn't report it, so it isn't checked)"
+        echo "   (Deck $(loop_pair)'s PHONO/CD switch must be on CD: the SL 4 doesn't report it, so it isn't checked)"
     fi
     echo "   (loopback on channel $LOOP: decks 1-4 are channels 1-8 in L/R pairs, Aux 9-10; set SL_LOOP_CH if the cable is on another)"
 
@@ -636,7 +636,7 @@ if [ $at_box = 1 ]; then
         pm_events() { pmset -g log | grep -E '^[0-9-]+ [0-9:]+ [+-][0-9]{4} (Sleep|Wake) {2,}' | cut -c27-31; }
         sleeps0=$(pm_events | grep -c Sleep)
         start=$(now)
-        act phys.sleep "Put the Mac to sleep (Apple menu > Sleep). Wait about 15 s, then wake it."
+        act phys.sleep "Put the Mac to sleep. Wait about 15 s, then wake it."
         slept=0
         for i in $(seq 1 $((WAIT_S / 2))); do
             sleep 2; ev=$(pm_events)
@@ -670,7 +670,7 @@ if [ $at_box = 1 ]; then
         have_volume=0
     fi
     port=$(usb_port)
-    act phys.replug.idle.unplug "Unplug the USB cable from the SL 4's USB $port socket."
+    act phys.replug.idle.unplug "Unplug the SL 4's USB cable."
     if ! wait_until "the box to leave USB" not on_usb; then
         record SKIP "unplug and replug, idle" "not unplugged within ${WAIT_S} s"
         record SKIP "volume and mute survive a replug" "not unplugged within ${WAIT_S} s"
@@ -678,7 +678,7 @@ if [ $at_box = 1 ]; then
         record FAIL "unplug and replug, idle" "the box left USB, but the driver still had it 10 s later"
         record SKIP "volume and mute survive a replug" "the driver didn't see the unplug"
     else
-        act phys.replug.idle.plug "Plug it back into the SL 4's USB $port socket."
+        act phys.replug.idle.plug "Plug it back into USB $port."
         if ! wait_until "the box back on USB" on_usb; then
             record SKIP "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
             record SKIP "volume and mute survive a replug" "not plugged back in within ${WAIT_S} s"
@@ -714,13 +714,13 @@ if [ $at_box = 1 ]; then
         rec=$!
         sleep 2
         port=$(usb_port)
-        act phys.replug.stream.unplug "A stream is running: unplug the USB cable from the SL 4's USB $port socket."
+        act phys.replug.stream.unplug "A stream is running: unplug the SL 4's USB cable."
         if ! wait_until "the box to leave USB" not on_usb; then
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
             record SKIP "unplug and replug, mid-stream" "not unplugged within ${WAIT_S} s"
         else
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
-            act phys.replug.stream.plug "Plug it back into the SL 4's USB $port socket."
+            act phys.replug.stream.plug "Plug it back into USB $port."
             if ! wait_until "the box back on USB" on_usb; then
                 record SKIP "unplug and replug, mid-stream" "not plugged back in within ${WAIT_S} s"
             else
@@ -774,7 +774,7 @@ if [ $at_box = 1 ]; then
         # before the prompt is dropped first.
         if [ -t 0 ]; then enter=1; while read -t 1 -r _; do :; done; else enter=0; fi
         FLIP_START=$(now)
-        act phys.phonocd "Flip Deck 2's PHONO / CD switch, on the front of the SL 4, to PHONO, then back to CD." \
+        act phys.phonocd "Flip Deck 2's PHONO / CD switch to PHONO, then back to CD." \
             "$WAIT_S" "$([ $enter = 1 ] && echo ', or press Enter when done')"
         seen=0; pressed=0; t0=$SECONDS
         while [ $((SECONDS - t0)) -lt "$WAIT_S" ]; do
