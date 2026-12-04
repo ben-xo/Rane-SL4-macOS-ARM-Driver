@@ -98,7 +98,7 @@ int main(int argc, char **argv) {
     AudioDeviceIOProcID id = NULL;
     if (AudioDeviceCreateIOProcID(d, proc, NULL, &id)) { fprintf(stderr, "CreateIOProcID failed\n"); return 1; }
     AudioDeviceStart(d, id);
-    usleep((useconds_t)(secs * 1e6));
+    run_for(secs, "rtlat");   // Ctrl-C stops early and reports the clicks written so far (common.h)
     AudioDeviceStop(d, id);
     AudioDeviceDestroyIOProcID(d, id);
 

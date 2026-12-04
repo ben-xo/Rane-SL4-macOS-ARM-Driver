@@ -84,6 +84,7 @@ int main(int argc, char **argv) {
     AudioObjectID d = find(argv[1]);
     if (!d) { printf("RESULT: FAILED: device \"%s\" not found\n", argv[1]); return 1; }
     stop_if_device_changes(d, "startcheck");   // a replug or a rate change stops it (common.h)
+    setvbuf(stdout, NULL, _IOLBF, 0);   // each run's line as it ends, even through a pipe
     g_ch = atoi(argv[2]) - 1;
     int runs = argc > 3 ? atoi(argv[3]) : 10, bad = 0;
     if (runs < 1) runs = 1;

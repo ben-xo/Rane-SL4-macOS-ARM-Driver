@@ -45,7 +45,7 @@ int main(int argc, char **argv) {
     if (AudioDeviceCreateIOProcID(d, proc, NULL, &id)) { fprintf(stderr, "CreateIOProcID failed\n"); return 1; }
     AudioDeviceStart(d, id);
     printf("tone on channel mask 0x%x for %ss at %.0f Hz\n", g_mask, argv[2], g_sr); fflush(stdout);
-    usleep((useconds_t)(atof(argv[2]) * 1e6));
+    run_for(atof(argv[2]), "chtone");   // Ctrl-C stops it cleanly (common.h)
     AudioDeviceStop(d, id);
     AudioDeviceDestroyIOProcID(d, id);
     return 0;

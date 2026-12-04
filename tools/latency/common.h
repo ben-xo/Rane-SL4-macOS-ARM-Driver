@@ -1,6 +1,7 @@
 // common.h — shared by the latency tools.
 #pragma once
 #include <CoreAudio/CoreAudio.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -53,4 +54,33 @@ static inline void stop_if_device_changes(AudioObjectID d, const char *tool) {
     AudioObjectPropertyAddress rate = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     AudioObjectAddPropertyListener(d, &alive, device_change_listener, (void *)tool);
     AudioObjectAddPropertyListener(d, &rate, device_change_listener, (void *)tool);
+}
+
+// Results as the run goes (test design goal 8). run_for() stands in for a tool's wait while it streams: it
+// makes stdout line-buffered (so a pipe gets each line as it's printed), says how far it has got on stderr
+// every 10 s when that's a terminal, and ends the wait early on Ctrl-C or SIGTERM, so the tool still reports
+// what it measured until then, marked as cut short. A second Ctrl-C quits at once. Returns the seconds
+// waited.
+static volatile sig_atomic_t g_cut_short;
+static void cut_short_handler(int sig) {
+    if (g_cut_short) _exit(128 + sig);
+    g_cut_short = 1;
+}
+static inline void report_as_you_go(void) {
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    signal(SIGINT, cut_short_handler);
+    signal(SIGTERM, cut_short_handler);
+}
+static inline double run_for(double secs, const char *tool) {
+    report_as_you_go();
+    double t = 0;
+    while (t < secs && !g_cut_short) {
+        double step = secs - t < 0.1 ? secs - t : 0.1;
+        usleep((useconds_t)(step * 1e6));
+        t += step;
+        if (isatty(STDERR_FILENO) && (int)(t / 10) != (int)((t - step) / 10) && t < secs)
+            fprintf(stderr, "%s: %.0f of %.0f s\n", tool, t, secs);
+    }
+    if (g_cut_short) printf("(cut short after %.1f of %.1f s: the results below cover only that)\n", t, secs);
+    return t;
 }

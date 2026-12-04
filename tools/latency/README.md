@@ -90,6 +90,11 @@ Each tool takes the device, its channels and its rate once, at the start. `rtlat
 the driver reloaded) or its rate changes while they run, rather than report what they measured after it:
 run the tool again. This is built but [inferred]: it hasn't been seen on an SL 4.
 
+They also report as they go: their output is line-buffered, so a pipe gets each line as it's printed;
+`sinetest`, `rtlat`, `chrec` and `chtone` say how far they've got on stderr every 10 s in a terminal; and
+Ctrl-C (or SIGTERM) ends a run early, with the results so far marked "cut short" rather than nothing. A
+second Ctrl-C quits at once. `meters <device> <seconds> <every>` prints a line per interval, with its time.
+
 | Tool | What it does | Pass |
 |---|---|---|
 | `bin/rtlat <device> <out-ch> <in-ch> [clicks] [buffer]` | Round-trip latency. Plays clicks, finds them in the input, and reports the latency the HAL's timestamps don't account for ("hidden") and the estimated DVS round trip | every click found; hidden latency close to the driver's reported total |
@@ -106,7 +111,7 @@ run the tool again. This is built but [inferred]: it hasn't been seen on an SL 4
 | `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check | — |
 | `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate, says whether the device is at it, and otherwise refuses (the SL 4's rate is set on the box); `try` asks the driver anyway and passes if the driver refuses | — |
 | `bin/volctl <device> [get \| <dB> [channel] \| main <0..1> \| mute \| unmute]` | Prints or sets a device's output volume and mute through the properties Audio MIDI Setup uses: `<dB>` sets the main volume, or with a channel number that channel's; `main` sets the virtual main volume the way the volume keys do. Note that `rtlat` reads quieter clicks one to three frames later (its fixed threshold catches the converters' pre-ringing sooner on a loud click), so compare latency at the same click level | — |
-| `bin/meters <device> [seconds]` | Reads the SL 4 driver's level meters (`sl4m`, what the control panel shows: inputs 1-10, then outputs 1-10) for a while and prints each channel's highest peak in dB. They move only while an app is streaming | — |
+| `bin/meters <device> [seconds] [every]` | Reads the SL 4 driver's level meters (`sl4m`, what the control panel shows: inputs 1-10, then outputs 1-10) for a while and prints each channel's highest peak in dB. They move only while an app is streaming | — |
 | `ratetest.sh <device> [seconds]` | Speaks a sentence on the device at the box's rate and times it; with a time, then waits that long for someone to flip the box's 48/96 kHz control and speaks again at the new rate | speech at the right pitch both times; the device follows the box |
 | `logq.sh [minutes] [lines]` | The driver's log, with coreaudiod's and Audio MIDI Setup's relevant lines | — |
 

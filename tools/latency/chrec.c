@@ -46,7 +46,7 @@ int main(int argc, char **argv) {
     AudioDeviceIOProcID id = NULL;
     if (AudioDeviceCreateIOProcID(d, proc, NULL, &id)) { fprintf(stderr, "CreateIOProcID failed\n"); return 1; }
     AudioDeviceStart(d, id);
-    usleep((useconds_t)(secs * 1e6) + 300000);
+    run_for(secs + 0.3, "chrec");   // Ctrl-C stops early and writes what was captured (common.h)
     AudioDeviceStop(d, id);
     AudioDeviceDestroyIOProcID(d, id);
 
