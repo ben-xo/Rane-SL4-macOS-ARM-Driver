@@ -4,6 +4,8 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 
 ## [Unreleased]
 
+## [1.4.2]
+
 ### Changed
 - The installer, its title, the Terminal commands (`Instalar-`, `Desinstalar-` and `Panel-Control-SL4.command`) and the instructions follow the Mac's language, in English or Spanish, as in the SL 2, SL 3 and Sixty-series drivers (`docs/LOCALISATION.md`). `README-INSTRUCTIONS.txt` is the English instructions, beside `LEEME-INSTRUCCIONES.txt`; the file names stay as they are.
 - The installer's Welcome pages and the instructions name the decks' input switches PHONO / CD, as printed on the SL 4.
