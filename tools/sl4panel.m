@@ -416,13 +416,17 @@ int main(int argc, const char *argv[]) {
             printf("sl4panel %s\n", SL4_VERSION);
             return 0;
         }
-        /* Find the driver's device; without it, say whether a box is attached at all. */
+        /* No box on USB: say so before any CoreAudio call, so a run with no box never waits on coreaudiod
+           or adds to its load (a slow or flooded coreaudiod can hold a client's first call for minutes). */
+        bool boot_mode = false;
+        if (!sl4_on_usb(&boot_mode)) {
+            printf("No SL 4 connected.\n");
+            return 1;
+        }
+        /* Find the driver's device; without it, say why. */
         AudioObjectID dev = sl4h_find_device();
         if (dev == kAudioObjectUnknown) {
-            bool boot_mode = false;
-            if (!sl4_on_usb(&boot_mode))
-                printf("No SL 4 connected.\n");
-            else if (boot_mode)
+            if (boot_mode)
                 printf("The SL 4 is in its firmware updater: it passes no audio until its firmware is written again.\n");
             else
                 printf("Error: an SL 4 is connected, but the SL 4 CoreAudio driver is not loaded in coreaudiod.\n");
