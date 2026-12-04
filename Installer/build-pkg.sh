@@ -1,7 +1,7 @@
 #!/bin/bash
 # build-pkg.sh [version] — build the installer package and the download zip from this checkout:
 #   build/RaneSL4-macOS-Universal.pkg            what Instalar-Rane-SL4.command installs
-#   build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip  the Installer folder and tools/firmware, as published
+#   build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip  the Installer folder, tools/firmware and tools/kit, as published
 # Nothing committed is touched: copy the results over Installer/RaneSL4-macOS-Universal.pkg and
 # Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip to publish them. Run by `make package` (VERSION=x.y.z).
 #
@@ -83,12 +83,19 @@ productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resource
     --package-path "$WORK/pkgs" "$OUT/RaneSL4-macOS-Universal.pkg"
 
 # The download zip: the Installer folder's user-facing files (the commands, and the instructions in Spanish
-# and English, LEEME and README) with the new package, and tools/firmware.
+# and English, LEEME and README) with the new package, tools/firmware and tools/kit.
 Z="$WORK/zip"
 mkdir -p "$Z/Installer" "$Z/tools"
 cp Installer/*.command Installer/LEEME-INSTRUCCIONES.txt Installer/README-INSTRUCTIONS.txt \
     "$OUT/RaneSL4-macOS-Universal.pkg" "$Z/Installer/"
 git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$Z" && tar xf -)
+# The community test kit (docs/COMMUNITY-TESTING.md), run by Diagnostico- and Pruebas-Rane-SL4.command, with
+# its version stamped in.
+mkdir -p "$Z/tools/kit"
+for f in tools/kit/sl4diag.sh tools/kit/sl4kit.sh; do
+    sed "s/@VERSION@/$VERSION/g" "$f" > "$Z/$f"
+    chmod 755 "$Z/$f"
+done
 rm -f "$OUT/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip"
 (cd "$Z" && zip -qry "$OUT/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip" Installer tools)
 

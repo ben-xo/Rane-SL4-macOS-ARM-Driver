@@ -16,21 +16,24 @@
 #      Rane's kext) passes Serato's version check: at least 2.0.0b3, with each dotted part read as hex.
 #   5. bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones).
 #   6. The tools: sl4panel, sl4dump and sl4flash are in /usr/local/bin; the zip holds the Installer folder's
-#      commands, both instruction files and the package, and tools/firmware's extractor, README and install
-#      script; and neither the package nor the zip holds a firmware image (a .bin file, or any file starting
+#      commands, both instruction files and the package, tools/firmware's extractor, README and install
+#      script, and the test kit (tools/kit), with its version stamped in and no firmware tool or command in
+#      it; and neither the package nor the zip holds a firmware image (a .bin file, or any file starting
 #      with Rane's image header, "Copyright 20").
 #   7. The installer's languages: Resources/en.lproj and es.lproj hold the same files, and each gives the
 #      title (DISTRIBUTION_TITLE in Localizable.strings).
 #   8. The end-user scripts' language: tools/ui-lang.sh, run with a stub for defaults, picks the first of the
 #      user's languages that is Spanish or English, as Installer does, and en if neither is listed; every
-#      .command in the zip holds it verbatim and prints every message through msg, in English and Spanish.
+#      .command in the zip holds it verbatim and prints every message through msg, in English and Spanish,
+#      and so do the test kit's scripts (each msg in both languages).
 #   9. The instructions: the zip holds LEEME-INSTRUCCIONES.txt and README-INSTRUCTIONS.txt, each naming the
 #      other and every command.
 #  11. hwtest's prompts (tools/hwtest.sh, not in the package; checked here because make package is where the
 #      tree's scripts are checked): its act() helper, run alone, prints the instruction first, `>>> <text>`,
 #      then `    (waits up to <n> s for the change; <id>)`, from one printf; nothing else in hwtest prints a
 #      `>>>` line; there's no gate or step list; every act call has a stable id; and every wait for a person
-#      is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait).
+#      is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait). The test kit's
+#      act() (tools/kit/sl4kit.sh), the same in English and Spanish, and its waits 300 s by default.
 #  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
 #      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
 #      "Docs"; review lens 12a).
@@ -169,9 +172,18 @@ if [ -f "$ZIP" ]; then
     mkdir -p "$WORK/zip"
     unzip -q "$ZIP" -d "$WORK/zip"
     for f in Installer/Instalar-Rane-SL4.command Installer/Desinstalar-Rane-SL4.command Installer/Panel-Control-SL4.command \
+             Installer/Diagnostico-Rane-SL4.command Installer/Pruebas-Rane-SL4.command \
              Installer/LEEME-INSTRUCCIONES.txt Installer/README-INSTRUCTIONS.txt Installer/RaneSL4-macOS-Universal.pkg \
-             tools/firmware/extract-sl4-firmware.py tools/firmware/README.md tools/firmware/sl4-firmware-install.sh; do
+             tools/firmware/extract-sl4-firmware.py tools/firmware/README.md tools/firmware/sl4-firmware-install.sh \
+             tools/kit/sl4diag.sh tools/kit/sl4kit.sh; do
         [ -f "$WORK/zip/$f" ] || fail "the zip has no $f"
+    done
+    # The test kit: its version stamped in, and nothing in it that writes firmware.
+    for f in "$WORK/zip/tools/kit"/*; do
+        [ -f "$f" ] || continue
+        grep -q '@VERSION@' "$f" && fail "the zip's ${f#"$WORK/zip/"} still says @VERSION@"
+        grep -nE 'sl4flash|sl4dump|0x1[4-7a-bA-B]([^0-9a-fA-F]|$)' "$f" | grep -vE '^[0-9]+: *#' | grep -q . &&
+            fail "the zip's ${f#"$WORK/zip/"} calls a firmware tool or names a firmware command"
     done
 else
     fail "no zip at $ZIP"
@@ -180,7 +192,7 @@ while IFS= read -r -d '' f; do
     case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
     [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
 done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
-[ "$FAILS" = "$mark" ] && pass "sl4panel, sl4dump and sl4flash are in /usr/local/bin; the zip holds the commands, both instructions, the package and tools/firmware; no firmware image"
+[ "$FAILS" = "$mark" ] && pass "sl4panel, sl4dump and sl4flash are in /usr/local/bin; the zip holds the commands, both instructions, the package, tools/firmware and the test kit (no firmware tool in it); no firmware image"
 
 # 7. The installer's languages: en.lproj and es.lproj hold the same files, and each Localizable.strings gives
 # the title Distribution names by its key. installer -pkginfo reads the title as Installer shows it, in this
@@ -249,7 +261,19 @@ EOF
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
     [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder"
-    if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks the user's first language of es and en, as Installer does; the $n commands hold it and give every message in both"; fi
+    # The test kit's scripts, in the zip: the snippet verbatim, and every msg in both languages.
+    for f in "$WORK/zip/tools/kit/sl4diag.sh" "$WORK/zip/tools/kit/sl4kit.sh"; do
+        [ -f "$f" ] || continue
+        n=$((n + 1))
+        name=${f#"$WORK"/}
+        sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$f" | cmp -s - "$SNIP" || fail "$name doesn't hold tools/ui-lang.sh verbatim"
+        sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | { grep -v '^[[:space:]]*#' || true; } \
+            | awk '{ line = line $0 } /\\$/ { sub(/\\$/, "", line); next } { print line; line = "" }' > "$WORK/logical"
+        calls=$({ grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" || true; } | wc -l | tr -d ' ')
+        ok=$({ grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
+        [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
+    done
+    if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks the user's first language of es and en, as Installer does; the $n commands and test kit scripts hold it and give every message in both"; fi
 }
 check_ui_lang
 
@@ -299,7 +323,23 @@ check_hwtest_prompts() {
     for w in $(sed -nE 's/.*HWTEST_(GATE_)?WAIT:-([0-9]+).*/\2/p' "$H") $(grep -E '^ *act ' "$H" | grep -oE '" [0-9]+( |$)' | tr -d '" '); do
         [ "$w" -ge 300 ] || fail "hwtest waits $w s for a person: under 300 s"
     done
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') act calls with stable ids; no gate or step list; every wait 300 s or more"; fi
+    # The test kit's prompts (tools/kit/sl4kit.sh), in each language: the same two lines from its act(), each
+    # language's from one printf; no '>>>' line printed elsewhere; and 300 s for a person unless a test says less.
+    local K="$ROOT/tools/kit/sl4kit.sh" lang want
+    for lang in en es; do
+        out=$(UI_LANG=$lang; eval "$(sed -n '/^act() {/,/^}/p' "$K")"
+              act kit.check 300 change "Do a step." "Haz un paso."; act kit.ask 300 answer "Answer." "Responde.")
+        if [ $lang = en ]; then
+            want=$'>>> Do a step.\n    (waits up to 300 s for the change; kit.check)\n>>> Answer.\n    (waits up to 300 s for your answer; kit.ask)'
+        else
+            want=$'>>> Haz un paso.\n    (espera hasta 300 s el cambio; kit.check)\n>>> Responde.\n    (espera hasta 300 s tu respuesta; kit.ask)'
+        fi
+        [ "$out" = "$want" ] || fail "the kit's act() in $lang doesn't print the instruction, then its wait and id: $(printf '%s\n' "$out" | head -2 | tr '\n' '|')"
+    done
+    [ "$(sed -n '/^act() {/,/^}/p' "$K" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 2 ] || fail "the kit's act() doesn't print each language's prompt with one printf"
+    grep -nE '>>>' "$K" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null && fail "the kit prints a '>>>' line outside act()"
+    grep -q 'WAIT_S=${SL4KIT_WAIT_S:-300}' "$K" || fail "the kit's waits for a person aren't 300 s by default"
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's and the kit's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more"; fi
 }
 check_hwtest_prompts
 

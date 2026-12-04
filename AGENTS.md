@@ -22,12 +22,13 @@ been checked on a box, and say in the docs when it has.
 | `plugin/SL4Device.m` | The driver: a CoreAudio HAL plug-in (runs inside `coreaudiod`) that drives the box over IOUSBHost |
 | `plugin/SL4Status.h` | The driver's status packet (`'sl4s'`), shared by the driver and every client |
 | `tools/SL4Api.m` | A replacement for Rane's `SL4Api.framework`, used by Serato DJ Pro 2.5.x and Rane's control panel |
-| `tools/sl4panel.m` | Command-line status and control |
+| `tools/sl4panel.m` | Command-line status and control, the box's reports (`watch`), and a test stream (`stream`) |
 | `tools/controlpanel/` | The SL 4 Control Panel app (SwiftUI) |
 | `tools/SL4Passthrough.{h,m}` | Shared client for the driver's HID passthrough (`sl4h`) |
 | `tools/sl4dump.m`, `tools/firmware/` | Read-only status and flash-table dump, the firmware extractor and the flasher |
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
 | `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |
+| `tools/kit/` | The community test kit and diagnostic, in the download for SL 4 owners (`docs/COMMUNITY-TESTING.md`, built from `docs/OPEN-QUESTIONS.md`) |
 | `tools/sl4apitest.c` | SL4Api checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/install-sl4.sh` | Installs a local build over an installed package and restarts what goes stale |
 | `Installer/` | The end-user scripts and instructions shipped in the package, in English and Spanish following the Mac's language (`docs/LOCALISATION.md`), and the package builder |
@@ -201,6 +202,10 @@ the design:
   and `sl4panel`.
 - Client changes: `sl4apitest` (both slices), Rane's SL 4 control panel (Intel Macs only), and Serato DJ
   Pro 2.5.5 where possible, which loads `SL4Api`.
+- The community test kit (`tools/kit/`) is for testers, not a gate. It asks only the auto and guided rows of
+  `docs/OPEN-QUESTIONS.md`, never writes firmware or names a firmware tool (check-package's check 6), and
+  each step names its question IDs. A new question takes a row there first, then a kit step if a tester can
+  answer it safely.
 - **Name channels so a reader can find them.**
   - Name a channel by the SL 4's own deck number (Deck 1–4, Aux).
   - Name a mixer channel by its position and its label ("the leftmost channel"), not "strip", and never
