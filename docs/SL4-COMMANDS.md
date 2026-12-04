@@ -197,7 +197,8 @@ as 3-byte messages (`ARM 0xa250`; read):
 - Note `0x60` = input P0.20 (On = high), sent on change (`0xaa50` end) and in the state dump. Read-only.
 - **No PHONO/CD report.** The application never sends any note other than `0x5C–0x60` and reads no
   other input that could be a switch (read: all `0xa108`/`0xa1ac` callers). The SL 4's PHONO/CD
-  switches are therefore not visible to software (inferred: purely analogue). On the box they are a
+  switches are therefore not visible to software (inferred: purely analogue; on a box, no report of a type
+  the driver passes on follows a flip, open question 5). On the box they are a
   four-way DIP switch on the front panel, PHONO or CD (= line) for each deck. The panel's phono
   sensitivity, MIDI, record and effects controls belong to the Sixty-Eight and are hidden for the SL 4
   (`pane hideControlsForSLx 0x353d`).
@@ -888,7 +889,11 @@ Sixty-Eight loader `0x1009f4f86` does not fill; medium confidence):
    the one without a thru (aux)? Channel order of the 10 channels is not in the code. **Answered:** Note
    On = thru (each deck's THRU lamp on the front follows it), notes `0x5C`–`0x5F` = decks 1–4, and Aux,
    channels 9/10, has none (see "Channel order").
-5. Are the PHONO/CD switches really invisible to software (no report at all)?
+5. Are the PHONO/CD switches really invisible to software (no report at all)? **Answered for the
+   reports the driver passes on** [measured, 2026-12-04, firmware 1.02, USB B, direct, 48 kHz, Serato DJ
+   Pro 2.5.5 streaming]: the box sends no report the driver passes on when a deck's PHONO/CD switch
+   moves (`sl4panel watch`: the state dump, then nothing while all four decks' switches were flipped).
+   Unknown report types are dropped before the queue, so a report of a new type isn't ruled out.
 6. Does the box play USB audio with no `0x37` at all (expected: yes) and with `0x36` never sent?
    **Answered in part:** it plays with no `0x37` (the driver never sends it).
 7. Are the `0x40` confirmations really delivered to both computers, and does a thru change by one
