@@ -190,7 +190,7 @@ the design:
   process list (`processByPid`: what was running, its parent, its age) as well as the backtrace.
 - `make hwtest` runs the hardware tests in one go; read `tools/latency/README.md` for the setup.
 - Audio changes: a loopback cable from Deck 1 Out L to Deck 1 In L (channel 1), with deck 1's input
-  switch on LINE (PHONO's preamp clips the test
+  PHONO/CD switch on CD (PHONO's preamp clips the test
   tones). Test at both of the box's rates, 48 and 96 kHz (set on the box). Then `tools/latency/dptest.sh` and
   `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have changed. Use the debug
   hooks (`sl4dbg stall`, `sl4dbg errpkts`) to reproduce stalls and errors instead of waiting for them.

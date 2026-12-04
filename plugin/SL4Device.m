@@ -702,7 +702,7 @@ static void refresh_hw_status(void) {
     g_st.usb_link = 0;
     g_st.box_rate = 0;
     g_st.note60 = 0xFF;
-    memset(g_st.phono, 0, sizeof g_st.phono);   /* the SL 4 doesn't report its LINE/PHONO switches */
+    memset(g_st.phono, 0, sizeof g_st.phono);   /* the SL 4 doesn't report its PHONO/CD switches */
     ST_UNLOCK();
     /* USB speed (0x0a: 1 = full speed, 2 = high speed). At full speed the box offers only its HID
        interface, so there is no audio: say so, as the only other sign is a failed stream start. */
