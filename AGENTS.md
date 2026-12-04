@@ -45,7 +45,10 @@ diagnostics and debug commands.
 - **Recovery is over USB, according to the analysis of Rane's code**: the updater lives in flash sectors it
   refuses to write, and checks every section's CRC at each reset, so an interrupted update leaves the box in
   the updater, where `sl4flash` can write it again. This has not been tried on a box. `sl4flash` keeps
-  Rane's sequence; keep its checks in any change to it.
+  Rane's sequence; keep its checks in any change to it. It writes only when told to by name
+  (`--update`, or the untested `--leave-updater`; with no action it prints its usage and does nothing).
+  Never run it, or `sl4dump`, with a box attached, not even to read a version, unless it's a step in an
+  approved run plan: identify a build with `strings` or the build log.
 - **There is no way to read the firmware back**: `0x15` reads only the summary table, and only in the
   updater. Don't write tools that pretend to verify more than that.
 - **Don't add gates the official software doesn't have.** The passthrough forwards these commands as
@@ -112,8 +115,17 @@ the design:
     `AppleUSBXHCIIsochronousRequest::update`, bug catalogue entry 11.
   - Where a static array or a heap block lands changes with every build, so this can't be left to luck.
     The driver puts each list in a 256-byte block aligned to 256 (`TxList`), with `_Static_assert`s.
-  - `make check-txlists` (also run by `make plugin` and `make hwtest`) checks every architecture slice:
-    the x86_64 slice has 4 KiB pages, the arm64 slice 16 KiB.
+  - `make check-txlists` (run by `make plugin`, through `make check-kernel-buffers`, and by `make
+    hwtest`) checks every architecture slice: the x86_64 slice has 4 KiB pages, the arm64 slice 16 KiB.
+  - **Every IO buffer comes from IOUSBHost's `ioDataWithCapacity:`**, never the heap or the stack. That
+    covers isochronous data, interrupt IN and OUT, and control requests. Apple recommends it: kernel
+    memory the controller uses without bouncing.
+    - Allocate each buffer on the interface it's used with, and release it with that interface's
+      pipes: capture and playback per stream, HID for the connection.
+    - A buffer the IO thread reads is released only once that thread is out of it (`cap_release`
+      waits for the early reader).
+    - `make check-kernel-buffers` fails if `plugin/` or `tools/firmware/` makes an `NSMutableData`
+      itself.
 
 ## Coding standards
 
@@ -144,6 +156,7 @@ the design:
   the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit). A fix to
   the engine the SL 2 and SL 3 drivers share belongs in those drivers too.
 - When moving content between documents, move it verbatim and check nothing was lost.
+- Each CHANGELOG entry is one line, never hard-wrapped, including one ported from another driver; sub-bullets are one line each too. `grep -n '^  [^ -]' CHANGELOG.md` must print nothing.
 
 **Tools**
 - Test scripts print a clear PASS or FAIL. Match log lines on text that can't also appear in a counter
@@ -168,6 +181,8 @@ the design:
 ## Testing
 
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
+- Flasher changes: `make flashargstest` (sl4flash's argument rules, on a build that stops after parsing
+  them: it reads no image and touches no device, so it's safe with a box attached).
 - Install with `tools/install-sl4.sh` (needs `sudo`).
 - **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log
   held in memory, and with it the last seconds before the panic. For example, in one terminal:
@@ -176,7 +191,7 @@ the design:
   process list (`processByPid`: what was running, its parent, its age) as well as the backtrace.
 - `make hwtest` runs the hardware tests in one go; read `tools/latency/README.md` for the setup.
 - Audio changes: a loopback cable from Deck 1 Out L to Deck 1 In L (channel 1), with deck 1's input
-  switch on LINE (PHONO's preamp clips the test
+  PHONO/CD switch on CD (PHONO's preamp clips the test
   tones). Test at both of the box's rates, 48 and 96 kHz (set on the box). Then `tools/latency/dptest.sh` and
   `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have changed. Use the debug
   hooks (`sl4dbg stall`, `sl4dbg errpkts`) to reproduce stalls and errors instead of waiting for them.
@@ -184,5 +199,11 @@ the design:
   and `sl4panel`.
 - Client changes: `sl4apitest` (both slices), Rane's SL 4 control panel (Intel Macs only), and Serato DJ
   Pro 2.5.5 where possible, which loads `SL4Api`.
+- **Name channels so a reader can find them.**
+  - Name a channel by the SL 4's own deck number (Deck 1–4, Aux).
+  - Name a mixer channel by its position and its label ("the leftmost channel"), not "strip", and never
+    by a Serato deck number alone: Serato's 4-deck numbering is a user setting (1-2 the left pair, or
+    1-2 the centre pair).
+  - Record the tester's Serato deck-numbering setting with the results.
 - When testing with someone at the hardware, ask for each physical step explicitly (connect the
   loopback, flip a switch, replug), and order the tests so they need the fewest of those steps.

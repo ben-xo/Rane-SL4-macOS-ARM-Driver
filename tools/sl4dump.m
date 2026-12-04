@@ -79,9 +79,9 @@ static int dump_updater(io_service_t svc, const image_t *im, const char *save) {
     uint8_t fixed[PAGE];
     if (table_only_marked_by_0x17(&dev, fixed))
         printf("the table differs from a valid one only by the mark 0x17 leaves (byte 0x0A one higher): an update that\n"
-               "stopped before writing anything. `sl4flash --leave-updater` (untested) or a full sl4flash brings it back.\n");
+               "stopped before writing anything. `sl4flash --leave-updater` (untested) or `sl4flash --update` brings it back.\n");
     else if (dev.valid_crc)
-        printf("the table itself is valid, so a section fails its CRC check (an update that did not finish): run sl4flash\n");
+        printf("the table itself is valid, so a section fails its CRC check (an update that did not finish): run sl4flash --update\n");
 
     if (save) {
         FILE *f = fopen(save, "wb");

@@ -60,9 +60,8 @@ and on Aux (channel 9) at 96 kHz:
 | Channels | 4 in / 4 out, 16-byte frames, 112-byte packets | **10 in / 10 out**, 40-byte frames, **520-byte packets** (13 frames: 96 kHz) | `NCH`, `FRAME_BYTES`, `PKT_MAX` |
 | Sample rate | 44.1 or 48 kHz, set by the host (`0x31`) | **48 or 96 kHz, chosen on the box** (its input P0.29); no command sets it. Read with `0x4A`, reported when it changes with `0x4B` | §5 |
 | Thru | 2 decks, notes `0x5C`/`0x5D` | **4 decks**, notes `0x5C`–`0x5F`; the fifth stereo pair (Aux) has no thru | `set_thru` |
-| LINE/PHONO | one switch, reported as note `0x61` | not reported at all (the switches are not visible to software) | — |
+| Input switch | LINE/PHONO, one switch, reported as note `0x61` | PHONO/CD, one per deck, not reported at all (not visible to software) | — |
 | Firmware | FX2 + FPGA in an I2C EEPROM; USB bootloader at bcdDevice `0x0000`; RAM-loaded bootstrap | ARM flash behind a protected **firmware updater**, which enumerates as bcdDevice **`0x9900`** | §6, `tools/firmware/` |
-| Early capture read | the pad byte of every sample is 0, which marks arrival | not known whether the pad byte is 0: a fill template marks it instead (as on the SL 3) | §2 |
 | Reports | `0x40` Hidi | `0x40` Hidi, `0x43` bridge packet, `0x46`/`0x49` the other port's computer left/came, `0x4B` rate change; `0x36 [5]` must be exactly 1 | §7 |
 | Serial | the USB serial string | the same constant `"RH.01.00"` on every SL 4 | — |
 
@@ -79,12 +78,10 @@ accepts exactly those); the clock tracks the box's real count from capture eithe
 
 ### 2. Capture
 
-As the SL 2's, with the SL 3's way of seeing which frames of a queued packet have arrived (the early read):
-every capture buffer is filled from a template before it is queued, and a packet's written part ends where
-the template stops matching. Each 32-bit sample slot of the template holds `0xA5` in its pad byte, the
-slot's position in the buffer in the next two bytes, and `0x7E`/`0x81` in its top byte, alternating by
-channel and frame: it works whether the box writes 0 in the pad byte (as the SL 2 does) or not. The ring
-is 131072 frames (1.36 s at 96 kHz).
+As the SL 2's, the early read included: every capture buffer is filled with `0xFF` (`CAP_MARK`) before it
+is queued, and a frame has arrived once the pad bytes of its first and last samples read 0. The SL 4
+writes every pad byte as 0, as the SL 2 does [measured: "Still open" item 1]. The ring is 131072 frames
+(1.36 s at 96 kHz).
 
 **A stream's first capture transfer (1 ms) is discarded.** When capture starts (alternate setting 1),
 the box's FX2 sends two packets of its buffer's stale contents first (240 bytes each at 48 kHz, 480 at
@@ -128,10 +125,12 @@ Audio Class sampling-frequency SET is STALLed (`docs/SL4-COMMANDS.md`, FX2 0x1AD
   HAL reads it when it sets the device up.
 - When the box changes its rate it sends `0x4B` (with reports enabled) and switches its clock once the
   FX2 on each active port has passed it on. `hid_read` hands it to `rate_follow`, which asks the HAL for a
-  configuration change to the new rate (off the USB queue: the HAL may call back at once);
-  `SL4_PerformDeviceConfigurationChange` stops any stream, switches the rate and the timeline, and
-  restarts the stream at the new rate. The first packets at the new size can reach the driver before the
-  device has switched; they are a few milliseconds of wrong-rate audio before the restart.
+  configuration change to the new rate (off the USB queue: the HAL may call back at once). The HAL stops
+  IO, `SL4_PerformDeviceConfigurationChange` switches the rate and the timeline (restarting any stream
+  still running), and the HAL starts IO again. That start waits until 350 ms after the stream stopped
+  (`RATE_GAP_MS`), so Serato DJ Pro 2.5.5 sees the pause and reconnects at the new rate (bug catalogue
+  entry 14). The first packets at the new size can reach the driver before the device has switched; they
+  are a few milliseconds of wrong-rate audio before the restart.
 - The settle check (§6) reads `0x4A` again 2 s after connecting and after a wake, in case a `0x4B` was
   missed.
 - A client asking for another rate (Audio MIDI Setup, an app's format) is refused, and the log says the
@@ -147,14 +146,17 @@ As the SL 2's, with:
   apart the same way). The driver never opens it, so `sl4flash` can, and lists the device with
   `boot_mode` set so clients can say the box needs its firmware. There is no RAM-loaded bootstrap to
   detect by version (c.f. the SL 2's 1.02 and the SL 3's 2.25).
-- **At connect**: firmware version (`0x01`), USB link (`0x0a`), the serial string, the port status
-  (`0x45`: which of the box's ports this Mac is on, and whether a computer is on the other one), reports
-  enabled (`0x36`, exactly 1) and a state dump (`F0 17 04 F7`: the four decks' thru and note `0x60`), the
-  rate (`0x4A`). Then every deck on thru (or as before a replug mid-stream).
+- **At connect**: first, as soon as the HID pipes are open, every deck on thru (or as before a replug
+  mid-stream): a box that has just powered up passes thru until then. Then the firmware version (`0x01`),
+  USB link (`0x0a`), the serial string, the port status (`0x45`: which of the box's ports this Mac is on,
+  and whether a computer is on the other one), reports enabled (`0x36`, exactly 1) and a state dump
+  (`F0 17 04 F7`: the four decks' thru and note `0x60`), and the rate (`0x4A`).
 - **The settle check** (2 s after connecting, 4 s after a wake): with nothing streaming, the decks'
   routing from a state dump is put back if the box lost it (the box itself forces every deck to thru
   while its input P0.20 is high and no USB port is active); the rate as above.
 - **The routing across a replug mid-stream** is kept for all four decks, as on the SL 2 (entry 53 there).
+- **Thru at stream stop** waits 1 s (`STOP_WAIT_MS`), and a stream starting within it cancels it, as a
+  replug mid-stream waits 5 s for the stream to restart (`RESUME_WAIT_MS`): entry 12.
 - **Two computers**: each of the box's USB ports is a separate USB device, both `1CC5:000F` with the same
   serial. The driver opens the first one it finds; a Mac connected to both ports gets one SL 4 device.
   The other computer's coming and going reaches clients as `0x46`/`0x49` reports and updates `port_b`
@@ -225,7 +227,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
 5. **A box in its firmware updater would have been streamed from.**
    - Cause: no boot-mode check; the updater enumerates with the same IDs (bcdDevice `0x9900`).
    - Fix: only bcdDevice `0x0100` is opened; `0x9900` sets boot mode (§6).
-   - Test: `sl4flash` (with a box): while it runs, `sl4panel` reports boot mode and the driver's log says
+   - Test: `sl4flash --update` (with a box): while it runs, `sl4panel` reports boot mode and the driver's log says
      the box is in its firmware updater.
    - In the commit that rebuilt the driver.
 6. **A second unplug before the stream restarted could put every deck on thru at the next replug.**
@@ -301,12 +303,68 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Test: `make plugin` runs `tools/check-txlists.sh` (`nm`: `g_dp_tx` and `g_cap_tx` aligned to 256
      bytes in every slice), and `make hwtest` runs it on the installed driver before any stream.
    - Commit `80262d7`.
+12. **After a replug mid-stream, or at a client's launch, the decks passed thru for a few hundred ms.**
+   - Symptom: an audible burst of the turntables' timecode at the mixer, with Serato DJ Pro 2.5.5: after a
+     replug mid-stream (the THRU lamps flashing), and at every launch.
+   - Cause, two parts:
+     - Serato DJ Pro 2.5.5 stops and restarts its stream at launch and around a reconnect. The driver put
+       the decks on thru as soon as the last stream stopped, so each of those stops passed thru until the
+       restart: 131 ms after a replug, 320 ms at a launch, 194 ms around a rate flip [measured: driver
+       log, 2026-12-03].
+     - A box that has just powered up passes thru until the host routes it [measured: the THRU lamps
+       flash on at a replug; read: the box forces thru while its input P0.20 is high and no USB port is
+       active]. The driver routed it only after its status queries: 72 ms after it appeared, or 272 ms
+       when the first open was refused [measured].
+   - Fix: thru at a stop waits 1 s (`STOP_WAIT_MS`, `thru_restore_later`), and a stream starting or an
+     unplug cancels it. At connect the routing goes as soon as the HID pipes are open, before the status
+     queries (`usb_open_hid`). The time before the box enumerates can't be shortened from the Mac.
+   - Found: a booth test of 1.4.0 with Serato DJ Pro 2.5.5, and the driver log.
+   - Test: `make hwtest`, "thru held across a stream restart" (two streams back to back: no thru read in
+     between, and one restore logged, after the second). After a replug mid-stream, the driver logs how
+     long the routing took ("routed N ms after the box appeared").
+   - Commits `0bcaa86` (the stop wait), `ea099a8` (routing at connect), `638836d` (the test).
+13. **Data from a client that wasn't audio played as a full-scale buzz.**
+   - Symptom: with Serato DJ Pro 2.5.5 running and nothing playing, a SAMPLE RATE change 96 → 48 kHz
+     could leave a continuous harsh buzz on the outputs until the switch went back or Serato was quit.
+   - Cause: Serato wrote values around 1e34 into outputs 1-6 (the driver's output meters, which show the
+     clients' mix, read about +680 dB) [measured, 2026-12-03]. The driver clipped every sample to
+     [-1, 1], so the garbage went out at full scale. NaN wasn't caught either: its conversion to an
+     integer is undefined in C.
+   - Fix: in ProcessMix, a channel whose samples in that IO buffer include one that isn't finite or is
+     beyond +24 dBFS (`MIX_MAX_AUDIO` 16) is silenced for the buffer, before the volume and the meters
+     (`mix_mute_non_audio`, `plugin/SL4Mix.h`). The whole channel, as the garbage's smaller values would
+     still crackle. Overs up to 16 clip as before, and the conversion maps NaN to 0 (`mix_to_s32`). Every
+     build logs one line at stream stop if anything was muted.
+   - Found: a booth test of 1.4.0, with the meters read while it buzzed; a test client holding its
+     stream across the same changes and writing silence got clean output.
+   - Test: `make mixtest` (`tools/test-mix.c`), on the Mac with no box. It fails on a copy without the
+     limit or the NaN case.
+   - Commit `625c48e`.
+14. **Serato DJ Pro 2.5.5 followed only some SAMPLE RATE changes.**
+   - Symptom: after about 3 changes in 4, Serato carried on at the old rate (and wrote the data of
+     entry 13); after the rest it reconnected and showed its sample-rate message.
+   - Cause: Serato DJ Pro 2.5.5 doesn't follow the device's rate by itself. It reconnects only when its
+     dropout check finds IO stopped for over 200 ms, looking every 100 ms once its stream has run 4 s
+     [inferred: a static reading of its binary, and its log: 52 changes, 11 reconnects]. The HAL's stop,
+     rate change and start leave about 0.25 s without IO [measured: driver log], so a check landed in
+     that window only sometimes.
+   - Fix: the first StartIO after a rate change waits until 350 ms after the stream stopped
+     (`RATE_GAP_MS`, `rate_gap_wait`), so IO stops for about 0.4 s. The decks stay off thru (`STOP_WAIT_MS`
+     is 1 s). The log says how long the start was held.
+   - Found: Serato's log next to the driver's.
+   - Test: Serato DJ Pro 2.5.5 at the box: each change shows its message, with no buzz.
+   - Commit `a00e988`.
 
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
 loopback on channel 1, the rate tests at whatever rate the box is set to (and, as a physical step, after
 flipping it), thru on decks 1–4, and the port status.
+
+In a test with Serato DJ Pro 2.5.5, name each channel by the SL 4's own deck number (Deck 1–4, Aux) and
+the mixer channel it feeds by its position and label (for example, "the leftmost channel"), never by a
+Serato deck number alone. Serato's 4-deck numbering is a user setting (1-2 the left pair, or 1-2 the
+centre pair), so record the setting with the results.
 
 ## Still open
 
@@ -315,8 +373,15 @@ polarity and deck order, the early read, latency, the rate switch (idle and mid-
 replugs, `sl4dump` and `sl4flash --check`. Serato DJ Pro 2.5.5's timecode control (ABS, REL and THRU)
 was checked later, at 48 and 96 kHz. Left to check on a box:
 
-1. **Whether the capture pad byte is 0** (it doesn't matter to the driver; worth recording). Needs a
-   look at the raw capture bytes, which no tool shows.
+1. **Whether the capture pad byte is 0.** **Answered:** yes.
+   - [measured] Debug build, a tone on the loopback, firmware 1.02, port B through 2 USB hubs,
+     2026-12-03: 0 non-zero in 1,910,860 samples at 48 kHz and in 3,822,670 at 96 kHz.
+   - [read] The firmware can't show it. The SL 4's image has no DSP section, so the FPGA packs the AK4556
+     codecs' samples, and its bitstream isn't decoded.
+   - The early read relies on it (§2), and hwtest checks it in the debug build ("capture pad byte is 0").
+     Every build counts the pad bytes that aren't 0, and at stream stop logs one error line if any
+     weren't: "capture: assumption broken: N of M samples had a non-zero pad byte (the early read relies
+     on it)".
 2. **Port A, and two computers on ports A and B**: the port status, `0x46`/`0x49`, Serato's bridge
    packets, and the decks' routing. The box has one routing for both ports, and the driver routes the
    decks by itself (USB audio at stream start, thru at stream stop and at connect), so with a computer

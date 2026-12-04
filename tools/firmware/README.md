@@ -62,7 +62,7 @@ only if it does), after which `sl4flash` reads the version.
 **If it fails.** According to the analysis of Rane's code (untested), an update interrupted at any point
 after `0x17`, or a section written wrongly, leaves the box in its updater: the boot program and the
 updater's own USB firmware are below 0x4000, which the updater refuses to write, and the boot program
-won't start firmware whose CRCs don't match. Run `sl4flash` again; it rewrites every section. There is no
+won't start firmware whose CRCs don't match. Run `sl4flash --update` again; it rewrites every section. There is no
 SOIC-clip fallback as for the SL 2 and SL 3, whose firmware is in an EEPROM: the SL 4's is inside the
 processor, which could only otherwise be reached through its own serial programming port on the board.
 
@@ -89,9 +89,9 @@ tools/firmware/extract-sl4-firmware.py RaneSL4_2.0.1f1.pkg          # into sl4-f
 sudo tools/firmware/sl4-firmware-install.sh sl4-fw-out/sl4_firmware_1.02.bin
 make flash dump
 ./sl4dump                           # version, updater flag, ports, USB state, rate; change nothing
-./sl4flash --check                  # check the image and the box, say what would be done; change nothing
-./sl4flash                          # update the box if the image is newer than what it runs
-./sl4flash --leave-updater --check  # (box in its updater) would the untested shortcut apply?
+./sl4flash --check                  # check the image and the box, say what --update would do; change nothing
+                                    # (a box in its updater: also whether the untested --leave-updater applies)
+./sl4flash --update                 # update the box if the image is newer than what it runs (asks first)
 ```
 
 `sl4flash` reads the image from `/Library/Audio/Plug-Ins/HAL/SL4Device.firmware` (where

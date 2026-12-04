@@ -192,11 +192,11 @@ as 3-byte messages (`ARM 0xa250`; read):
   `0x60`, and its rising edge reloads the FPGA (`0x8414`). What P0.20 is wired to is unknown; by analogy
   with the SL 2's note `0x60` (PC7) it is probably "audio/external power present" (inferred).
 
-### Note `0x60`, PHONO/LINE, other notes
+### Note `0x60`, PHONO/CD, other notes
 
 - Note `0x60` = input P0.20 (On = high), sent on change (`0xaa50` end) and in the state dump. Read-only.
-- **No PHONO/LINE report.** The application never sends any note other than `0x5C–0x60` and reads no
-  other input that could be a switch (read: all `0xa108`/`0xa1ac` callers). The SL 4's PHONO/LINE
+- **No PHONO/CD report.** The application never sends any note other than `0x5C–0x60` and reads no
+  other input that could be a switch (read: all `0xa108`/`0xa1ac` callers). The SL 4's PHONO/CD
   switches are therefore not visible to software (inferred: purely analogue). On the box they are a
   four-way DIP switch on the front panel, PHONO or CD (= line) for each deck. The panel's phono
   sensitivity, MIDI, record and effects controls belong to the Sixty-Eight and are hidden for the SL 4
@@ -357,8 +357,13 @@ sees the two stale packets only then. The driver discards a stream's first milli
   `fDriverTag` 0x65/0x66 (out/in). Input is converted with Apple's
   `convertFromAppleUSBAudioInputStream_NoWrap` (0x7988), i.e. as full-scale int32.
 - **[inferred]** Therefore the 24 valid bits sit in bytes 1–3 of each little-endian 32-bit slot
-  (left-justified), and byte 0 is padding, as on the SL 2. Whether byte 0 is always 0 on capture (the SL 2
-  arrival-detection trick) is not knowable from the firmware: the FPGA fills the FIFO.
+  (left-justified), and byte 0 is padding, as on the SL 2.
+- **[read]** Whether byte 0 is always 0 on capture can't be known from the firmware. The update image has
+  no DSP section (ARM boot program, ARM application, Spartan-3E bitstream, FX2), so the FPGA packs the
+  codecs' samples into the FIFO, and its bitstream isn't decoded.
+- **[measured]** It is 0. With the debug build and a tone on the loopback: 0 non-zero in 1,910,860 samples
+  at 48 kHz and in 3,822,670 at 96 kHz (firmware 1.02, 2026-12-03). The driver's early capture read relies
+  on it, as the SL 2's does.
 - **[read]** Every frame-size calculation that is `<<4` (16-byte frames) in the SL 2 kext is `×40` in the
   SL 4 kext (e.g. KEXT 0x3247–0x3263, 0x4A0A–0x4A13, `imull $-0x28` at 0x4172 region); this is the only
   structural difference between the two kexts' engines besides rate handling.
@@ -374,7 +379,7 @@ sees the two stale packets only then. The driver discards a stream's first milli
 - **[measured]** Pairs 1/2 … 7/8 = decks 1–4 (left, right) and 9/10 = Aux, in and out (c.f. the SL 3,
   which puts Aux first: 1/2 aux, 3/4 left, 5/6 right). Measured on an SL 4 (firmware 1.02) with a
   loopback cable on each jack in turn and a tone on each output channel in turn: each output reached
-  only its own input, at −3 dB with the deck on LINE, and every other channel stayed below −98 dBFS.
+  only its own input, at −3 dB with the deck on CD, and every other channel stayed below −98 dBFS.
 
 ### Sample rates and how they are set
 
@@ -877,11 +882,11 @@ Sixty-Eight loader `0x1009f4f86` does not fill; medium confidence):
 3. What is **P0.20** / note `0x60` (external power? audio power?) and does thru really default to on with
    it high and off with it low? (On a box powered from USB alone, with no DC supply: off.)
 4. Thru polarity on the real box: Note On `0x5C–0x5F` = analog thru (as Rane's panel labels it) and Note
-   Off = USB? Which deck is which note (1–4 left to right?), and which stereo pair of the 10 channels is
+   Off = USB? Which of the box's decks is which note, and which stereo pair of the 10 channels is
    the one without a thru (aux)? Channel order of the 10 channels is not in the code. **Answered:** Note
    On = thru (each deck's THRU lamp on the front follows it), notes `0x5C`–`0x5F` = decks 1–4, and Aux,
    channels 9/10, has none (see "Channel order").
-5. Are the PHONO/LINE switches really invisible to software (no report at all)?
+5. Are the PHONO/CD switches really invisible to software (no report at all)?
 6. Does the box play USB audio with no `0x37` at all (expected: yes) and with `0x36` never sent?
    **Answered in part:** it plays with no `0x37` (the driver never sends it).
 7. Are the `0x40` confirmations really delivered to both computers, and does a thru change by one
@@ -895,8 +900,8 @@ Sixty-Eight loader `0x1009f4f86` does not fill; medium confidence):
 11. Bridge packets: what Serato sends, and whether a two-computer setup works without both hosts enabling
     reports.
 12. Is the 32-bit container with 24 valid bits (descriptor) what arrives, and is any byte constant?
-13. Whether capture's pad byte (byte 0 of each 32-bit sample) is always 0. The driver's early capture
-    read doesn't depend on it.
+13. Whether capture's pad byte (byte 0 of each 32-bit sample) is always 0. **Answered:** yes [measured]
+    ("Sample format", above). The driver's early capture read relies on it.
 14. The exact 48 kHz packet pattern (5/6/7 frames), and how the box behaves at a rate change mid-stream
     (the first packets at the new size reach the driver before the device has switched). **Answered:**
     6 (or 12) frames, with one in about 1200 samples moved between neighbouring packets (5/7, 11/13); at

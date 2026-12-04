@@ -38,6 +38,7 @@
 #include <os/log.h>
 #include <os/lock.h>
 #include "SL4Status.h"
+#include "SL4Mix.h"
 #include <stdatomic.h>
 #include <math.h>
 
@@ -132,6 +133,7 @@ enum {
 
 static os_log_t g_log;
 #define LOG(fmt, ...) os_log(g_log, "[SL4] " fmt, ##__VA_ARGS__)
+#define LOG_ERR(fmt, ...) os_log_error(g_log, "[SL4] " fmt, ##__VA_ARGS__)
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
    "DBG" log lines) and the 'sl4h' debug commands 0xF3-0xF5 (test hooks,
@@ -402,7 +404,11 @@ static IOUSBHostPipe      *g_ppipe, *g_cpipe, *g_hpipe_in, *g_hpipe_out;
    so no list crosses a memory page (256 divides every page size). macOS's XHCI driver can panic the
    Mac writing a completion into the part of a list that is on the next page
    (AppleUSBXHCIIsochronousRequest::update, macOS 27.0.1): see the bug catalogue, entry 11.
-   tools/check-txlists.sh checks the built binary. */
+   tools/check-txlists.sh checks the built binary.
+   Apple recommends allocating isochronous transaction lists with dataWithCapacity:options: and
+   IOUSBHostObjectDataOptionsKernelUserShared (IOUSBHostDefinitions.h), which exists from macOS 26.4. The
+   aligned static lists, checked by the build, already keep every list within a page on every macOS
+   the driver supports (12 and later), so the driver doesn't depend on it (issue #7). */
 #define TX_LIST_BYTES 256
 typedef struct {
     IOUSBHostIsochronousTransaction t[TX_LIST_BYTES / sizeof(IOUSBHostIsochronousTransaction)];
@@ -414,7 +420,7 @@ _Static_assert(PLAY_PKTS <= sizeof(((TxList *)0)->t) / sizeof(IOUSBHostIsochrono
 
 /* Isoch transfer pools */
 typedef struct {
-    NSMutableData *buf;
+    NSMutableData *buf;                    /* from the capture interface's ioDataWithCapacity:, per stream (cap_alloc) */
     IOUSBHostIsochronousTransaction *tx;   /* g_cap_tx[i].t */
 } IsoXfer;
 static IsoXfer g_cap_xf[CAP_NXF];
@@ -422,8 +428,10 @@ static TxList g_cap_tx[CAP_NXF];           /* the capture transfers' transaction
 static uint64_t g_cap_xf_frame[CAP_NXF];   /* USB frame each capture transfer was scheduled for */
 static uint64_t g_cap_frame = 0;
 
-/* HID state */
-static NSMutableData *g_hbuf_in;
+/* HID state. The interrupt pipes' buffers come from the HID interface's ioDataWithCapacity:, for as
+   long as the box is open (usb_ensure_hid to usb_close_all). */
+static NSMutableData *g_hbuf_in;     /* the one read kept queued (hid_read) */
+static NSMutableData *g_hbuf_out;    /* each command's report (hid_cmd, under g_hout_mtx) */
 static _Atomic uint32_t g_seq = 1;   /* the tag of the next HID command (hid_cmd) */
 static dispatch_semaphore_t g_hid_sem;
 /* The command hid_cmd is waiting for a reply to (g_hid_mtx serialises commands; hid_read on g_q
@@ -606,12 +614,16 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
     atomic_store(&g_waiting, wait);
     pthread_mutex_unlock(&g_reply_mtx);
 
-    /* Send it. */
-    NSMutableData *d = [NSMutableData dataWithBytes:buf length:HID_REPORT_LEN];
+    /* Send it, through the OUT buffer (g_hout_mtx: one write at a time, and not while the pipe and its
+       buffer are released). */
     NSUInteger sent = 0;
     NSError *e = nil;
+    BOOL ok = NO;
     pthread_mutex_lock(&g_hout_mtx);
-    BOOL ok = [g_hpipe_out sendIORequestWithData:d bytesTransferred:&sent completionTimeout:0 error:&e];
+    if (g_hpipe_out && g_hbuf_out) {
+        memcpy(g_hbuf_out.mutableBytes, buf, HID_REPORT_LEN);
+        ok = [g_hpipe_out sendIORequestWithData:g_hbuf_out bytesTransferred:&sent completionTimeout:0 error:&e];
+    }
     pthread_mutex_unlock(&g_hout_mtx);
     if (!ok) {
         pthread_mutex_lock(&g_reply_mtx);
@@ -690,7 +702,7 @@ static void refresh_hw_status(void) {
     g_st.usb_link = 0;
     g_st.box_rate = 0;
     g_st.note60 = 0xFF;
-    memset(g_st.phono, 0, sizeof g_st.phono);   /* the SL 4 doesn't report its LINE/PHONO switches */
+    memset(g_st.phono, 0, sizeof g_st.phono);   /* the SL 4 doesn't report its PHONO/CD switches */
     ST_UNLOCK();
     /* USB speed (0x0a: 1 = full speed, 2 = high speed). At full speed the box offers only its HID
        interface, so there is no audio: say so, as the only other sign is a failed stream start. */
@@ -740,13 +752,20 @@ static void set_usb_switches(bool usb_mode) {
     set_thru(thru);
 }
 
-/* The decks' routing across an unplug while a client streams. The client restarts its stream after
-   the replug (Serato DJ Pro does, by itself) and takes each deck's thru state from the box's reports to
-   decide its own deck modes: putting every deck on thru at connect would put them in THRU there, and
-   send the turntables' timecode straight to the mixer. So the routing at the unplug is remembered and
-   restored at connect and at the next stream start; if no stream starts within RESUME_WAIT_MS (the app
-   was quit meanwhile), the decks go back on thru. Only for a box back within RESUME_MAX_GAP_S of the
-   unplug (a replug, not a box plugged in again later). All under g_mutex. */
+/* The decks' routing while a client is expected back. With nothing streaming the decks are on analogue
+   thru, so the turntables reach the mixer; while a client streams they are on USB audio. But a client
+   doesn't always stream without a break: Serato DJ Pro 2.5.5 stops and restarts its stream at launch and
+   around a reconnect, and after a replug restarts it by itself, taking each deck's thru state from the
+   box's reports to decide its own deck modes. Putting the decks on thru in those gaps sends the
+   turntables' timecode to the mixer, and after a replug puts Serato's decks in THRU. So the decks go on
+   thru only once no client has come back within a wait:
+   - after the last stream stops, STOP_WAIT_MS (thru_restore_later). A stream starting, or an unplug,
+     cancels it (g_thru_restore_gen).
+   - after a replug mid-stream, RESUME_WAIT_MS (connect_box). The routing at the unplug is remembered and
+     restored at connect and at the next stream start (g_resume_*), for a box back within
+     RESUME_MAX_GAP_S of the unplug (a replug, not a box plugged in again later).
+   All under g_mutex. */
+#define STOP_WAIT_MS     1000
 #define RESUME_WAIT_MS   5000
 #define RESUME_MAX_GAP_S 30
 static uint64_t g_resume_since;                 /* host time of the unplug */
@@ -754,6 +773,8 @@ static bool     g_resume_pending;
 static uint8_t  g_resume_thru[SL4_NDECKS];      /* each deck's thru state at the unplug: 1 = analogue thru */
 static uint32_t g_resume_window;                /* the latest fallback scheduled: an older one, or one whose
                                                    box has gone again, does nothing */
+static uint32_t g_thru_restore_gen;             /* the latest stop's thru restore: a stream starting or an
+                                                   unplug moves it on, so a restore still waiting does nothing */
 /* The routing with nothing streaming: the remembered one while a client is expected back, else thru. */
 static void set_idle_routing(void) {
     if (g_resume_pending) set_thru(g_resume_thru);
@@ -1185,12 +1206,9 @@ static void dp_write(const float *buf, UInt32 frames, uint64_t pos) {
                 while (k < PLAY_PKTS - 1 && j >= off[k + 1]) k++;
                 uint8_t *q = fbuf + k * PKT_MAX + (j - off[k]) * FRAME_BYTES;
                 const float *src = buf + (size_t)(i + s) * NCH;
-                /* Clip to [-1, 1] and convert to the box's 32-bit integer samples. */
+                /* Clip to [-1, 1] and convert to the box's 32-bit integer samples (SL4Mix.h). */
                 for (int c = 0; c < NCH; c++) {
-                    float v = src[c];
-                    if (v > 1.0f) v = 1.0f;
-                    else if (v < -1.0f) v = -1.0f;
-                    int32_t raw = (int32_t)(v * 2147483392.0f);
+                    int32_t raw = mix_to_s32(src[c]);
                     memcpy(q + c * 4, &raw, 4);
                 }
             }
@@ -1285,6 +1303,14 @@ static uint64_t g_cap_next_fc;          /* USB frame the next capture completion
 static int      g_cap_start_left;       /* capture transfers still to discard at stream start (g_q; see cap_complete) */
 static bool cap_bytes_live(uint32_t bytes);
 static double   g_cap_fill_frac;        /* fraction of a frame carried between silence fills (g_q) */
+/* The pad byte (the low byte of each 32-bit capture sample, under the 24 bits of audio) is always 0: the
+   early read relies on it (CAP_MARK, see "Early read"). This stream's live capture samples, and those
+   whose pad byte wasn't 0 (g_q, cap_complete): usb_stop_streaming logs an error if any wasn't. Counted in
+   every build, at one compare and add per sample, in the conversion loop (cap_frame_to_float). */
+static uint64_t g_cap_samples, g_cap_pad_nonzero;
+/* This stream's playback: the samples the clients' mix held, and how many of them weren't audio (muted
+   in ProcessMix, SL4Mix.h). Added once per IO cycle on the IO thread; read at stream stop. */
+static _Atomic uint64_t g_mix_samples, g_mix_not_audio;
 static _Atomic uint64_t g_cap_head;     /* timeline position just past the last frame written to the ring */
 #define CAP_VALID_SPAN (RING_FRAMES / 2)   /* ReadInput trusts positions this far behind the head */
 
@@ -1297,19 +1323,9 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
  * microframe, and the input safety offset only has to cover that, not the completion delay.
  *
  * - How many frames a packet carried is only reported with its completion. So every buffer is
- *   filled from a template (g_cap_fill) before it is queued, and the early reader counts how many
- *   bytes at the end of a packet's slot still match it. In the template, each 32-bit sample slot
- *   (little-endian) holds 0xA5 in its pad byte, the sample's position in the buffer plus one in the
- *   next two, and 0x7E or 0x81 in its top byte, alternating from one channel to the next and from one
- *   frame to the next. The SL 2's samples have a pad byte that is always 0, which marks arrival by
- *   itself; whether the SL 4's is always 0 is not known (its FPGA fills it), so the mark is something
- *   audio doesn't produce either way: a whole frame matching it would need every channel at
- *   alternating near-full-scale values, at the exact values for that position. Silence, ordinary
- *   audio, clipping (0x7FFFFF / 0x800000 in the top bytes) and test tones don't.
- * - The written part of a packet ends where the template stops matching. If that is on a frame
- *   boundary, that is the frame count. If not (a frame caught part-written, or the last frame's last
- *   bytes happen to match the template), the packet is counted from the kernel's completeCount if
- *   the kernel has already filled it in, and is otherwise left to the completion.
+ *   filled with CAP_MARK before it is queued: the low byte of a real sample is always 0 (24-bit
+ *   audio, left-justified in 32 bits; measured on the SL 4 at 48 and 96 kHz, hwtest's "capture pad
+ *   byte is 0"), so the frames whose first byte reads 0 are the ones that arrived.
  * - A packet is read only once its microframe has been over for CAP_SETTLE_UF microframes (one can
  *   be caught part-written during its microframe), and not if the kernel has already marked it
  *   errored in the transaction list.
@@ -1326,12 +1342,12 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
  *   its next frame. The early reader checks the tag before and after reading a packet, converting
  *   into a scratch buffer in between, so it never puts a refilled buffer's contents in the ring.
  * ---------------------------------------------------------------------------- */
+#define CAP_MARK       0xFF
 #define CAP_SETTLE_UF  1           /* microframes after a packet's own before it is read early */
 #define CAP_MAP_N      128         /* USB frame -> transfer map entries: power of two, >= 2 x CAP_NXF */
-static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread */
+static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread (cap_alloc) */
 static _Atomic uint64_t g_cap_tag[CAP_NXF];       /* USB frame the buffer holds, 0 while refilled */
 static _Atomic int      g_cap_idx_of[CAP_MAP_N];  /* the transfer queued for USB frame f, at [f % CAP_MAP_N] */
-static uint8_t  g_cap_fill[CAP_PKTS * PKT_MAX];   /* fills a capture buffer before it is queued: see above */
 /* The completions' progress (g_q writes, the IO thread reads; seqlock): the next USB frame to
    complete and the timeline position of its first frame. fc 0 = no completion yet. */
 static _Atomic uint32_t g_cap_prog_seq;
@@ -1363,36 +1379,36 @@ static _Atomic uint64_t g_in_dropouts;            /* IO cycles in which some inp
                                                      another offset say nothing about this one) */
 #if SL4_DEBUG
 static _Atomic uint32_t dbg_er_restarts, dbg_er_torn, dbg_er_cc_differs, dbg_er_errored;
-static _Atomic uint32_t dbg_er_by_kernel_count;   /* the template matched off a frame boundary: counted by completeCount */
-static _Atomic uint32_t dbg_er_left;              /* ... with no completeCount yet: left to the completion */
 static _Atomic uint64_t dbg_rd_early, dbg_rd_short;   /* ReadInput, after the first capture */
 static _Atomic int64_t  dbg_rd_margin_min;        /* frames between the read's end and the head, least */
 static void dbg_er_reset(void) {
     dbg_er_restarts = dbg_er_torn = dbg_er_cc_differs = dbg_er_errored = 0;
-    dbg_er_by_kernel_count = dbg_er_left = 0;
     dbg_rd_early = dbg_rd_short = 0;
     dbg_rd_margin_min = INT64_MAX;
 }
 static void dbg_er_log(const char *what) {
     int64_t m = atomic_load(&dbg_rd_margin_min);
     DBG_LOG("DBG early read %{public}s: frames placed early %llu, restarts %u, torn %u, errored %u, count "
-        "differs %u, off-boundary by kernel count %u, off-boundary left %u | completion found %llu different "
-        "| ReadInput frames %llu: only there early %llu, SILENCE (not captured yet) %llu | least margin %.2f ms",
+        "differs %u | completion found %llu different | ReadInput frames %llu: only there early %llu, "
+        "SILENCE (not captured yet) %llu | least margin %.2f ms",
         what, atomic_load(&g_er_placed), atomic_load(&dbg_er_restarts), atomic_load(&dbg_er_torn),
-        atomic_load(&dbg_er_errored), atomic_load(&dbg_er_cc_differs),
-        atomic_load(&dbg_er_by_kernel_count), atomic_load(&dbg_er_left), g_er_differ,
+        atomic_load(&dbg_er_errored), atomic_load(&dbg_er_cc_differs), g_er_differ,
         atomic_load(&g_rd_frames), atomic_load(&dbg_rd_early), atomic_load(&dbg_rd_short),
         m == INT64_MAX ? 0.0 : 1000.0 * (double)m / g_sr);
 }
 #endif
 
-/* One captured frame: each 32-bit sample holds 24-bit audio in its top bytes; scale to float. */
-static inline void cap_frame_to_float(const uint8_t *q, float *fr) {
+/* One captured frame: each 32-bit sample holds 24-bit audio in its top bytes; scale to float. Returns how
+   many of its samples had a pad byte (the low byte) that wasn't 0 (see g_cap_pad_nonzero). */
+static inline int cap_frame_to_float(const uint8_t *q, float *fr) {
+    int pad_nz = 0;
     for (int c = 0; c < NCH; c++) {
         int32_t raw32;
         memcpy(&raw32, q + c * 4, 4);
         fr[c] = (float)(raw32 >> 8) * (1.0f / 8388608.0f);
+        pad_nz += (raw32 & 0xFF) != 0;
     }
+    return pad_nz;
 }
 /* The same, from a buffer the controller may still be writing (the early reader). */
 static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr) {
@@ -1401,28 +1417,6 @@ static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr)
                      (uint32_t)q[c * 4 + 3] << 24;
         fr[c] = (float)((int32_t)u >> 8) * (1.0f / 8388608.0f);
     }
-}
-
-/* Build the capture fill template (see "Early read"): per 32-bit sample slot, little-endian, the pad
-   byte 0xA5, then the slot's position in the buffer plus one, then 0x7E or 0x81, alternating by
-   channel and by frame. */
-static void cap_fill_init(void) {
-    for (int s = 0; s < CAP_PKTS * PKT_MAX / 4; s++) {
-        int frame = s / NCH, ch = s % NCH;
-        uint16_t pos = (uint16_t)(s + 1);
-        g_cap_fill[s * 4]     = 0xA5;
-        g_cap_fill[s * 4 + 1] = (uint8_t)pos;
-        g_cap_fill[s * 4 + 2] = (uint8_t)(pos >> 8);
-        g_cap_fill[s * 4 + 3] = ((ch + frame) & 1) ? 0x81 : 0x7E;
-    }
-}
-
-/* How many bytes of a queued capture packet the controller has written: the slot's length less the
-   bytes at its end that still match the fill template (see "Early read"). */
-static inline int cap_written_bytes(const volatile uint8_t *p, const uint8_t *fill) {
-    int end = PKT_MAX;
-    while (end > 0 && p[end - 1] == fill[end - 1]) end--;
-    return end;
 }
 
 /* The completions' progress (g_q). */
@@ -1466,10 +1460,13 @@ static void cap_read_early(void) {
 #if SL4_DEBUG
     if (atomic_load_explicit(&dbg_no_early, memory_order_relaxed)) return;   /* test hook 0xF5 */
 #endif
-    if (atomic_exchange_explicit(&g_er_busy, true, memory_order_acquire)) return;   /* another IO thread is */
+    /* Busy, then check the stream is running, both seq_cst: usb_stop_streaming clears g_io_running
+       before cap_release waits for g_er_busy, so either cap_release waits for this read, or this read
+       sees the stream stopped and touches no capture buffer. */
+    if (atomic_exchange_explicit(&g_er_busy, true, memory_order_seq_cst)) return;   /* another IO thread is */
     uint32_t gen = atomic_load_explicit(&g_stream_gen, memory_order_acquire);
     uint64_t pfc, ppos;
-    if (!atomic_load_explicit(&g_io_running, memory_order_acquire) || !pfc_get(&pfc, &ppos)) goto out;
+    if (!atomic_load_explicit(&g_io_running, memory_order_seq_cst) || !pfc_get(&pfc, &ppos)) goto out;
 
     /* Carry on from where we got to, if that agrees with the completions; otherwise start again
        from them (a new stream, the completions overtook us, or they placed frames differently). */
@@ -1503,21 +1500,16 @@ static void cap_read_early(void) {
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_errored, 1, memory_order_relaxed));
             break;
         }
-        /* Count the frames that arrived from where the fill template stops matching. Off a frame
-           boundary, take the kernel's count if it has one that covers the written bytes, or leave
-           the packet to the completion. None means missing or errored. The settle time
-           (CAP_SETTLE_UF) is what keeps the early reader clear of a packet still being written. */
+        /* Count the frames that arrived by their marks; none means missing or errored. A frame counts
+           only once the pad bytes of its first and last samples both read 0: the controller writes a
+           packet in order, so the frame has then arrived up to its last sample, whose three audio bytes
+           come in the same aligned 32-bit word as its pad byte. (c.f. the SL 3, whose packed 24-bit
+           samples have no pad byte to mark.) The settle time (CAP_SETTLE_UF) keeps the early reader
+           clear of a packet still being written. */
         const volatile uint8_t *p = g_cap_bytes[idx] + k * PKT_MAX;
-        int end = cap_written_bytes(p, g_cap_fill + k * PKT_MAX);
-        int n = end / FRAME_BYTES;
-        if (end % FRAME_BYTES) {
-            if (!cc || cc % FRAME_BYTES || (int)cc < end) {
-                DBG_DO(atomic_fetch_add_explicit(&dbg_er_left, 1, memory_order_relaxed));
-                break;
-            }
-            n = (int)(cc / FRAME_BYTES);
-            DBG_DO(atomic_fetch_add_explicit(&dbg_er_by_kernel_count, 1, memory_order_relaxed));
-        }
+        int n = 0;
+        while (n < PKT_MAX / FRAME_BYTES && p[n * FRAME_BYTES] == 0x00 &&
+               p[n * FRAME_BYTES + (NCH - 1) * 4] == 0x00) n++;
         if (n == 0) break;
         /* Not live audio at this rate: the completion fills it with silence (cap_bytes_live). */
         if (!cap_bytes_live((uint32_t)n * FRAME_BYTES)) break;
@@ -1710,6 +1702,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         int n = done[k].completeCount / FRAME_BYTES;
         DBG_DO(dbg_cap_pkt_frames[n]++);
         const uint8_t *p = b + k * PKT_MAX;
+        g_cap_samples += (uint64_t)n * NCH;
         for (int s = 0; s < n; s++) {
             float *fr = &g_in_ring[((ring_pos + got) & RING_MASK) * NCH];
             /* A frame the early reader placed must be the same frame (early_read_judge counts those
@@ -1717,7 +1710,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
             float was[NCH];
             bool early = check_early && ring_pos + got < early_head;
             if (early) memcpy(was, fr, sizeof was);
-            cap_frame_to_float(p + s * FRAME_BYTES, fr);
+            g_cap_pad_nonzero += (uint64_t)cap_frame_to_float(p + s * FRAME_BYTES, fr);
             if (early) {
                 xfer_early = true;
                 if (memcmp(was, fr, sizeof was)) { g_er_differ++; xfer_differs = true; }
@@ -1772,7 +1765,7 @@ static void cap_submit(int idx, uint32_t gen) {
            as not arrived, and ask for one full-size packet per microframe. */
         atomic_store_explicit(&g_cap_tag[idx], 0, memory_order_relaxed);
         atomic_thread_fence(memory_order_release);
-        memcpy(g_cap_bytes[idx], g_cap_fill, CAP_PKTS * PKT_MAX);
+        memset(g_cap_bytes[idx], CAP_MARK, CAP_PKTS * PKT_MAX);
         IOUSBHostIsochronousTransaction *tx = g_cap_xf[idx].tx;
         for (int k = 0; k < CAP_PKTS; k++)
             tx[k] = (IOUSBHostIsochronousTransaction){ .requestCount = PKT_MAX, .offset = (uint32_t)(k * PKT_MAX) };
@@ -1900,10 +1893,16 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
     return found;
 }
 
-/* Open the box's HID side (device, HID interface, its two pipes), if not already open. The device
-   is opened once and kept: if its HID interface isn't registered yet (interfaces appear
-   asynchronously after the device is configured), a later call only looks for it again. */
-static bool usb_ensure_hid(void) {
+/* Open the box's HID side (device, HID interface, its two pipes), unless already open. The device is
+   opened once and kept: if its HID interface isn't registered yet (interfaces appear asynchronously
+   after the device is configured), a later call only looks for it again. With idle_routing, a box
+   opened here gets its decks' routing for when nothing streams (set_idle_routing) as the first commands
+   after its pipes open, before the status queries: a box that has just powered up passes analogue thru
+   until then (*routed says whether it was sent here). */
+static uint64_t g_box_arrived;   /* host time the box last appeared (on_usb_added) */
+static uint64_t g_box_routed;    /* host time its routing was sent at open */
+static bool usb_open_hid(bool idle_routing, bool *routed) {
+    if (routed) *routed = false;
     if (g_dev && g_hid && g_hpipe_in && g_hpipe_out) return true;
     NSError *e = nil;
     /* The USB queue and hid_cmd's reply semaphore, created once and kept. */
@@ -1959,13 +1958,25 @@ static bool usb_ensure_hid(void) {
        and drops it, and never replies. */
     [g_hpipe_out clearStallWithError:nil];
     [g_hpipe_in clearStallWithError:nil];
-    g_hbuf_in   = [NSMutableData dataWithLength:64];
+    /* Their buffers, then the read kept queued. */
+    g_hbuf_in  = [g_hid ioDataWithCapacity:HID_REPORT_LEN error:&e];
+    NSMutableData *out = [g_hid ioDataWithCapacity:HID_REPORT_LEN error:&e];
+    if (!g_hbuf_in || !out) { LOG("HID: buffer allocation failed: %{public}@", e); return false; }
+    pthread_mutex_lock(&g_hout_mtx);
+    g_hbuf_out = out;
+    pthread_mutex_unlock(&g_hout_mtx);
     hid_read();
+    if (idle_routing) {
+        set_idle_routing();
+        g_box_routed = mach_absolute_time();
+        if (routed) *routed = true;
+    }
     refresh_hw_status();
     /* Connected. (Only a box with bcdDevice 0x0100 is opened, find_sl4_service.) */
     atomic_store(&g_hw_connected, true);
     return true;
 }
+static bool usb_ensure_hid(void) { return usb_open_hid(false, NULL); }
 
 /* Switch the deep schedule off and wait for any WriteMix still writing into it, after which its
    buffers can be released. */
@@ -1982,6 +1993,34 @@ static void dp_release(void) {
     atomic_store(&g_dp_newest, 0);
 }
 
+/* Allocate the capture transfers' buffers from the capture interface (ioDataWithCapacity:: kernel
+   memory the controller writes without bouncing; AGENTS.md, "Platform lessons"). Like the deep
+   schedule's, they hold the interface open, so cap_release frees them before the interface goes. */
+static bool cap_alloc(void) {
+    NSError *e = nil;
+    for (int i = 0; i < CAP_NXF; i++) {
+        g_cap_xf[i].buf = [g_cap ioDataWithCapacity:CAP_PKTS * PKT_MAX error:&e];
+        if (!g_cap_xf[i].buf) { LOG("Capture: buffer allocation failed: %{public}@", e); return false; }
+        g_cap_xf[i].tx = g_cap_tx[i].t;
+        g_cap_bytes[i] = g_cap_xf[i].buf.mutableBytes;
+        atomic_store(&g_cap_tag[i], 0);
+    }
+    return true;
+}
+
+/* Release the capture buffers, once the early reader (IO thread) can no longer be in them. The stream
+   is already stopped (usb_stop_streaming's seq_cst exchange of g_io_running; it is never set while
+   usb_open_all is still setting up), so a read that starts now touches no buffer (cap_read_early);
+   wait for one already under way. Call on g_q, after the pipes are aborted. */
+static void cap_release(void) {
+    while (atomic_load_explicit(&g_er_busy, memory_order_seq_cst)) usleep(50);
+    for (int i = 0; i < CAP_NXF; i++) {
+        atomic_store(&g_cap_tag[i], 0);
+        g_cap_bytes[i] = NULL;
+        g_cap_xf[i].buf = nil;
+    }
+}
+
 /* Undo whatever usb_open_all set up for the audio interfaces: abort the pipes, then release the
    buffers and pipes on g_q, so no completion handler is still using them (one that runs later
    sees the stream generation has moved on and does nothing), then put the interfaces back to
@@ -1996,6 +2035,7 @@ static void usb_release_audio(void) {
     if (g_q) dispatch_sync(g_q, ^{
         dp_stop();
         dp_release();
+        cap_release();
         g_cpipe = nil; g_ppipe = nil;
     });
     /* Put the interfaces back to alternate setting 0 and let them go for the next stream. */
@@ -2006,6 +2046,8 @@ static void usb_release_audio(void) {
 /* Start streaming: claim the audio interfaces, open their isochronous pipes, switch the decks to
    USB audio and queue the capture transfers (playback starts from the capture handler). On any
    failure, everything opened so far is released again. */
+static void thru_restore_later(void);
+
 static bool usb_open_all(void) {
     if (!usb_ensure_hid()) return false;
     NSError *e = nil;
@@ -2040,22 +2082,17 @@ static bool usb_open_all(void) {
         return false;
     }
 
-    /* Buffers: the playback schedule's (from the playback interface) and capture's, and the capture
-       fill template. */
-    cap_fill_init();
+    /* Buffers: the playback schedule's and capture's, each from its own interface. */
     dp_ref_refresh();   /* USB frame clock, used for bus times from the first capture on */
-    if (!dp_alloc()) {
+    if (!dp_alloc() || !cap_alloc()) {
         usb_release_audio();
         return false;
     }
-    for (int i = 0; i < CAP_NXF; i++) {
-        if (!g_cap_xf[i].buf) g_cap_xf[i].buf = [NSMutableData dataWithLength:CAP_PKTS * PKT_MAX];
-        g_cap_xf[i].tx = g_cap_tx[i].t;
-        g_cap_bytes[i] = g_cap_xf[i].buf.mutableBytes;
-        atomic_store(&g_cap_tag[i], 0);
-    }
 
-    /* Decks to USB audio, or as they were if this is the stream restarting after a replug. */
+    /* Decks to USB audio, or as they were if this is the stream restarting after a replug. A thru restore
+       still waiting from the last stop is cancelled here, past every failure return above: a start that
+       fails leaves it to run, so the decks don't stay on USB audio with nothing streaming. */
+    g_thru_restore_gen++;
     if (g_resume_pending) {
         g_resume_pending = false;
         set_thru(g_resume_thru);
@@ -2080,6 +2117,9 @@ static bool usb_open_all(void) {
     g_cap_next_fc = 0;
     g_cap_start_left = 1;   /* the first transfer: stale and backed-up data (cap_complete) */
     g_cap_fill_frac = 0;
+    g_cap_samples = g_cap_pad_nonzero = 0;
+    atomic_store(&g_mix_samples, 0);
+    atomic_store(&g_mix_not_audio, 0);
     clk_reset();
     atomic_store(&g_total_cap_frames, 0);
     atomic_store(&g_total_play_frames, 0);
@@ -2096,10 +2136,12 @@ static bool usb_open_all(void) {
 }
 
 /* Stop streaming. box_attached false means the box is gone, so nothing is sent to it. */
+static _Atomic uint64_t g_stream_stopped_at;   /* host time the last stream stopped (rate_gap_wait) */
 static void usb_stop_streaming(bool box_attached) {
     dp_stop();   /* WriteMix stops touching the schedule */
     /* Nothing more to do if no stream is running. */
     if (!atomic_exchange(&g_io_running, false)) return;
+    atomic_store(&g_stream_stopped_at, mach_absolute_time());
     atomic_fetch_add(&g_stream_gen, 1);   /* completions and retries of this stream now do nothing */
 #if SL4_DEBUG   /* this stream's results */
     if (g_dp_started)
@@ -2121,15 +2163,25 @@ static void usb_stop_streaming(bool box_attached) {
         char pb[200] = ""; int o = 0;
         for (int i = 0; i <= PKT_MAX / FRAME_BYTES; i++)
             if (dbg_cap_pkt_frames[i]) o += snprintf(pb + o, sizeof pb - o, " %d:%u", i, dbg_cap_pkt_frames[i]);
-        DBG_LOG("DBG capture packet sizes at %.0f Hz (frames:packets):%{public}s | not live: %u", g_sr, pb,
-                dbg_cap_pkt_odd);
+        DBG_LOG("DBG capture packet sizes at %.0f Hz (frames:packets):%{public}s | not live: %u | pad byte not 0: "
+                "%llu of %llu samples", g_sr, pb, dbg_cap_pkt_odd, g_cap_pad_nonzero, g_cap_samples);
     }
 #endif
-    /* Release the audio interfaces, then put the decks back on analogue thru if the box is here. */
+    /* Release the audio interfaces, then, if the box is here, put the decks back on analogue thru unless a
+       stream starts again first (thru_restore_later). */
     usb_release_audio();
+    /* An assumption about the box's data that didn't hold this stream (every build; one line, only if
+       broken). usb_release_audio drained g_q, so the counts are final. */
+    if (g_cap_pad_nonzero)
+        LOG_ERR("capture: assumption broken: %llu of %llu samples had a non-zero pad byte (the early read relies on it)",
+                g_cap_pad_nonzero, g_cap_samples);
+    /* Playback data from the clients that wasn't audio this stream (every build; one line, only if any). */
+    if (atomic_load(&g_mix_not_audio))
+        LOG_ERR("playback: client sent %llu of %llu samples that were not audio (muted)",
+                (unsigned long long)atomic_load(&g_mix_not_audio), (unsigned long long)atomic_load(&g_mix_samples));
     if (box_attached) {
-        set_usb_switches(false);
-        LOG("Streaming stopped; Analog Thru restored");
+        thru_restore_later();
+        LOG("Streaming stopped");
     } else {
         LOG("Streaming stopped (box disconnected)");
     }
@@ -2141,10 +2193,12 @@ static void usb_close_all(void) {
     /* Abort the HID pipes, so the pending read completes and is not queued again. */
     if (g_hpipe_in)  [g_hpipe_in abortWithError:nil];
     if (g_hpipe_out) [g_hpipe_out abortWithError:nil];
-    /* Release them on g_q, and not while hid_cmd is sending on the OUT pipe. */
+    /* Release them and their buffers on g_q (where the read's completion runs), and not while hid_cmd
+       is sending on the OUT pipe. */
     if (g_q) dispatch_sync(g_q, ^{
         pthread_mutex_lock(&g_hout_mtx);
         g_hpipe_in = nil; g_hpipe_out = nil;
+        g_hbuf_in = nil; g_hbuf_out = nil;
         pthread_mutex_unlock(&g_hout_mtx);
     });
     /* Then the HID interface and the device itself; the next box is opened from scratch. */
@@ -2217,6 +2271,20 @@ static void note_bootloader_device(void) {
 }
 
 static dispatch_queue_t g_hotplug_q;
+
+/* After the last stream stops: the decks back on analogue thru STOP_WAIT_MS later, if no stream has
+   started, the box hasn't gone, and no later stop has taken over (see RESUME_WAIT_MS). Under g_mutex. */
+static void thru_restore_later(void) {
+    uint32_t gen = ++g_thru_restore_gen;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, STOP_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
+        pthread_mutex_lock(&g_mutex);
+        if (gen == g_thru_restore_gen && !atomic_load(&g_io_running) && atomic_load(&g_box_present) && usb_ensure_hid()) {
+            set_usb_switches(false);
+            LOG("Analogue thru restored");
+        }
+        pthread_mutex_unlock(&g_mutex);
+    });
+}
 
 /* Have the HAL set the device up again, so it reads a changed input safety offset (it reads safety
    offsets only at device setup; a configuration change doesn't refresh them): take the device out of
@@ -2302,13 +2370,14 @@ static void connect_box(int attempt) {
     if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
     /* Open it (which reads its rate: the device follows it); unless a stream is already running, set thru. */
     pthread_mutex_lock(&g_mutex);
-    bool ok = usb_ensure_hid();
-    bool resuming = false;
+    bool resuming = false, routed = false;
     uint32_t window = 0;
     if (g_resume_pending && (double)(mach_absolute_time() - g_resume_since) > RESUME_MAX_GAP_S * 1000.0 * ticks_per_ms())
         g_resume_pending = false;   /* back long after the unplug: not the same session */
+    /* The routing goes as soon as the box is open, before its status is read (usb_open_hid). */
+    bool ok = usb_open_hid(!atomic_load(&g_io_running), &routed);
     if (ok && !atomic_load(&g_io_running)) {
-        set_idle_routing();   /* thru, or as before the unplug if a client was streaming */
+        if (!routed) { set_idle_routing(); g_box_routed = mach_absolute_time(); }   /* thru, or as before the unplug */
         resuming = g_resume_pending;
         /* A fallback of its own: one left from an earlier replug (the box unplugged again before the
            stream restarted) must not put the decks on thru early; on_usb_removed moves the window on too. */
@@ -2317,7 +2386,8 @@ static void connect_box(int attempt) {
     pthread_mutex_unlock(&g_mutex);
     /* Expecting a client back: if no stream has started after RESUME_WAIT_MS, thru after all. */
     if (resuming) {
-        LOG("Decks routed as before the unplug; waiting %d s for the stream to restart", RESUME_WAIT_MS / 1000);
+        LOG("Decks routed as before the unplug; waiting %d s for the stream to restart (routed %.0f ms after the box appeared)",
+            RESUME_WAIT_MS / 1000, (double)(g_box_routed - g_box_arrived) / ticks_per_ms());
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESUME_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
             pthread_mutex_lock(&g_mutex);
             if (g_resume_pending && g_resume_window == window && !atomic_load(&g_io_running)) {
@@ -2364,6 +2434,7 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
         atomic_store(&g_in_dropouts, 0);
         atomic_store(&g_boot_mode, false);
         atomic_store(&g_box_present, true);
+        g_box_arrived = mach_absolute_time();
         LOG("Rane SL 4 USB connected");
         connect_box(0);
     }
@@ -2418,6 +2489,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
         /* Any fallback still waiting belongs to a replug that has just ended: the next replug restores
            the routing and waits again. */
         g_resume_window++;
+        g_thru_restore_gen++;   /* a thru restore still waiting is for a box that has gone */
         usb_close_all();
         /* The device leaves the HAL's list with the box, and a client using it again after a
            replug sends a new StartIO: start counting clients from zero. */
@@ -2531,6 +2603,25 @@ static OSStatus SL4_CreateDevice(AudioServerPlugInDriverRef d, CFDictionaryRef d
 static OSStatus SL4_DestroyDevice(AudioServerPlugInDriverRef d, AudioObjectID id) { return kAudioHardwareUnsupportedOperationError; }
 static OSStatus SL4_AddDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
 static OSStatus SL4_RemoveDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
+/* The stream's pause at a SAMPLE RATE change. The HAL stops IO, has the rate changed
+   (SL4_PerformDeviceConfigurationChange), and starts IO again: about 0.25 s without an IO cycle. Serato DJ
+   Pro 2.5.5 doesn't follow the device's rate by itself: it reconnects at the new rate only when its
+   dropout check sees IO stopped for over 200 ms (it looks every 100 ms, once its stream has run 4 s), so
+   at about 0.25 s it caught some changes and not others, and carried on at the old rate after the rest
+   (a buzz, until it was restarted). So the first stream start after a rate change waits until
+   RATE_GAP_MS after the stream stopped: with the start-up after it, IO stops for about 0.4 s, which the
+   check can't miss. It's a wait at a rate change only, where the stream restarts anyway; the decks don't
+   go on thru in it (STOP_WAIT_MS is longer). */
+#define RATE_GAP_MS 350
+static _Atomic uint64_t g_rate_gap_until;   /* host time the next StartIO waits for; 0 = no wait */
+static void rate_gap_wait(void) {
+    uint64_t until = atomic_exchange(&g_rate_gap_until, 0), now = mach_absolute_time();
+    if (until <= now) return;
+    double ms = (double)(until - now) / ticks_per_ms();
+    usleep((useconds_t)(ms * 1000.0));
+    LOG("Stream start held %.0f ms after the rate change, %d ms after the stream stopped", ms, RATE_GAP_MS);
+}
+
 /* Sample-rate changes go through the HAL's configuration-change handshake: when the box's rate is
    not the device's, rate_follow calls RequestDeviceConfigurationChange with the box's rate as the
    action, and the HAL calls this with IO stopped, then re-reads the device's rate and formats. The
@@ -2548,6 +2639,10 @@ static OSStatus SL4_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef 
         rate_save();
         clk_reset();
         atomic_fetch_add(&g_zts_seed, 1);   /* new timeline for the HAL */
+        /* The next stream start waits out the rest of the pause (rate_gap_wait), unless the restart
+           below starts it here. */
+        if (!was_streaming)
+            atomic_store(&g_rate_gap_until, atomic_load(&g_stream_stopped_at) + (uint64_t)(RATE_GAP_MS * ticks_per_ms()));
         /* Restart the stream at the new rate. */
         if (was_streaming && !usb_open_all()) LOG("Could not restart streaming at %.0f Hz", g_sr);
         LOG("Sample rate changed to %.0f Hz, the box's", g_sr);
@@ -3449,6 +3544,8 @@ static OSStatus SL4_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
 }
 
 static OSStatus SL4_StartIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UInt32 cid) {
+    /* The first start after a SAMPLE RATE change waits out the pause (RATE_GAP_MS), before the lock. */
+    rate_gap_wait();
     /* The first client starts the stream; if the box can't be opened, the client gets an error
        rather than silence on a timeline with no box behind it. */
     pthread_mutex_lock(&g_mutex);
@@ -3472,7 +3569,8 @@ static OSStatus SL4_StartIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UIn
 }
 
 static OSStatus SL4_StopIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UInt32 cid) {
-    /* The last client stops the stream and puts the decks back on analogue thru. A client not
+    /* The last client stops the stream, and the decks go back on analogue thru STOP_WAIT_MS later
+       unless a stream starts again first (thru_restore_later). A client not
        counted is one whose session ended with an unplug (on_usb_removed clears the clients): its
        StopIO, however late, mustn't stop a stream started since the replug. */
     pthread_mutex_lock(&g_mutex);
@@ -3557,9 +3655,14 @@ static OSStatus SL4_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID oi
             memcpy(buf + f * NCH, &g_in_ring[(p & RING_MASK) * NCH], NCH * sizeof(float));
         }
 
-        /* ProcessMix: the mix of all clients, before WriteMix: apply the output volume. */
+        /* ProcessMix: the mix of all clients, before WriteMix. First silence, for this buffer, any channel
+           holding data that isn't audio (SL4Mix.h), so it reaches neither the volume, the meters nor the
+           box; then apply the output volume. */
     } else if (op == kAudioServerPlugInIOOperationProcessMix) {
         if (sid == kObjStreamOut && buf) {
+            uint32_t not_audio = mix_mute_non_audio(buf, frames, NCH);
+            atomic_fetch_add_explicit(&g_mix_samples, (uint64_t)frames * NCH, memory_order_relaxed);
+            if (not_audio) atomic_fetch_add_explicit(&g_mix_not_audio, not_audio, memory_order_relaxed);
             vol_process_mix(buf, frames);
             if (meter_active()) meter_frames(NCH, buf, frames);
         }

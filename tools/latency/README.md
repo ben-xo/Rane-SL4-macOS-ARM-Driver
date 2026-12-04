@@ -7,11 +7,12 @@ the estimated DVS round trip from ~105 ms to 12.2 ms measured at a 128-frame IO 
 at a 64-frame buffer at 48 kHz and 7.2 ms at 96 kHz (see "Expected results"). See `docs/SL4-AUDIO-ENGINE.md`.
 
 The measurement tools work with any CoreAudio device. `dptest.sh`, `restartcheck.sh` and `logq.sh` take
-the device name, the driver's log subsystem and the looped-back channel from environment variables (the
-other tools take the device name and channels as arguments):
+the device name, the driver's log subsystem and the looped-back channel from environment variables, and
+`restartcheck.sh` the driver's bundle too (the other tools take the device name and channels as
+arguments):
 
 ```
-SL_DEVICE="SL 4" SL_LOG_SUBSYSTEM=com.rane.sl4 SL_LOOP_CH=1 tools/latency/restartcheck.sh
+SL_DEVICE="SL 4" SL_LOG_SUBSYSTEM=com.rane.sl4 SL_LOOP_CH=1 SL_DRIVER_BUNDLE=SL4Device.driver tools/latency/restartcheck.sh
 ```
 
 The log lines the scripts look for are the SL 4 driver's (the same as the SL 2 driver's), so they need
@@ -34,9 +35,10 @@ adapting for another driver.
 1. Build the tools: `make latency` (into `tools/latency/bin/`).
 2. Connect a **loopback cable** from Deck 1 Out L to Deck 1 In L: channel 1. Use nothing else on that
    output: the tools send clicks and a loud tone into it.
-3. Set Deck 1's LINE/PHONO switch to **LINE**. A line-level signal into the phono preamp clips, and the
-   glitch test then reports a glitch at its first analysed sample. The SL 4 does not report its
-   LINE/PHONO switches, so no tool can check this: look at the switch.
+3. Set Deck 1's PHONO/CD switch, on the front of the SL 4, to **CD**. A line-level signal into the phono
+   preamp clips, and the glitch test then reports a glitch at its first analysed sample. The SL 4 does
+   not report its PHONO/CD switches, so no tool can check this: look at the switch. (Aux has no such
+   switch: a loopback on Aux, `SL_LOOP_CH=9`, needs nothing set.)
 
    Unplug the cable when the tests are done. With nothing streaming the decks are on analogue thru, which
    connects each deck's input to its output inside the box: with the cable in, that is a feedback loop.
@@ -63,8 +65,15 @@ fewest physical steps:
    sizes and the `sl4dbg` fault hooks (a USB stall, errored capture packets), all at the box's rate;
 3. steps for someone at the box: flipping the box's 48/96 kHz control (the device must follow it, both
    ways), sleeping and waking the Mac, and unplugging and replugging while idle and while a (silent)
-   stream runs. The script prints each step and waits until it sees the change, so nothing needs
-   typing. `ARGS="--no-physical"` skips them.
+   stream runs. They all come last, behind one gate. The run prints the whole list of steps at the start
+   and again at the gate, then waits there until someone is at the box: press Enter, or `touch` the
+   ready file it names. `HWTEST_AT_BOX=1` skips the gate, and `HWTEST_GATE_WAIT` (default 900 s) is how
+   long it waits there. After the gate, each step waits (`HWTEST_WAIT`, default 120 s) until it sees the
+   change. Unplugging the loopback cable, which it can't see, is answered like the gate.
+   `ARGS="--no-physical"` skips the steps at the box.
+   Each instruction is one line, `>>> [PROMPT <id> wait=<n>s] <text>`, with its hint (how to answer, or
+   that nothing needs typing) always on the next line. It's the format the SL and Sixty test scripts
+   share, so a watcher can grep for it.
 
 Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that
 need the debug build's counters and hooks; run it again with a debug build to cover those. To cover both
@@ -76,8 +85,10 @@ rates, run the loopback tests once at each: flip the box's rate control between 
 |---|---|---|
 | `bin/rtlat <device> <out-ch> <in-ch> [clicks] [buffer]` | Round-trip latency. Plays clicks, finds them in the input, and reports the latency the HAL's timestamps don't account for ("hidden") and the estimated DVS round trip | every click found; hidden latency close to the driver's reported total |
 | `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second | "0 glitches, 0 level drops" |
-| `dptest.sh <seconds>` | `sinetest` idle, then with every core busy, plus the driver's counters from its log (debug build) | prints PASS |
-| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks | prints PASS |
+| `dptest.sh <seconds>` | `sinetest` idle, then under `memload`, plus the driver's counters from its log (debug build) and the load `memload` applied | prints PASS |
+| `bin/memload [-t threads] [-m MB-per-thread] [-s seconds]` | A memory-bandwidth load: one thread per core, each copying over buffers far larger than the cache, so the memory system is loaded, not only the cores. At most a quarter of the Mac's memory, and 8 GB, so it never swaps. Runs until stopped (or for the seconds given) and prints the load it applied: "memload: N threads x M MB: X GB/s for S s" | — |
+| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them (`SL_DRIVER_BUNDLE`, default `SL4Device.driver`) | prints PASS |
+| `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SL3Device.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid |
 | `bin/startcheck <device> <ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if the channel isn't an input, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback on that channel) | "0 of N" |
 | `bin/sl4dbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks (debug commands `0xF3`-`0xF5` through the driver's `sl4h` property, never sent to the box) that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sl4panel safety <ms>`.) | — |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
@@ -99,7 +110,8 @@ Measured on an SL 4 (firmware 1.02, connected directly to an Apple Silicon Mac, 
 Aux), with the debug build:
 
 - `restartcheck.sh`: three streams, each with "(4/4 clicks)", then PASS. `startcheck`: "0 of 10".
-- `dptest.sh 30`: "0 glitches" idle and loaded, then PASS.
+- `dptest.sh 30`: "0 glitches" idle and loaded, then PASS (measured under the earlier every-core load;
+  under `memload` it also prints the GB/s applied, not yet measured on an SL 4).
 - `DBG capture packet sizes`: 6 frames per microframe at 48 kHz and 12 at 96 kHz, with about one packet
   in 1200 samples one frame either side (0.4–0.5% of packets at 48 kHz, 0.9–1.1% at 96 kHz), and
   `not live: 0`.
@@ -118,7 +130,7 @@ The SL 2 driver (the same engine) at 44.1 kHz, for comparison:
 - `restartcheck.sh`: three streams, each "DVS round trip est. 12.2 ms (4/4 clicks)" at a 128-frame
   buffer, then PASS.
 - `rtlat "SL 2" 1 1 20 64` (a 64-frame buffer): "DVS round trip est. 9.3 ms".
-- `dptest.sh 60` (debug build): "0 glitches" idle and loaded, then PASS.
+- `dptest.sh 60` (debug build): "0 glitches" idle and loaded, `memload`'s GB/s for the loaded run, then PASS.
 - The debug build's `DBG dp` counters (`logq.sh`): late 0, unscheduled flat after start-up, enqueue refused
   0, resyncs 0, sent − captured within ±2, rewritten samples 0. Its `DBG early read` lines: completion
   found 0 different, SILENCE (not captured yet) 0, least margin above 0.5 ms.
