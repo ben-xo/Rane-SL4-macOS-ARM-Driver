@@ -35,9 +35,10 @@ PANEL=./sl4panel                             # the status tool (make panel): "Dr
 RATES="48000 96000"                          # the box's rates. The box chooses its rate (its SAMPLE RATE switch), so
                                              # setrate can't switch it: the other-rate pass is a SKIP, and hwtest's
                                              # steps at the box flip the switch
-LOOPBACK="a cable from Deck 1 Out L to Deck 1 In L, and Deck 1's PHONO/CD switch on CD"
-RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, clicks and IO buffer
-RTLAT_REF="8.9 ms at 48 kHz, 7.2 ms at 96 kHz"   # the round trip measured at that buffer, to compare with
+export SL_LOOP_CH=${SL_LOOP_CH:-9}           # the looped-back channel, for hwtest and the latency scripts: 9 = AUX L
+LOOPBACK="a cable from AUX Out L to AUX In L (SL_LOOP_CH=$SL_LOOP_CH; AUX has no PHONO/CD switch)"
+RTLAT_ARGS=($SL_LOOP_CH $SL_LOOP_CH 20 64)   # rtlat's out channel, in channel, clicks and IO buffer
+RTLAT_REF="8.9 ms at 48 kHz (Deck 1), 7.2 ms at 96 kHz (AUX)"   # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 4)
 EXTRA_CHECKS=()                              # commands, after the debug hwtest (none: its restarts and dptest are in hwtest)
 UNPLUGGED_HOOK=""                            # run by hwtest while the box is unplugged (HWTEST_UNPLUGGED_HOOK)

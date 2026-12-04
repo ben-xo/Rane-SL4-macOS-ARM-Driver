@@ -188,8 +188,8 @@ the design:
 - Flasher changes: `make flashargstest` (sl4flash's argument rules, on a build that stops after parsing
   them: it reads no image and touches no device, so it's safe with a box attached).
 - Install with `tools/install-sl4.sh` (needs `sudo`).
-- **A validation run is one command:** `make validate` (`tools/validate.sh`), with the loopback cable in and
-  the package installed once before. It captures the driver's log with a periodic sync itself, installs the
+- **A validation run is one command:** `make validate` (`tools/validate.sh`), with the loopback cable in (AUX
+  Out L to AUX In L by default; `SL_LOOP_CH=1` for Deck 1) and the package installed once before. It captures the driver's log with a periodic sync itself, installs the
   debug build and then the release package (one sudo prompt), runs hwtest and the package checks, ends with
   the steps at the box, and prints one summary to paste. The box chooses its rate, so a run covers the rate
   the SAMPLE RATE switch is at. `--package <pkg>` tests a given package; `--serato` adds a Serato DJ Pro 2.5.5 step.
