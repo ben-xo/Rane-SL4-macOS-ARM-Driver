@@ -76,6 +76,10 @@ cp build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip .
 
 Test the release on hardware as for any change (AGENTS.md, Testing): at least `make hwtest
 ARGS="--loopback"` with the release's driver. The PR description says what was tested and what was not.
+
+Installing and uninstalling restart `coreaudiod`, with `AirPlayXPCHelper` (one left running can keep the new
+`coreaudiod` busy: `tools/restart-audio.sh`).
+
 Merge it when it is ready.
 
 ## 5. Tag the merge commit and publish the release
