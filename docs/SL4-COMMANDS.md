@@ -227,8 +227,9 @@ the FX2 only while its enable bit is set (`0x36 [5]=1`).
   when a command arrives from that port and follows input P0.8 / P0.13 (inferred: each FX2's
   "configured" output, FX2 P0.7).
 - **`RH_usb_port_status_t` = `{int thisPort; int otherPort;}`**, ports numbered **1 and 2** (box index
-  0 → 1, 1 → 2), `otherPort` 0 = no second computer (read: `SL4Api 0x1e17`, `0x52ae`, `0x5355`). Which
-  index is the jack labelled "A" is not in the code (inferred: index 0 = A).
+  0 → 1, 1 → 2), `otherPort` 0 = no second computer (read: `SL4Api 0x1e17`, `0x52ae`, `0x5355`). The
+  box's two sockets are printed **"USB A"** and **"USB B"** [measured, Ben, 2026-12-04]. The one printed
+  USB B is index 1 [measured: `0x45`], so USB A is index 0 (inferred; not tested).
 - `RH_get_usb_port_status` sends `0x45`: `thisPort = [5] ? 2 : 1`, `otherPort = [6] ? (the other number)
   : 0`. On connect SL4Api sends `0x13`, then `0x45`, and feeds the reply through the same path, so the
   callback fires once at open (`HandleDeviceConnected 0x67fa`). A boot device (`0x13 [5] ≠ 0`) reports
@@ -877,8 +878,9 @@ Sixty-Eight loader `0x1009f4f86` does not fill; medium confidence):
 
 1. What drives **ARM P0.29** (48/96 kHz)? **Answered:** the SAMPLE RATE switch on the back; `0x4A`
    answers 48000 or 96000 with it, and `0x4B` reports a flip (one box, firmware 1.02).
-2. Which USB jack is port index 0 (`thisPort` 1) — "A"? **Answered in part:** the jack labelled USB B
-   is index 1 (`0x45`); port A was not tested.
+2. Which USB socket is port index 0 (`thisPort` 1)? **Answered in part:** the sockets are printed "USB A"
+   and "USB B" [measured, Ben, 2026-12-04], and the one printed USB B is index 1 (`0x45`); USB A was not
+   tested.
 3. What is **P0.20** / note `0x60` (external power? audio power?) and does thru really default to on with
    it high and off with it low? (On a box powered from USB alone, with no DC supply: off.)
 4. Thru polarity on the real box: Note On `0x5C–0x5F` = analog thru (as Rane's panel labels it) and Note
