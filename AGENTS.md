@@ -211,7 +211,9 @@ the design:
 - The community test kit (`tools/kit/`) is for testers, not a gate. It asks only the auto and guided rows of
   `docs/OPEN-QUESTIONS.md`, never writes firmware or names a firmware tool (check-package's check 6), and
   each step names its question IDs. A new question takes a row there first, then a kit step if a tester can
-  answer it safely.
+  answer it safely. `sl4kit.sh` and `sl4diag.sh` are the SL 2's shared kit body (`tools/kit/sl2kit.sh` and
+  `sl2diag.sh` there) byte for byte: only the device block between the `# ====` lines, its values and hooks,
+  is the SL 4's. Change the body in the SL 2 first, then copy it.
 - **Name channels so a reader can find them.**
   - Name a channel by the SL 4's own deck number (Deck 1–4, Aux).
   - Name a mixer channel by its position and its label ("the leftmost channel"), not "strip", and never

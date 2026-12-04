@@ -1,16 +1,17 @@
 #!/bin/bash
-# sl4kit.sh — the Rane SL 4 community test kit (docs/COMMUNITY-TESTING.md). Run by Pruebas-Rane-SL4.command,
-# from the download, with the driver installed. It answers the auto and guided rows of
-# docs/OPEN-QUESTIONS.md, by the design goals of docs/TEST-DESIGN.md:
+# The community test kit for a Rane SL box (docs/COMMUNITY-TESTING.md). Run by Pruebas-Rane-<box>.command, from
+# the download, with the driver installed. It answers the auto and guided rows of docs/OPEN-QUESTIONS.md, by
+# the design goals of docs/TEST-DESIGN.md:
 # - automatic checks first; then short steps, each a ">>>" line that leads with the instruction, with the
 #   wait and the step's id on the next line. A step nobody does is SKIPPED, with the reason;
 # - each result printed as it is found, and a summary at the end;
-# - one zip on the Desktop with the results and the diagnostic (sl4diag.sh), for a GitHub issue;
+# - one zip on the Desktop with the results and the diagnostic (the box's diag script), for a GitHub issue;
 # - English or Spanish, by the Mac's language.
 # It plays only quiet tones (-30 dBFS), never writes the box's firmware, and never starts or quits an app. It
-# sends the box only what the driver and `sl4panel status` send.
+# sends the box only what the driver and the panel's status, stream and watch send.
 #
-# SL4KIT_WAIT_S sets every wait (default 300 s); a test with no tester sets it low.
+# Everything particular to one box is in the device block below; the rest of this file is the same in every SL
+# driver's kit. <BOX>KIT_WAIT_S sets every wait (default 300 s); a test with no tester sets it low.
 set -uo pipefail
 
 # >>> ui-lang: copied verbatim into every end-user script; tools/check-package.sh compares each copy with
@@ -37,18 +38,136 @@ msg() {
 }
 # <<< ui-lang
 
+# ============================================================================================================
+# The device: everything here is particular to the SL 4.
+BOX_NAME="SL 4"                              # as printed on the box, and in its issue form's name
+BOX_SLUG=sl4                                 # in file names: rane-sl4-results-<date>.zip
+CMD_BOX=SL4                                  # in the commands' names: Instalar-Rane-SL4.command
+REPO=pepeleedj/Rane-SL4-macOS-ARM-Driver
+PANEL=/usr/local/bin/sl4panel
+DRIVER_PLIST=/Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/Info.plist
+SUBSYS=com.rane.sl4                          # the driver's log
+LOG_TAG=SL4                                  # its lines' "[SL4] "
+HOST_BUNDLE='SL4Device\.driver'              # its host process, "Core Audio Driver (SL4Device.driver)"
+USB_ID="7365 15 7365 16"                     # USB vendor and product pairs, decimal (1CC5:000F, 1CC5:0010); any one
+USB_FIRMWARE=bcdDevice                       # firmware shows as bcdDevice > 0, or "name" (a USB Product Name)
+USB_BOOT_BCD="39168"                         # a bcdDevice meaning no firmware (an updater's), if not 0: 0x9900
+SERIAL_ALL=RH.01.00                          # the serial every box has; any other is recorded only as "other"
+NEEDS=1.4.2                                  # the driver and panel with `stream`, and the log line for BOX-02
+WAIT_S=${SL4KIT_WAIT_S:-300}
+# The questions the shared steps answer (docs/OPEN-QUESTIONS.md).
+Q_MAC=SYS-01; Q_HOST=SYS-04; Q_USB="USB-03 USB-04"; Q_STREAM=FMT-01; Q_TONE="USB-02 SYS-01"; Q_INSTALLER=SYS-05
+Q_PAD=FMT-01                                 # the capture pad byte's question; empty if the box's samples have none
+NOT_ASKED="PORT-01 to PORT-04 (two computers), FW-02 to FW-06 (firmware updates)"
+CONNECT_EN="Connect the SL 4 to this Mac by USB."
+CONNECT_ES="Conecta la SL 4 a este Mac por USB."
+TONE_PAIR=1                                  # the panel's stream output for the tone
+TONE_EN="Bring up the mixer channel for the SL 4's Deck 1 output: a quiet tone is playing there. Type y if you hear it, n if not."
+TONE_ES="Sube el canal del mezclador de la salida Deck 1 de la SL 4: ahí suena un tono suave. Escribe s si lo oyes, n si no."
+# The steps skipped when no box is connected, with the questions they answer.
+NO_BOX_STEPS=("auto.usb USB-03 USB-04" "auto.status FW-01 USB-01 BOX-01" "auto.stream FMT-01" "guided.socket USB-01"
+              "guided.power BOX-01" "guided.tone USB-02 SYS-01" "guided.phonocd BOX-02" "guided.serato SERATO-01"
+              "special.usb_a USB-01 USB-02")
+# The summary's configuration fields for this box.
+device_config() { printf 'firmware %s, USB port %s, %s link, USB hubs %s, %s Hz' "${CFG_FW:-?}" "${CFG_PORT:-?}" "${CFG_LINK:-?}" "${CFG_HUBS:-?}" "${CFG_RATE:-?}"; }
+box_rate() { field 'Box Rate' | grep -oE '^[0-9]+'; }
+rate_is_not() { local r; r=$(box_rate); [ -n "$r" ] && [ "$r" != "$1" ]; }
+rate_is() { [ "$(box_rate)" = "$1" ]; }
+port_is() { [ "$(field 'USB Port')" = "$1" ]; }
+# The box's own automatic checks, after auto.usb: its status, its USB port and the state dump's note 0x60.
+device_auto() {
+    CFG_FW=$(field 'Firmware Ver'); CFG_PORT=$(field 'USB Port'); CFG_RATE=$(box_rate); CFG_HUBS=$(field 'USB Hubs' | awk '{ print $1 }')
+    N60=$(field 'Note 0x60')
+    record DONE auto.status "FW-01 USB-01 BOX-01" "firmware ${CFG_FW:-not known}, USB port ${CFG_PORT:-not known}, note 0x60 ${N60:-not known}, rate ${CFG_RATE:-not known} Hz"
+}
+# The box's own guided steps, after the tone: a PHONO / CD flip (BOX-02, straight after the tone, whose
+# channel it turns down), the USB socket (USB-01), the power supply (BOX-01), and Serato DJ Pro 2.5.5 across
+# the SAMPLE RATE switch (SERATO-01).
+device_guided() {
+    if [ $NEW = 1 ]; then
+        t0=$(now)
+        ask guided.phonocd "Turn that mixer channel down, then flip Deck 1's PHONO / CD switch and back. Type y when you have, or n to skip." \
+            "Baja ese canal del mezclador y mueve el interruptor PHONO / CD del Deck 1 y vuelve a ponerlo. Escribe s cuando lo hayas hecho, o n para saltar."
+        if [ "$ANSWER" = yes ]; then
+            sleep 1
+            new=$(log_since "$t0" "type the driver doesn't know" | tr '\n' ' ')
+            record DONE guided.phonocd BOX-02 "flipped; reports of an unknown type: ${new:-none}"
+        else
+            record SKIP guided.phonocd BOX-02 "not flipped"
+        fi
+    else
+        record SKIP guided.phonocd BOX-02 "the installed driver ($DRV_VER) logs no unknown reports: it needs $NEEDS"
+    fi
+
+    ask guided.socket "Which socket is the USB cable in: USB A or USB B? Type A or B." \
+        "¿En qué conector está el cable USB: USB A o USB B? Escribe A o B."
+    case "$ANSWER" in a | b) SOCKET=$(printf '%s' "$ANSWER" | tr a-z A-Z)
+        record DONE guided.socket USB-01 "tester: socket printed USB $SOCKET; the box reports port ${CFG_PORT:-not known}" ;;
+        *) SOCKET=; record SKIP guided.socket USB-01 "no answer" ;; esac
+
+    ask guided.power "Is a power supply plugged into the SL 4? Type y or n." \
+        "¿Hay una fuente de alimentación enchufada a la SL 4? Escribe s o n."
+    case "$ANSWER" in yes | no) record DONE guided.power BOX-01 "power supply: $ANSWER; note 0x60 ${N60:-not known}" ;;
+        *) record SKIP guided.power BOX-01 "no answer" ;; esac
+
+    local ver r0 back held
+    ver=$(plutil -extract CFBundleShortVersionString raw -o - "/Applications/Serato DJ Pro.app/Contents/Info.plist" 2>/dev/null)
+    if [ "$ver" != 2.5.5 ]; then record SKIP guided.serato SERATO-01 "Serato DJ Pro 2.5.5 isn't installed"; return; fi
+    ask guided.serato "Is Serato DJ Pro 2.5.5 open and playing through the SL 4 right now? Type y or n." \
+        "¿Está Serato DJ Pro 2.5.5 abierto y sonando por la SL 4 ahora mismo? Escribe s o n."
+    if [ "$ANSWER" != yes ]; then record SKIP guided.serato SERATO-01 "Serato not playing through the SL 4"; return; fi
+    r0=$(box_rate); t0=$(now)
+    act guided.serato.flip "$WAIT_S" change "Move the SAMPLE RATE switch, on the back of the SL 4, to the other side." \
+        "Mueve el interruptor SAMPLE RATE, en la parte trasera de la SL 4, al otro lado."
+    if ! wait_until "$WAIT_S" rate_is_not "$r0"; then
+        record SKIP guided.serato SERATO-01 "the SAMPLE RATE switch didn't move within ${WAIT_S} s"; return
+    fi
+    act guided.serato.back "$WAIT_S" change "Wait 10 seconds, then move the SAMPLE RATE switch back." \
+        "Espera 10 segundos y vuelve a poner el interruptor SAMPLE RATE como estaba."
+    back=moved; wait_until "$WAIT_S" rate_is "$r0" || back="not moved back"
+    ask guided.serato.seen "Did Serato show its sample-rate message each time, and carry on playing cleanly? Type y or n." \
+        "¿Mostró Serato su mensaje de frecuencia de muestreo cada vez, y siguió sonando bien? Escribe s o n."
+    held=$(log_since "$t0" 'Stream start held' | wc -l | tr -d ' ')
+    case "$ANSWER" in yes | no) record DONE guided.serato SERATO-01 "from $r0 Hz and $back; Serato followed each time: $ANSWER; driver held the restart $held times" ;;
+        *) record SKIP guided.serato SERATO-01 "no answer (switch $back; driver held the restart $held times)" ;; esac
+}
+# The box's optional special steps: the socket printed USB A (USB-01, USB-02), and Rane's own control panel
+# on an Intel Mac (SYS-03).
+device_special() {
+    if [ "${CFG_PORT:-}" = B ] && [ $NEW = 1 ]; then
+        act special.usb_a "$WAIT_S" change "Optional: move the USB cable from USB B to USB A. Or type n to skip." \
+            "Opcional: pasa el cable USB de USB B a USB A. O escribe n para saltar."
+        wait_until "$WAIT_S" port_is A
+        case $? in
+            0) CFG_PORT=A
+               record DONE special.usb_a "USB-01 USB-02" "moved to the socket printed USB A; the box reports port A"
+               tone_step guided.tone.usb_a "USB-02" ;;
+            2) record SKIP special.usb_a "USB-01 USB-02" "skipped" ;;
+            *) record SKIP special.usb_a "USB-01 USB-02" "not moved within ${WAIT_S} s" ;;
+        esac
+    elif [ "${CFG_PORT:-}" = A ]; then
+        record DONE special.usb_a "USB-01 USB-02" "already on port A (see guided.socket and guided.tone)"
+    else
+        record SKIP special.usb_a "USB-01 USB-02" "the box's port isn't known, or the driver is older than $NEEDS"
+    fi
+    if [ "$(uname -m)" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]; then
+        ask special.intel_panel "Optional, if you have Rane's own SL 4 control panel: open it. Does it show the SL 4, and do its THRU switches work? Type y or n, or just press Enter to skip." \
+            "Opcional, si tienes el panel de control de Rane para la SL 4: ábrelo. ¿Muestra la SL 4, y funcionan sus interruptores THRU? Escribe s o n, o pulsa Enter para saltar."
+        case "$ANSWER" in yes | no) record DONE special.intel_panel SYS-03 "tester: $ANSWER" ;; *) record SKIP special.intel_panel SYS-03 "no answer" ;; esac
+    else
+        record SKIP special.intel_panel SYS-03 "not an Intel Mac"
+    fi
+}
+# ============================================================================================================
+
 KIT_VERSION=@VERSION@
 HERE=$(cd "$(dirname "$0")" && pwd)
 # The package stamps its version in; run from a checkout, it is VERSION's.
 case $KIT_VERSION in @*@) KIT_VERSION=$(tr -d '[:space:]' < "$HERE/../../VERSION" 2>/dev/null || echo unknown) ;; esac
-NEEDS=1.4.2                     # the driver and sl4panel this kit needs for `sl4panel stream` and BOX-02
-WAIT_S=${SL4KIT_WAIT_S:-300}
-PANEL=/usr/local/bin/sl4panel
-DRIVER_PLIST=/Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/Info.plist
 STAMP=$(date '+%Y-%m-%d-%H%M%S')
 START=$(date '+%Y-%m-%d %H:%M:%S')
-NAME=rane-sl4-results-$STAMP
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/rane-sl4-kit.XXXXXX") || exit 1
+NAME=rane-$BOX_SLUG-results-$STAMP
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/rane-$BOX_SLUG-kit.XXXXXX") || exit 1
 OUT=$WORK/$NAME
 mkdir -p "$OUT"
 RES=$OUT/results.txt
@@ -73,13 +192,16 @@ act() {
     fi
 }
 # ask <id> <EN> <ES>: ANSWER becomes the tester's first word, in lower case: y or n (s, si, sí and no in
-# Spanish), A or B; empty if they only pressed Enter or nothing came in time.
+# Spanish), A or B; ANSWER_ALL every word, in lower case. Both empty if they only pressed Enter or nothing
+# came in time.
 ANSWER=
+ANSWER_ALL=
 ask() {
     act "$1" "$WAIT_S" answer "$2" "$3"
     ANSWER=
     read -r -t "$WAIT_S" ANSWER || ANSWER=
-    ANSWER=$(printf '%s' "$ANSWER" | tr '[:upper:]' '[:lower:]' | awk '{ print $1 }')
+    ANSWER_ALL=$(printf '%s' "$ANSWER" | tr '[:upper:]' '[:lower:]' | tr -s ' ' | sed 's/^ //; s/ $//')
+    ANSWER=$(printf '%s' "$ANSWER_ALL" | awk '{ print $1 }')
     case "$ANSWER" in y | yes | s | si | sí | sÍ) ANSWER=yes ;; n | no) ANSWER=no ;; esac
 }
 # wait_until <seconds> <command...>: until the command succeeds, checked each second. 0 when it did, 1 when
@@ -101,20 +223,22 @@ ver_ge() {   # <a> <b>: a is b or later (x.y.z)
     awk -v a="$1" -v b="$2" 'BEGIN { split(a, x, "."); split(b, y, ".")
         for (i = 1; i <= 3; i++) { if (x[i] + 0 > y[i] + 0) exit 0; if (x[i] + 0 < y[i] + 0) exit 1 } exit 0 }'
 }
-# The box on USB with its firmware running (1CC5:000F = 7365:15, or 0010 = 16; bcdDevice not 0x9900).
+running() { pgrep -x "$1" >/dev/null 2>&1; }
+not_running() { ! running "$1"; }
+# The box on USB with its firmware running, from the USB registry: by bcdDevice > 0, or (USB_FIRMWARE=name)
+# by a USB Product Name; never with bcdDevice USB_BOOT_BCD. Any of USB_ID's vendor and product pairs.
 on_usb() {
-    ioreg -p IOUSB -l -w0 2>/dev/null | awk '/\+-o /{ v = 0; p = 0; b = -1 } /"idVendor" = /{ v = $NF }
-        /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF } v == 7365 && (p == 15 || p == 16) && b > 0 && b != 39168 { f = 1 } END { exit !f }'
+    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID" -v fw="$USB_FIRMWARE" -v boot="$USB_BOOT_BCD" '
+        BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
+        /\+-o /{ v = 0; p = 0; b = -1; n = 0 }
+        /"idVendor" = /{ v = $NF } /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF } /"USB Product Name" = /{ n = 1 }
+        ((v " " p) in want) && (fw == "name" ? n : b > 0) && (boot == "" || b != boot + 0) { f = 1 } END { exit !f }'
 }
 status() { "$PANEL" status 2>/dev/null; }
 field() { status | sed -nE "s/^  $1 *: //p" | head -1; }
-box_rate() { field 'Box Rate' | grep -oE '^[0-9]+'; }
-rate_is_not() { local r; r=$(box_rate); [ -n "$r" ] && [ "$r" != "$1" ]; }
-rate_is() { [ "$(box_rate)" = "$1" ]; }
-port_is() { [ "$(field 'USB Port')" = "$1" ]; }
 log_since() {   # <start> <pattern>: the driver's log lines since then that match
-    /usr/bin/log show --start "$1" --style compact --predicate 'subsystem == "com.rane.sl4"' 2>/dev/null \
-        | grep -E "$2" | sed -E 's/.*\[SL4\] //'
+    /usr/bin/log show --start "$1" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null \
+        | grep -E "$2" | sed -E "s/.*\\[$LOG_TAG\\] //"
 }
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 stop_bg() { if [ -n "$BG" ]; then kill -INT "$BG" 2>/dev/null; wait "$BG" 2>/dev/null; BG=; fi; }
@@ -131,20 +255,20 @@ finish() {
         printf 'Done: %s   Failed: %s   Skipped: %s\n' "${done:-0}" "${fail:-0}" "${skip:-0}"
         if [ "${fail:-0}" != 0 ]; then printf 'Failed:\n'; awk -F'\t' '$1 == "FAIL" { print "  " $2 ": " $4 }' "$RES"; fi
         if [ "${skip:-0}" != 0 ]; then printf 'Skipped:\n'; awk -F'\t' '$1 == "SKIP" { print "  " $2 ": " $4 }' "$RES"; fi
-        printf 'Not asked (special setups or unsafe): PORT-01 to PORT-04 (two computers), FW-02 to FW-06 (firmware updates)\n'
-        printf 'Configuration: SL 4, firmware %s, USB port %s, %s link, USB hubs %s, %s Hz; driver %s, kit %s; macOS %s (%s), %s, %s\n' \
-            "${CFG_FW:-?}" "${CFG_PORT:-?}" "${CFG_LINK:-?}" "${CFG_HUBS:-?}" "${CFG_RATE:-?}" "${DRV_VER:-none}" "$KIT_VERSION" \
-            "$(sw_vers -productVersion)" "$(sw_vers -buildVersion)" "$(uname -m)" "$(sysctl -n hw.model 2>/dev/null)"
+        printf 'Not asked (special setups or unsafe): %s\n' "$NOT_ASKED"
+        printf 'Configuration: %s, %s; driver %s, kit %s; macOS %s (%s), %s, %s\n' "$BOX_NAME" "$(device_config)" \
+            "${DRV_VER:-none}" "$KIT_VERSION" "$(sw_vers -productVersion)" "$(sw_vers -buildVersion)" "$(uname -m)" \
+            "$(sysctl -n hw.model 2>/dev/null)"
     } | tee -a "$RES"
     echo ""
     msg "Collecting the diagnostic for the results..." "Recogiendo el diagnóstico para los resultados..."
-    bash "$HERE/sl4diag.sh" --out "$OUT" --since "$START" > /dev/null
+    bash "$HERE/${BOX_SLUG}diag.sh" --out "$OUT" --since "$START" > /dev/null
     local zip="$HOME/Desktop/$NAME.zip"
     if (cd "$WORK" && zip -qr "$zip" "$NAME"); then
         msg "Your results: $zip" "Tus resultados: $zip"
-        msg "Attach that zip to a new issue (the \"SL 4 test results\" form):" "Adjunta ese zip a un issue nuevo (el formulario \"SL 4 test results\"):"
-        msg "  https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues/new/choose" \
-            "  https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues/new/choose"
+        msg "Attach that zip to a new issue (the \"$BOX_NAME test results\" form):" \
+            "Adjunta ese zip a un issue nuevo (el formulario \"$BOX_NAME test results\"):"
+        msg "  https://github.com/$REPO/issues/new/choose" "  https://github.com/$REPO/issues/new/choose"
         rm -rf "${WORK:?}"
     else
         msg "The zip couldn't be written; the results are in $OUT" "No se pudo escribir el zip; los resultados están en $OUT"
@@ -157,71 +281,69 @@ trap 'echo ""; msg "Stopped: writing the results so far." "Detenido: escribiendo
 # ---------------------------------------------------------------------------- automatic checks
 
 msg "== Automatic checks (nothing to do yet)" "== Comprobaciones automáticas (aún no hay que hacer nada)"
-record DONE auto.mac SYS-01 "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m), $(sysctl -n hw.model 2>/dev/null)"
+record DONE auto.mac "$Q_MAC" "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m), $(sysctl -n hw.model 2>/dev/null)"
 
 DRV_VER=$(plutil -extract CFBundleVersion raw -o - "$DRIVER_PLIST" 2>/dev/null)
 PANEL_VER=$("$PANEL" --version 2>/dev/null | awk '{ print $2 }')
 if [ -z "$DRV_VER" ] || [ -z "$PANEL_VER" ]; then
     record SKIP auto.driver - "the driver isn't installed"
-    msg "Install the driver first (Instalar-Rane-SL4.command), then run this again." \
-        "Instala antes el driver (Instalar-Rane-SL4.command) y vuelve a ejecutar esto."
+    msg "Install the driver first (Instalar-Rane-$CMD_BOX.command), then run this again." \
+        "Instala antes el driver (Instalar-Rane-$CMD_BOX.command) y vuelve a ejecutar esto."
     finish
 fi
-record DONE auto.driver - "driver $DRV_VER, sl4panel $PANEL_VER, kit $KIT_VERSION"
+record DONE auto.driver - "driver $DRV_VER, panel $PANEL_VER, kit $KIT_VERSION"
 NEW=0
 ver_ge "$DRV_VER" "$NEEDS" && ver_ge "$PANEL_VER" "$NEEDS" && NEW=1
 
-if pgrep -f '^Core Audio Driver \(SL4Device\.driver\)$' >/dev/null 2>&1; then h="its own host process"
+if pgrep -f "^Core Audio Driver \\($HOST_BUNDLE\\)\$" >/dev/null 2>&1; then h="its own host process"
 elif pgrep -f '^Core Audio Driver \(' >/dev/null 2>&1; then h="no host process of its own (other drivers have one)"
 else h="no driver host processes at all"; fi
-record DONE auto.host SYS-04 "coreaudiod runs the driver in $h"
+record DONE auto.host "$Q_HOST" "coreaudiod runs the driver in $h"
 
 if ! on_usb; then
     echo ""
-    act phys.connect "$WAIT_S" change "Connect the SL 4 to this Mac by USB." \
-        "Conecta la SL 4 a este Mac por USB."
+    act phys.connect "$WAIT_S" change "$CONNECT_EN" "$CONNECT_ES"
     if ! wait_until "$WAIT_S" on_usb; then
-        record SKIP phys.connect - "no SL 4 seen on USB within ${WAIT_S} s"
-        for s in "auto.usb USB-03 USB-04" "auto.status FW-01 USB-01 BOX-01" "auto.stream FMT-01" "guided.socket USB-01" \
-                 "guided.power BOX-01" "guided.tone USB-02 SYS-01" "guided.phonocd BOX-02" "guided.serato SERATO-01" \
-                 "special.usb_a USB-01 USB-02"; do
-            record SKIP "${s%% *}" "${s#* }" "no SL 4 connected"
-        done
+        record SKIP phys.connect - "no $BOX_NAME seen on USB within ${WAIT_S} s"
+        for s in "${NO_BOX_STEPS[@]}"; do record SKIP "${s%% *}" "${s#* }" "no $BOX_NAME connected"; done
         ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Enter if you don't remember." \
             "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Enter si no te acuerdas."
-        case "$ANSWER" in yes | no) record DONE guided.installer SYS-05 "tester: $ANSWER" ;; *) record SKIP guided.installer SYS-05 "no answer" ;; esac
+        case "$ANSWER" in yes | no) record DONE guided.installer "$Q_INSTALLER" "tester: $ANSWER" ;; *) record SKIP guided.installer "$Q_INSTALLER" "no answer" ;; esac
         finish
     fi
     sleep 3   # the driver opens the box
 fi
 
-# The box's USB identity and link, from the registry; the serial only as RH.01.00 or other.
-ID=$(ioreg -p IOUSB -l -w0 2>/dev/null | awk '
-    /\+-o / { if (v == 7365 && (p == 15 || p == 16)) { found = 1; exit } v = 0; p = 0; b = ""; prod = ""; ser = ""; sp = "" }
+# The box's USB identity and link, from the registry; the serial only as SERIAL_ALL or other.
+ID=$(ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID" -v all="$SERIAL_ALL" '
+    BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
+    /\+-o / { if ((v " " p) in want) { found = 1; exit } v = 0; p = 0; b = ""; prod = ""; ser = ""; sp = "" }
     /"idVendor" = / { v = $NF } /"idProduct" = / { p = $NF } /"bcdDevice" = / { b = $NF }
     /"(USB Product Name|kUSBProductString)" = / { prod = $0; sub(/.*= /, "", prod) }
-    /"(USB Serial Number|kUSBSerialNumberString)" = / { ser = $0; sub(/.*= /, "", ser); ser = (ser == "\"RH.01.00\"") ? "RH.01.00" : "other" }
+    /"(USB Serial Number|kUSBSerialNumberString)" = / { ser = $0; sub(/.*= /, "", ser); ser = (ser == "\"" all "\"") ? all : "other" }
     /"Device Speed" = / { sp = $NF }
-    END { if (found || (v == 7365 && (p == 15 || p == 16))) printf "product ID %d, bcdDevice 0x%04x, product %s, serial %s, registry speed %s", p, b, prod, ser, sp }')
+    END { if (found || ((v " " p) in want)) printf "product ID %d, bcdDevice 0x%04x, product %s, serial %s, registry speed %s", p, b, prod, ser, sp }')
 CFG_LINK=$(field 'USB Link')
-record DONE auto.usb "USB-03 USB-04" "${ID:-not found in the registry}; the box's link (0x0a): ${CFG_LINK:-not known}"
+record DONE auto.usb "$Q_USB" "${ID:-not found in the registry}; the box's link (0x0a): ${CFG_LINK:-not known}"
 
-CFG_FW=$(field 'Firmware Ver'); CFG_PORT=$(field 'USB Port'); CFG_RATE=$(box_rate); CFG_HUBS=$(field 'USB Hubs' | awk '{ print $1 }')
-N60=$(field 'Note 0x60')
-record DONE auto.status "FW-01 USB-01 BOX-01" "firmware ${CFG_FW:-not known}, USB port ${CFG_PORT:-not known}, note 0x60 ${N60:-not known}, rate ${CFG_RATE:-not known} Hz"
+device_auto
 
 if [ $NEW = 1 ]; then
     t0=$(now)
     if "$PANEL" stream 10 > "$OUT/stream-silence.txt" 2>&1; then
-        record DONE auto.stream FMT-01 "10 s of silence through the driver; $(tail -1 "$OUT/stream-silence.txt")"
+        record DONE auto.stream "$Q_STREAM" "10 s of silence through the driver; $(tail -1 "$OUT/stream-silence.txt")"
     else
-        record FAIL auto.stream FMT-01 "the stream didn't run: $(tail -1 "$OUT/stream-silence.txt")"
+        record FAIL auto.stream "$Q_STREAM" "the stream didn't run: $(tail -1 "$OUT/stream-silence.txt")"
     fi
-    sleep 2
-    pad=$(log_since "$t0" 'non-zero pad byte' | tail -1)
-    record DONE auto.padbyte FMT-01 "${pad:-no capture sample had a non-zero pad byte}"
+    # The capture pad byte, if the box's samples have one: the driver logs one line at the stream's stop if
+    # any sample's pad byte wasn't 0.
+    if [ -n "$Q_PAD" ]; then
+        sleep 2
+        pad=$(log_since "$t0" 'non-zero pad byte' | tail -1)
+        record DONE auto.padbyte "$Q_PAD" "${pad:-no capture sample had a non-zero pad byte}"
+    fi
 else
-    record SKIP auto.stream FMT-01 "the installed driver ($DRV_VER) is older than $NEEDS: install this download's driver"
+    record SKIP auto.stream "$Q_STREAM" "the installed driver ($DRV_VER) is older than $NEEDS: install this download's driver"
 fi
 
 # ---------------------------------------------------------------------------- steps for the tester
@@ -230,105 +352,30 @@ echo ""
 msg "== A few steps for you. Each one waits; press Enter without typing anything to skip a question." \
     "== Unos pasos para ti. Cada uno espera; pulsa Enter sin escribir nada para saltar una pregunta."
 
-ask guided.socket "Which socket is the USB cable in: USB A or USB B? Type A or B." \
-    "¿En qué conector está el cable USB: USB A o USB B? Escribe A o B."
-case "$ANSWER" in a | b) SOCKET=$(printf '%s' "$ANSWER" | tr a-z A-Z)
-    record DONE guided.socket USB-01 "tester: socket printed USB $SOCKET; the box reports port ${CFG_PORT:-not known}" ;;
-    *) SOCKET=; record SKIP guided.socket USB-01 "no answer" ;; esac
-
-ask guided.power "Is a power supply plugged into the SL 4? Type y or n." \
-    "¿Hay una fuente de alimentación enchufada a la SL 4? Escribe s o n."
-case "$ANSWER" in yes | no) record DONE guided.power BOX-01 "power supply: $ANSWER; note 0x60 ${N60:-not known}" ;;
-    *) record SKIP guided.power BOX-01 "no answer" ;; esac
-
 tone_step() {   # <step id> <question IDs>
-    "$PANEL" stream "$WAIT_S" 1 > "$OUT/$1.txt" 2>&1 &
+    "$PANEL" stream "$WAIT_S" "$TONE_PAIR" > "$OUT/$1.txt" 2>&1 &
     BG=$!
-    ask "$1" "Bring up the mixer channel for the SL 4's Deck 1 output: a quiet tone is playing there. Type y if you hear it, n if not." \
-        "Sube el canal del mezclador de la salida Deck 1 de la SL 4: ahí suena un tono suave. Escribe s si lo oyes, n si no."
+    ask "$1" "$TONE_EN" "$TONE_ES"
     local a=$ANSWER rc
     kill -INT "$BG" 2>/dev/null; wait "$BG"; rc=$?; BG=
     if [ "$rc" != 0 ] && [ "$rc" != 130 ]; then
         record FAIL "$1" "$2" "the tone's stream stopped: $(tail -1 "$OUT/$1.txt")"
     elif [ "$a" = yes ] || [ "$a" = no ]; then
-        record DONE "$1" "$2" "heard the tone on Deck 1's output: $a; port ${CFG_PORT:-not known}"
+        record DONE "$1" "$2" "heard the tone: $a"
     else
         record SKIP "$1" "$2" "no answer"
     fi
 }
-if [ $NEW = 1 ]; then tone_step guided.tone "USB-02 SYS-01"; else record SKIP guided.tone "USB-02 SYS-01" "the installed driver is older than $NEEDS"; fi
+if [ $NEW = 1 ]; then tone_step guided.tone "$Q_TONE"; else record SKIP guided.tone "$Q_TONE" "the installed driver is older than $NEEDS"; fi
 
-if [ $NEW = 1 ]; then
-    t0=$(now)
-    ask guided.phonocd "Turn that mixer channel down, then flip Deck 1's PHONO / CD switch and back. Type y when you have, or n to skip." \
-        "Baja ese canal del mezclador y mueve el interruptor PHONO / CD del Deck 1 y vuelve a ponerlo. Escribe s cuando lo hayas hecho, o n para saltar."
-    if [ "$ANSWER" = yes ]; then
-        sleep 1
-        new=$(log_since "$t0" "type the driver doesn't know" | tr '\n' ' ')
-        record DONE guided.phonocd BOX-02 "flipped; reports of an unknown type: ${new:-none}"
-    else
-        record SKIP guided.phonocd BOX-02 "not flipped"
-    fi
-else
-    record SKIP guided.phonocd BOX-02 "the installed driver ($DRV_VER) logs no unknown reports: it needs $NEEDS"
-fi
-
-SERATO_VER=$(plutil -extract CFBundleShortVersionString raw -o - "/Applications/Serato DJ Pro.app/Contents/Info.plist" 2>/dev/null)
-if [ "$SERATO_VER" != 2.5.5 ]; then
-    record SKIP guided.serato SERATO-01 "Serato DJ Pro 2.5.5 isn't installed"
-else
-    ask guided.serato "Is Serato DJ Pro 2.5.5 open and playing through the SL 4 right now? Type y or n." \
-        "¿Está Serato DJ Pro 2.5.5 abierto y sonando por la SL 4 ahora mismo? Escribe s o n."
-    if [ "$ANSWER" != yes ]; then
-        record SKIP guided.serato SERATO-01 "Serato not playing through the SL 4"
-    else
-        r0=$(box_rate); t0=$(now)
-        act guided.serato.flip "$WAIT_S" change "Move the SAMPLE RATE switch, on the back of the SL 4, to the other side." \
-            "Mueve el interruptor SAMPLE RATE, en la parte trasera de la SL 4, al otro lado."
-        if ! wait_until "$WAIT_S" rate_is_not "$r0"; then
-            record SKIP guided.serato SERATO-01 "the SAMPLE RATE switch didn't move within ${WAIT_S} s"
-        else
-            act guided.serato.back "$WAIT_S" change "Wait 10 seconds, then move the SAMPLE RATE switch back." \
-                "Espera 10 segundos y vuelve a poner el interruptor SAMPLE RATE como estaba."
-            back=moved; wait_until "$WAIT_S" rate_is "$r0" || back="not moved back"
-            ask guided.serato.seen "Did Serato show its sample-rate message each time, and carry on playing cleanly? Type y or n." \
-                "¿Mostró Serato su mensaje de frecuencia de muestreo cada vez, y siguió sonando bien? Escribe s o n."
-            held=$(log_since "$t0" 'Stream start held' | wc -l | tr -d ' ')
-            case "$ANSWER" in yes | no) record DONE guided.serato SERATO-01 "from $r0 Hz and $back; Serato followed each time: $ANSWER; driver held the restart $held times" ;;
-                *) record SKIP guided.serato SERATO-01 "no answer (switch $back; driver held the restart $held times)" ;; esac
-        fi
-    fi
-fi
+device_guided
 
 ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Enter if you don't remember." \
     "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Enter si no te acuerdas."
-case "$ANSWER" in yes | no) record DONE guided.installer SYS-05 "tester: $ANSWER" ;; *) record SKIP guided.installer SYS-05 "no answer" ;; esac
+case "$ANSWER" in yes | no) record DONE guided.installer "$Q_INSTALLER" "tester: $ANSWER" ;; *) record SKIP guided.installer "$Q_INSTALLER" "no answer" ;; esac
 
 # ---------------------------------------------------------------------------- optional: special setups
 
-if [ "${CFG_PORT:-}" = B ] && [ $NEW = 1 ]; then
-    act special.usb_a "$WAIT_S" change "Optional: move the USB cable from USB B to USB A. Or type n to skip." \
-        "Opcional: pasa el cable USB de USB B a USB A. O escribe n para saltar."
-    wait_until "$WAIT_S" port_is A
-    case $? in
-        0) CFG_PORT=A
-           record DONE special.usb_a "USB-01 USB-02" "moved to the socket printed USB A; the box reports port A"
-           tone_step guided.tone.usb_a "USB-02" ;;
-        2) record SKIP special.usb_a "USB-01 USB-02" "skipped" ;;
-        *) record SKIP special.usb_a "USB-01 USB-02" "not moved within ${WAIT_S} s" ;;
-    esac
-elif [ "${CFG_PORT:-}" = A ]; then
-    record DONE special.usb_a "USB-01 USB-02" "already on port A (see guided.socket and guided.tone)"
-else
-    record SKIP special.usb_a "USB-01 USB-02" "the box's port isn't known, or the driver is older than $NEEDS"
-fi
-
-if [ "$(uname -m)" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]; then
-    ask special.intel_panel "Optional, if you have Rane's own SL 4 control panel: open it. Does it show the SL 4, and do its THRU switches work? Type y or n, or just press Enter to skip." \
-        "Opcional, si tienes el panel de control de Rane para la SL 4: ábrelo. ¿Muestra la SL 4, y funcionan sus interruptores THRU? Escribe s o n, o pulsa Enter para saltar."
-    case "$ANSWER" in yes | no) record DONE special.intel_panel SYS-03 "tester: $ANSWER" ;; *) record SKIP special.intel_panel SYS-03 "no answer" ;; esac
-else
-    record SKIP special.intel_panel SYS-03 "not an Intel Mac"
-fi
+device_special
 
 finish

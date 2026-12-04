@@ -1,16 +1,18 @@
 #!/bin/bash
-# sl4diag.sh [--out DIR] [--stdout] [--since TIME] | --help — the Rane SL 4 diagnostic (docs/COMMUNITY-TESTING.md): one
-# plain-text file, rane-sl4-diagnostic-<date>-<time>.txt, on the Desktop, for a tester to read and attach to
-# a GitHub issue. Run by Diagnostico-Rane-SL4.command, and by the test kit (sl4kit.sh), from the download.
+# <box>diag.sh [--out DIR] [--stdout] [--since TIME] | --help — the diagnostic for a Rane SL box
+# (docs/COMMUNITY-TESTING.md): one plain-text file, rane-<box>-diagnostic-<date>-<time>.txt, on the Desktop, for
+# a tester to read and attach to a GitHub issue. Run by Diagnostico-Rane-<box>.command, and by the test kit,
+# from the download.
 #
-# It needs no sudo. It sends the box nothing but the queries `sl4panel status` makes (the driver's status,
+# It needs no sudo. It sends the box nothing but the queries the panel's status makes (the driver's status,
 # and the box's rate). It collects: macOS, Apple silicon or Intel, the Mac's model identifier; this driver's
-# version and which of its files and of Rane's own SL 4 components are installed; for the SL 4 only (vendor
-# 0x1cc5, product 0x000f or 0x0010): product ID, bcdDevice, strings, link speed and its interfaces; sl4panel
-# status; whether coreaudiod runs the driver in a host process of its own; Serato DJ Pro's version; and the
-# driver's log for the last 30 minutes, or since --since (subsystem com.rane.sl4 only).
+# version and which of its files and of Rane's own components for the box are installed; for the box only (its
+# USB vendor and product): product ID, bcdDevice, strings, link speed and its interfaces; the panel's status;
+# whether coreaudiod runs the driver in a host process of its own; Serato DJ Pro's version; and the driver's
+# log for the last 30 minutes, or since --since (its subsystem only).
 # It never collects user or host names, anything from the home folder (paths become ~), serial numbers (the
-# box's is only "RH.01.00" or "other"), other devices' names, network details, or any app's files.
+# box's is only the one every box has, or "other"), other devices' names, network details, or any app's files.
+# Everything particular to one box is in the device block below; the rest is the same in every SL driver's.
 #
 #   --out DIR    write the file in DIR (default: the Desktop)
 #   --stdout     print the report instead of writing a file
@@ -41,23 +43,39 @@ msg() {
 }
 # <<< ui-lang
 
+# ============================================================================================================
+# The device: everything here is particular to the SL 4.
+BOX_NAME="SL 4"
+BOX_SLUG=sl4
+PANEL_NAME=sl4panel
+DRIVER=/Library/Audio/Plug-Ins/HAL/SL4Device.driver
+SUBSYS=com.rane.sl4
+HOST_BUNDLE='SL4Device\.driver'
+USB_ID="7365 15 7365 16"                     # USB vendor and product pairs, decimal (1CC5:000F, 1CC5:0010)
+SERIAL_ALL=RH.01.00                          # the serial every box has; any other becomes "other"
+# This driver's files (with the panel and the other tools, /usr/local/bin/sl4*).
+OURS=("$DRIVER" "/Library/Frameworks/SL4Api.framework" "/Library/Extensions/SL4.10.9.kext" "/Applications/SL 4 Control Panel.app")
+# Rane's own components for the box: what the package's preinstall removes.
+RANES=("/Library/LaunchDaemons/com.rane.sl4.daemon.plist" "/Library/PrivilegedHelperTools/SL4SettingsService"
+       "/Library/PreferencePanes/SL 4 Audio Control Panel.prefPane")
+# ============================================================================================================
+
 OUTDIR="$HOME/Desktop"
 TO_STDOUT=0
 SINCE=
 while [ $# -gt 0 ]; do
     case "$1" in
-        --out) [ $# -ge 2 ] || { msg "sl4diag: --out needs a folder" "sl4diag: --out necesita una carpeta"; exit 2; }; OUTDIR=$2; shift ;;
+        --out) [ $# -ge 2 ] || { msg "${BOX_SLUG}diag: --out needs a folder" "${BOX_SLUG}diag: --out necesita una carpeta"; exit 2; }; OUTDIR=$2; shift ;;
         --stdout) TO_STDOUT=1 ;;
-        --since) [ $# -ge 2 ] || { msg "sl4diag: --since needs a time" "sl4diag: --since necesita una hora"; exit 2; }; SINCE=$2; shift ;;
+        --since) [ $# -ge 2 ] || { msg "${BOX_SLUG}diag: --since needs a time" "${BOX_SLUG}diag: --since necesita una hora"; exit 2; }; SINCE=$2; shift ;;
         --help | -h) sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) msg "usage: sl4diag.sh [--out DIR] [--stdout] [--since TIME] | --help" \
-               "uso: sl4diag.sh [--out CARPETA] [--stdout] [--since HORA] | --help"; exit 2 ;;
+        *) msg "usage: ${BOX_SLUG}diag.sh [--out DIR] [--stdout] [--since TIME] | --help" \
+               "uso: ${BOX_SLUG}diag.sh [--out CARPETA] [--stdout] [--since HORA] | --help"; exit 2 ;;
     esac
     shift
 done
 
 TOOLS=/usr/local/bin
-DRIVER=/Library/Audio/Plug-Ins/HAL/SL4Device.driver
 
 # ---------------------------------------------------------------------------- the probes
 
@@ -67,7 +85,7 @@ probe_mac() {
     printf 'mac_model: %s\n' "$(sysctl -n hw.model 2>/dev/null)"
 }
 
-# This driver's files, and Rane's own SL 4 components (what the package's preinstall removes).
+# This driver's files, and Rane's own components for the box (what the package's preinstall removes).
 probe_installed() {
     local p
     if [ -f "$DRIVER/Contents/Info.plist" ]; then
@@ -75,26 +93,25 @@ probe_installed() {
     else
         printf 'driver_installed: no\n'
     fi
-    for p in "$DRIVER" "/Library/Frameworks/SL4Api.framework" "/Library/Extensions/SL4.10.9.kext" \
-             "/Applications/SL 4 Control Panel.app" "$TOOLS"/sl4*; do
+    for p in "${OURS[@]}" "$TOOLS/$BOX_SLUG"*; do
         [ -e "$p" ] && printf '  present: %s\n' "$p"
     done
-    printf "Rane's own SL 4 components:\n"
-    for p in "/Library/LaunchDaemons/com.rane.sl4.daemon.plist" "/Library/PrivilegedHelperTools/SL4SettingsService" \
-             "/Library/PreferencePanes/SL 4 Audio Control Panel.prefPane"; do
+    printf "Rane's own %s components:\n" "$BOX_NAME"
+    for p in "${RANES[@]}"; do
         [ -e "$p" ] && printf '  present: %s\n' "$p"
     done
     return 0
 }
 
-# The SL 4 and its interfaces, from the USB registry (read only), the listed keys only. The serial becomes
-# RH.01.00 or other.
+# The box and its interfaces, from the USB registry (read only), the listed keys only. The serial becomes
+# SERIAL_ALL or other.
 probe_usb() {
     local cls
     for cls in IOUSBHostDevice IOUSBHostInterface; do
-        ioreg -r -c "$cls" -l -w0 -d1 2>/dev/null | awk -v cls="$cls" '
+        ioreg -r -c "$cls" -l -w0 -d1 2>/dev/null | awk -v cls="$cls" -v ids="$USB_ID" -v all="$SERIAL_ALL" '
+            BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
             function flush() {
-                if (vendor == 7365 && (product == 15 || product == 16)) { print "  " cls ":"; printf "%s", keep }
+                if ((vendor " " product) in want) { print "  " cls ":"; printf "%s", keep }
                 vendor = 0; product = -1; keep = ""
             }
             /^\+-o / { flush(); next }
@@ -104,7 +121,7 @@ probe_usb() {
                 if (line ~ /^"idProduct" = /) { product = line; sub(/.* = /, "", product) }
                 if (line ~ /^"(kUSBSerialNumberString|USB Serial Number)" = /) {
                     v = line; sub(/^[^=]*= /, "", v)
-                    line = substr(line, 1, index(line, "=") + 1) (v == "\"RH.01.00\"" ? "\"RH.01.00\"" : "\"other\"")
+                    line = substr(line, 1, index(line, "=") + 1) (v == "\"" all "\"" ? "\"" all "\"" : "\"other\"")
                 }
                 if (line ~ /^"(idVendor|idProduct|bcdDevice|kUSBProductString|USB Product Name|kUSBVendorString|USB Vendor Name|kUSBSerialNumberString|USB Serial Number|Device Speed|UsbLinkSpeed|bNumConfigurations|kUSBCurrentConfiguration|bInterfaceNumber|bAlternateSetting|bInterfaceClass|bInterfaceSubClass|bInterfaceProtocol|bNumEndpoints)" = /)
                     keep = keep "    " line "\n"
@@ -115,18 +132,20 @@ probe_usb() {
 }
 
 probe_panel() {
-    if [ -x "$TOOLS/sl4panel" ]; then
-        "$TOOLS/sl4panel" --version 2>&1
-        "$TOOLS/sl4panel" status 2>&1 | sed -E -e 's/^(  Serial Number : )(RH\.01\.00|N\/A)$/\1\2/' -e t -e 's/^(  Serial Number : ).*/\1other/'
+    if [ -x "$TOOLS/$PANEL_NAME" ]; then
+        "$TOOLS/$PANEL_NAME" --version 2>&1
+        "$TOOLS/$PANEL_NAME" status 2>&1 | awk -v all="$SERIAL_ALL" '
+            /^  Serial Number : / { v = $0; sub(/^  Serial Number : /, "", v); if (v != all && v != "N/A") $0 = "  Serial Number : other" }
+            { print }'
     else
-        printf 'sl4panel: not installed\n'
+        printf '%s: not installed\n' "$PANEL_NAME"
     fi
     return 0
 }
 
-# SYS-04: whether coreaudiod runs the driver in a host process of its own.
+# Whether coreaudiod runs the driver in a host process of its own.
 probe_host() {
-    if pgrep -f '^Core Audio Driver \(SL4Device\.driver\)$' >/dev/null 2>&1; then
+    if pgrep -f "^Core Audio Driver \\($HOST_BUNDLE\\)\$" >/dev/null 2>&1; then
         printf 'driver_host_process: yes\n'
     elif pgrep -f '^Core Audio Driver \(' >/dev/null 2>&1; then
         printf 'driver_host_process: no (other drivers have one)\n'
@@ -144,7 +163,7 @@ probe_serato() {
 probe_log() {
     local when=(--last 30m)
     [ -n "$SINCE" ] && when=(--start "$SINCE")
-    /usr/bin/log show "${when[@]}" --style compact --predicate 'subsystem == "com.rane.sl4"' 2>/dev/null | tail -n 3000
+    /usr/bin/log show "${when[@]}" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null | tail -n 3000
 }
 
 # What must never reach the report: the home folder, user and host names, the Mac's serial and UUID.
@@ -177,11 +196,11 @@ section() {   # <title> <probe>
 }
 
 report() {
-    printf 'Rane SL 4 diagnostic\ndate: %s\n' "$(date '+%Y-%m-%d %H:%M')"
+    printf 'Rane %s diagnostic\ndate: %s\n' "$BOX_NAME" "$(date '+%Y-%m-%d %H:%M')"
     section "The Mac" probe_mac
     section "Installed" probe_installed
-    section "The SL 4 on USB (registry)" probe_usb
-    section "sl4panel" probe_panel
+    section "The $BOX_NAME on USB (registry)" probe_usb
+    section "$PANEL_NAME" probe_panel
     section "The driver's host process" probe_host
     section "Serato DJ Pro" probe_serato
     section "The driver's log, ${SINCE:+since }${SINCE:-last 30 minutes}" probe_log
@@ -193,7 +212,7 @@ if [ $TO_STDOUT = 1 ]; then
     exit 0
 fi
 mkdir -p "$OUTDIR" || exit 1
-REPORT="$OUTDIR/rane-sl4-diagnostic-$(date '+%Y-%m-%d-%H%M%S').txt"
+REPORT="$OUTDIR/rane-$BOX_SLUG-diagnostic-$(date '+%Y-%m-%d-%H%M%S').txt"
 msg "Collecting the diagnostic (this takes a few seconds)..." "Recogiendo el diagnóstico (tarda unos segundos)..."
 report | scrub > "$REPORT"
 msg "Written: $REPORT" "Escrito: $REPORT"
