@@ -156,6 +156,7 @@ the design:
   the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit). A fix to
   the engine the SL 2 and SL 3 drivers share belongs in those drivers too.
 - When moving content between documents, move it verbatim and check nothing was lost.
+- Each CHANGELOG entry is one line, never hard-wrapped, including one ported from another driver; sub-bullets are one line each too. `grep -n '^  [^ -]' CHANGELOG.md` must print nothing.
 
 **Tools**
 - Test scripts print a clear PASS or FAIL. Match log lines on text that can't also appear in a counter
