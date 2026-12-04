@@ -27,6 +27,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 
 ### Fixed
 - The Terminal tools in `/usr/local/bin` (`sl4panel`, `sl4dump`, `sl4flash`) are signed in both slices: the x86_64 slice was unsigned (the linker signs only arm64). Found by `check-package.sh`.
+- The Terminal commands get past their screen clear when there is no screen to clear (no TERM, or TERM=dumb: sudo from a script, ssh): `Instalar-` and `Desinstalar-Rane-SL4.command` stopped there, silently, having done nothing. `check-package.sh` check 13 checks each command in the zip, as the Sixty-series driver does.
 
 ## [1.4.1] — 2026-12-04
 
