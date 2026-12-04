@@ -85,6 +85,11 @@ rates, run the loopback tests once at each: flip the box's rate control between 
 
 ## Tools
 
+Each tool takes the device, its channels and its rate once, at the start. `rtlat`, `sinetest`, `startcheck`,
+`meters`, `chtone` and `chrec` stop, saying so (exit status 3), if the device goes away (the SL 4 unplugged,
+the driver reloaded) or its rate changes while they run, rather than report what they measured after it:
+run the tool again. This is built but [inferred]: it hasn't been seen on an SL 4.
+
 | Tool | What it does | Pass |
 |---|---|---|
 | `bin/rtlat <device> <out-ch> <in-ch> [clicks] [buffer]` | Round-trip latency. Plays clicks, finds them in the input, and reports the latency the HAL's timestamps don't account for ("hidden") and the estimated DVS round trip | every click found; hidden latency close to the driver's reported total |

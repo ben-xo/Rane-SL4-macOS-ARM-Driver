@@ -64,6 +64,7 @@ int main(int argc, char **argv) {
     // Find the device and read the arguments.
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "device not found\n"); return 1; }
+    stop_if_device_changes(d, "sinetest");   // a replug or a rate change stops it (common.h)
     g_out_ch = atoi(argv[2]); g_in_ch = atoi(argv[3]);
     double secs = atof(argv[4]);
     // Read the sample rate, apply the IO buffer size if given, and read back the size in use.

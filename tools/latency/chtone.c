@@ -34,6 +34,7 @@ int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: chtone <device> <seconds> <ch...>\n"); return 2; }
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "device not found\n"); return 1; }
+    stop_if_device_changes(d, "chtone");   // a replug or a rate change stops it (common.h)
     // Turn the 1-based channel list into a bit mask.
     for (int i = 3; i < argc; i++) g_mask |= 1 << (atoi(argv[i]) - 1);
     // Read the sample rate, so the tone is 440 Hz at any rate.
