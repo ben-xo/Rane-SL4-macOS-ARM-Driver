@@ -100,6 +100,9 @@ while IFS= read -r -d '' f; do
     minos=$(vtool -show-build "$f" 2>/dev/null | awk '/minos/{print $2}' | sort -u | tr '\n' ' ')
     [ "$minos" = "$want " ] || fail "$rel: built for macOS ${minos:-unknown}, not $want"
     codesign --verify --strict "$f" 2>/dev/null || fail "$rel: no valid signature"
+    for a in arm64 x86_64; do
+        codesign -dv --arch "$a" "$f" >/dev/null 2>&1 || fail "$rel: its $a slice isn't signed"
+    done
 done < <(find "$P" -type f -print0)
 DRV_BIN="$P/Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/MacOS/SL4Device"
 [ -f "$DRV_BIN" ] && [ "$(strings "$DRV_BIN" | grep -c 'DBG ' || true)" = 0 ] || fail "the driver isn't a release build (debug log lines in it)"
@@ -107,7 +110,7 @@ for b in "Library/Audio/Plug-Ins/HAL/SL4Device.driver" "Library/Frameworks/SL4Ap
     codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
 done
 [ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
-[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0 (the app 13.0), signed; the driver is a release build"
+[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0 (the app 13.0), both slices signed; the driver is a release build"
 
 # 4. The stub kext's CFBundleVersion, by Serato's rule: split on '.', each part read as hex (its leading hex
 # digits; none reads as 0), up to four parts, compared in order with 2.0.0b3 = (2, 0, 0xb3, 0). Serato also
@@ -230,20 +233,19 @@ check_ui_lang() {
 EOF
     # Each script: the snippet verbatim; outside it (comments dropped, continuation lines joined), echo only
     # for blank and ruled lines, no printf, read -p prompts from msg, and two non-empty strings to each msg.
-    # The counts tolerate a script with no msg at all (grep finding nothing), which set -e would stop on.
     for f in "$WORK"/zip/Installer/*.command; do
         [ -f "$f" ] || continue
         n=$((n + 1))
         name=${f##*/}
         sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$f" | cmp -s - "$SNIP" || fail "$name doesn't hold tools/ui-lang.sh verbatim"
-        sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | grep -v '^[[:space:]]*#' \
+        sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | { grep -v '^[[:space:]]*#' || true; } \
             | awk '{ line = line $0 } /\\$/ { sub(/\\$/, "", line); next } { print line; line = "" }' > "$WORK/logical"
         bad=$(grep -nE '^[[:space:]]*(echo|printf)([[:space:]]|$)' "$WORK/logical" \
               | grep -vE '^[0-9]+:[[:space:]]*echo([[:space:]]+"[=[:space:]]*")?[[:space:]]*$' || true)
         bad+=$(grep -nE '(^|[[:space:]])read[[:space:]].*-p[[:space:]]' "$WORK/logical" | grep -v '"\$(msg ' || true)
         [ -z "$bad" ] || fail "$name prints text not through msg: $(printf '%s' "$bad" | tr '\n' ' ')"
-        calls=$( { grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" || true; } | wc -l | tr -d ' ')
-        ok=$( { grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
+        calls=$({ grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" || true; } | wc -l | tr -d ' ')
+        ok=$({ grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
     [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder"
