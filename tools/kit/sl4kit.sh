@@ -72,7 +72,7 @@ act() {
         printf '>>> %s\n    (%s; %s)\n' "$4" "$w" "$1"
     fi
 }
-# ask <id> <EN> <ES>: ANSWER becomes the tester's first word, in lower case: y or n (s, si and no in
+# ask <id> <EN> <ES>: ANSWER becomes the tester's first word, in lower case: y or n (s, si, sí and no in
 # Spanish), A or B; empty if they only pressed Enter or nothing came in time.
 ANSWER=
 ask() {
@@ -80,7 +80,7 @@ ask() {
     ANSWER=
     read -r -t "$WAIT_S" ANSWER || ANSWER=
     ANSWER=$(printf '%s' "$ANSWER" | tr '[:upper:]' '[:lower:]' | awk '{ print $1 }')
-    case "$ANSWER" in y | yes | s | si) ANSWER=yes ;; n | no) ANSWER=no ;; esac
+    case "$ANSWER" in y | yes | s | si | sí | sÍ) ANSWER=yes ;; n | no) ANSWER=no ;; esac
 }
 # wait_until <seconds> <command...>: until the command succeeds, checked each second. 0 when it did, 1 when
 # the time ran out, 2 when the tester typed n to skip.
@@ -137,7 +137,7 @@ finish() {
             "$(sw_vers -productVersion)" "$(sw_vers -buildVersion)" "$(uname -m)" "$(sysctl -n hw.model 2>/dev/null)"
     } | tee -a "$RES"
     echo ""
-    msg "Collecting the diagnostic for the results..." "Recogiendo el diagnostico para los resultados..."
+    msg "Collecting the diagnostic for the results..." "Recogiendo el diagnóstico para los resultados..."
     bash "$HERE/sl4diag.sh" --out "$OUT" --since "$START" > /dev/null
     local zip="$HOME/Desktop/$NAME.zip"
     if (cd "$WORK" && zip -qr "$zip" "$NAME"); then
@@ -147,7 +147,7 @@ finish() {
             "  https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues/new/choose"
         rm -rf "${WORK:?}"
     else
-        msg "The zip couldn't be written; the results are in $OUT" "No se pudo escribir el zip; los resultados estan en $OUT"
+        msg "The zip couldn't be written; the results are in $OUT" "No se pudo escribir el zip; los resultados están en $OUT"
     fi
     exit 0
 }
@@ -156,7 +156,7 @@ trap 'echo ""; msg "Stopped: writing the results so far." "Detenido: escribiendo
 
 # ---------------------------------------------------------------------------- automatic checks
 
-msg "== Automatic checks (nothing to do yet)" "== Comprobaciones automaticas (aun no hay que hacer nada)"
+msg "== Automatic checks (nothing to do yet)" "== Comprobaciones automáticas (aún no hay que hacer nada)"
 record DONE auto.mac SYS-01 "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m), $(sysctl -n hw.model 2>/dev/null)"
 
 DRV_VER=$(plutil -extract CFBundleVersion raw -o - "$DRIVER_PLIST" 2>/dev/null)
@@ -179,7 +179,7 @@ record DONE auto.host SYS-04 "coreaudiod runs the driver in $h"
 if ! on_usb; then
     echo ""
     act phys.connect "$WAIT_S" change "Connect the SL 4 to this Mac by USB and switch it on." \
-        "Conecta la SL 4 a este Mac por USB y enciendela."
+        "Conecta la SL 4 a este Mac por USB y enciéndela."
     if ! wait_until "$WAIT_S" on_usb; then
         record SKIP phys.connect - "no SL 4 seen on USB within ${WAIT_S} s"
         for s in "auto.usb USB-03 USB-04" "auto.status FW-01 USB-01 BOX-01" "auto.stream FMT-01" "guided.socket USB-01" \
@@ -188,7 +188,7 @@ if ! on_usb; then
             record SKIP "${s%% *}" "${s#* }" "no SL 4 connected"
         done
         ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Enter if you don't remember." \
-            "Cuando instalaste el driver, la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Enter si no te acuerdas."
+            "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Enter si no te acuerdas."
         case "$ANSWER" in yes | no) record DONE guided.installer SYS-05 "tester: $ANSWER" ;; *) record SKIP guided.installer SYS-05 "no answer" ;; esac
         finish
     fi
@@ -231,13 +231,13 @@ msg "== A few steps for you. Each one waits; press Enter without typing anything
     "== Unos pasos para ti. Cada uno espera; pulsa Enter sin escribir nada para saltar una pregunta."
 
 ask guided.socket "Which socket is the USB cable in: USB A or USB B? Type A or B." \
-    "En que conector esta el cable USB: USB A o USB B? Escribe A o B."
+    "¿En qué conector está el cable USB: USB A o USB B? Escribe A o B."
 case "$ANSWER" in a | b) SOCKET=$(printf '%s' "$ANSWER" | tr a-z A-Z)
     record DONE guided.socket USB-01 "tester: socket printed USB $SOCKET; the box reports port ${CFG_PORT:-not known}" ;;
     *) SOCKET=; record SKIP guided.socket USB-01 "no answer" ;; esac
 
 ask guided.power "Is a power supply plugged into the SL 4? Type y or n." \
-    "Hay una fuente de alimentacion enchufada a la SL 4? Escribe s o n."
+    "¿Hay una fuente de alimentación enchufada a la SL 4? Escribe s o n."
 case "$ANSWER" in yes | no) record DONE guided.power BOX-01 "power supply: $ANSWER; note 0x60 ${N60:-not known}" ;;
     *) record SKIP guided.power BOX-01 "no answer" ;; esac
 
@@ -245,7 +245,7 @@ tone_step() {   # <step id> <question IDs>
     "$PANEL" stream "$WAIT_S" 1 > "$OUT/$1.txt" 2>&1 &
     BG=$!
     ask "$1" "Bring up the mixer channel for the SL 4's Deck 1 output: a quiet tone is playing there. Type y if you hear it, n if not." \
-        "Sube el canal del mezclador de la salida Deck 1 de la SL 4: ahi suena un tono suave. Escribe s si lo oyes, n si no."
+        "Sube el canal del mezclador de la salida Deck 1 de la SL 4: ahí suena un tono suave. Escribe s si lo oyes, n si no."
     local a=$ANSWER rc
     kill -INT "$BG" 2>/dev/null; wait "$BG"; rc=$?; BG=
     if [ "$rc" != 0 ] && [ "$rc" != 130 ]; then
@@ -278,7 +278,7 @@ if [ "$SERATO_VER" != 2.5.5 ]; then
     record SKIP guided.serato SERATO-01 "Serato DJ Pro 2.5.5 isn't installed"
 else
     ask guided.serato "Is Serato DJ Pro 2.5.5 open and playing through the SL 4 right now? Type y or n." \
-        "Esta Serato DJ Pro 2.5.5 abierto y sonando por la SL 4 ahora mismo? Escribe s o n."
+        "¿Está Serato DJ Pro 2.5.5 abierto y sonando por la SL 4 ahora mismo? Escribe s o n."
     if [ "$ANSWER" != yes ]; then
         record SKIP guided.serato SERATO-01 "Serato not playing through the SL 4"
     else
@@ -292,7 +292,7 @@ else
                 "Espera 10 segundos y vuelve a poner el interruptor SAMPLE RATE como estaba."
             back=moved; wait_until "$WAIT_S" rate_is "$r0" || back="not moved back"
             ask guided.serato.seen "Did Serato show its sample-rate message each time, and carry on playing cleanly? Type y or n." \
-                "Mostro Serato su mensaje de frecuencia de muestreo cada vez, y siguio sonando bien? Escribe s o n."
+                "¿Mostró Serato su mensaje de frecuencia de muestreo cada vez, y siguió sonando bien? Escribe s o n."
             held=$(log_since "$t0" 'Stream start held' | wc -l | tr -d ' ')
             case "$ANSWER" in yes | no) record DONE guided.serato SERATO-01 "from $r0 Hz and $back; Serato followed each time: $ANSWER; driver held the restart $held times" ;;
                 *) record SKIP guided.serato SERATO-01 "no answer (switch $back; driver held the restart $held times)" ;; esac
@@ -301,7 +301,7 @@ else
 fi
 
 ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Enter if you don't remember." \
-    "Cuando instalaste el driver, la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Enter si no te acuerdas."
+    "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Enter si no te acuerdas."
 case "$ANSWER" in yes | no) record DONE guided.installer SYS-05 "tester: $ANSWER" ;; *) record SKIP guided.installer SYS-05 "no answer" ;; esac
 
 # ---------------------------------------------------------------------------- optional: special setups
@@ -325,7 +325,7 @@ fi
 
 if [ "$(uname -m)" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]; then
     ask special.intel_panel "Optional, if you have Rane's own SL 4 control panel: open it. Does it show the SL 4, and do its THRU switches work? Type y or n, or just press Enter to skip." \
-        "Opcional, si tienes el panel de control de Rane para la SL 4: abrelo. Muestra la SL 4, y funcionan sus interruptores THRU? Escribe s o n, o pulsa Enter para saltar."
+        "Opcional, si tienes el panel de control de Rane para la SL 4: ábrelo. ¿Muestra la SL 4, y funcionan sus interruptores THRU? Escribe s o n, o pulsa Enter para saltar."
     case "$ANSWER" in yes | no) record DONE special.intel_panel SYS-03 "tester: $ANSWER" ;; *) record SKIP special.intel_panel SYS-03 "no answer" ;; esac
 else
     record SKIP special.intel_panel SYS-03 "not an Intel Mac"

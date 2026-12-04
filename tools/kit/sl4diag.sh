@@ -194,7 +194,7 @@ if [ $TO_STDOUT = 1 ]; then
 fi
 mkdir -p "$OUTDIR" || exit 1
 REPORT="$OUTDIR/rane-sl4-diagnostic-$(date '+%Y-%m-%d-%H%M%S').txt"
-msg "Collecting the diagnostic (this takes a few seconds)..." "Recogiendo el diagnostico (tarda unos segundos)..."
+msg "Collecting the diagnostic (this takes a few seconds)..." "Recogiendo el diagnóstico (tarda unos segundos)..."
 report | scrub > "$REPORT"
 msg "Written: $REPORT" "Escrito: $REPORT"
 exit 0

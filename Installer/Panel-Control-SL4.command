@@ -39,7 +39,7 @@ elif [ -x "/usr/local/bin/sl4panel" ]; then
     /usr/local/bin/sl4panel status
 else
     msg "The sl4panel tool isn't installed yet at /usr/local/bin/sl4panel." \
-        "La herramienta sl4panel aun no esta instalada en /usr/local/bin/sl4panel."
+        "La herramienta sl4panel aún no está instalada en /usr/local/bin/sl4panel."
     msg "Run Instalar-Rane-SL4.command (install) or RaneSL4-macOS-Universal.pkg first." \
         "Ejecuta primero Instalar-Rane-SL4.command o RaneSL4-macOS-Universal.pkg"
 fi

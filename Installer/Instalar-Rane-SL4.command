@@ -52,21 +52,21 @@ xattr -cr "$DIR" 2>/dev/null || true
 msg "Installing the Rane SL4 CoreAudio driver, SL4Api (Serato DJ) and the Control Panel..." \
     "Instalando Rane SL4 CoreAudio Driver, SL4Api (Serato DJ) y Panel de Control..."
 msg "(It will ask for your Mac's login password)" \
-    "(Te pedira la contrasena de inicio de sesion de tu Mac)"
+    "(Te pedirá la contraseña de inicio de sesión de tu Mac)"
 echo ""
 sudo installer -pkg "$PKG" -target /
 
 echo ""
 echo "=========================================================="
 msg "   INSTALLATION COMPLETE — by pepelee                     " \
-    "   INSTALACION COMPLETADA CON EXITO — by pepelee          "
+    "   INSTALACIÓN COMPLETADA CON ÉXITO — by pepelee          "
 msg "   Instagram: @pepeleedj (instagram.com/pepeleedj/)       " \
     "   Instagram: @pepeleedj (instagram.com/pepeleedj/)       "
 echo "=========================================================="
 msg " - CoreAudio driver: /Library/Audio/Plug-Ins/HAL/SL4Device.driver" \
     " - Driver CoreAudio: /Library/Audio/Plug-Ins/HAL/SL4Device.driver"
 msg " - Serato DJ (2.5.5) library: /Library/Frameworks/SL4Api.framework" \
-    " - Libreria Serato DJ (2.5.5): /Library/Frameworks/SL4Api.framework"
+    " - Librería Serato DJ (2.5.5): /Library/Frameworks/SL4Api.framework"
 msg " - Control app: /Applications/SL 4 Control Panel.app" \
     " - App de control: /Applications/SL 4 Control Panel.app"
 msg " - Terminal tools: /usr/local/bin/sl4panel, sl4dump, sl4flash" \

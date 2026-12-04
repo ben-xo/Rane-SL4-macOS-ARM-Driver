@@ -26,13 +26,13 @@ msg() {
 clear
 echo "=========================================================="
 msg "   RANE SL 4 DIAGNOSTIC                                   " \
-    "   DIAGNOSTICO RANE SL 4                                  "
+    "   DIAGNÓSTICO RANE SL 4                                  "
 echo "=========================================================="
 echo ""
 msg "This writes one text file on your Desktop with what this Mac, the driver and the SL 4 report." \
     "Esto escribe un archivo de texto en tu Escritorio con lo que informan este Mac, el driver y la SL 4."
 msg "It keeps no names, serial numbers or personal files. Read it, then attach it to your GitHub issue." \
-    "No guarda nombres, numeros de serie ni archivos personales. Leelo y adjuntalo a tu issue de GitHub."
+    "No guarda nombres, números de serie ni archivos personales. Léelo y adjúntalo a tu issue de GitHub."
 echo ""
 DIR=$(cd "$(dirname "$0")" && pwd)
 if [ -f "$DIR/../tools/kit/sl4diag.sh" ]; then
@@ -41,7 +41,7 @@ if [ -f "$DIR/../tools/kit/sl4diag.sh" ]; then
     fi
 else
     msg "The diagnostic isn't here: run this command from the download's Installer folder." \
-        "El diagnostico no esta aqui: ejecuta este comando desde la carpeta Installer de la descarga."
+        "El diagnóstico no está aquí: ejecuta este comando desde la carpeta Installer de la descarga."
 fi
 echo ""
 read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")"

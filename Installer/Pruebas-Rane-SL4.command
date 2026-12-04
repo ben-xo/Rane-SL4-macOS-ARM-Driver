@@ -30,13 +30,13 @@ msg "   RANE SL 4 TEST KIT                                     " \
 echo "=========================================================="
 echo ""
 msg "Never test before a gig. The kit checks the driver, then asks you a few short questions and steps:" \
-    "Nunca pruebes antes de una actuacion. El kit comprueba el driver y despues te hace unas preguntas y pasos cortos:"
+    "Nunca pruebes antes de una actuación. El kit comprueba el driver y después te hace unas preguntas y pasos cortos:"
 msg "listen for a quiet tone, flip a switch, and (if you use it) Serato DJ Pro 2.5.5 with the SAMPLE RATE switch." \
     "escuchar un tono suave, mover un interruptor y (si lo usas) Serato DJ Pro 2.5.5 con el interruptor SAMPLE RATE."
 msg "It takes about 10 minutes. Any question can be skipped: press Enter without typing anything." \
     "Tarda unos 10 minutos. Cualquier pregunta se puede saltar: pulsa Enter sin escribir nada."
 msg "Keep your mixer's master, booth and headphone levels low. Nothing is written to the SL 4." \
-    "Manten bajos el master, la cabina y los auriculares de tu mezclador. No se escribe nada en la SL 4."
+    "Mantén bajos el master, la cabina y los auriculares de tu mezclador. No se escribe nada en la SL 4."
 msg "At the end, one zip of results appears on your Desktop, to attach to a GitHub issue." \
     "Al final aparece en tu Escritorio un zip con los resultados, para adjuntarlo a un issue de GitHub."
 echo ""
@@ -45,7 +45,7 @@ if [ -f "$DIR/../tools/kit/sl4kit.sh" ]; then
     bash "$DIR/../tools/kit/sl4kit.sh"
 else
     msg "The test kit isn't here: run this command from the download's Installer folder." \
-        "El kit de pruebas no esta aqui: ejecuta este comando desde la carpeta Installer de la descarga."
+        "El kit de pruebas no está aquí: ejecuta este comando desde la carpeta Installer de la descarga."
 fi
 echo ""
 read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")"

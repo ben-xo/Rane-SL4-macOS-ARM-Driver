@@ -32,9 +32,9 @@ msg "   RANE SL4 DRIVER UNINSTALLER                            " \
 echo "=========================================================="
 echo ""
 msg "This removes the SL4Device.driver driver, SL4Api.framework, the SL 4 Control Panel app and the Terminal tools." \
-    "Se eliminaran el driver SL4Device.driver, SL4Api.framework, la app SL 4 Control Panel y las utilidades de Terminal."
+    "Se eliminarán el driver SL4Device.driver, SL4Api.framework, la app SL 4 Control Panel y las utilidades de Terminal."
 msg "(It will ask for your Mac's login password)" \
-    "(Te pedira la contrasena de inicio de sesion de tu Mac)"
+    "(Te pedirá la contraseña de inicio de sesión de tu Mac)"
 echo ""
 
 sudo rm -rf "/Library/Audio/Plug-Ins/HAL/SL4Device.driver"
