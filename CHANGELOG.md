@@ -41,6 +41,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - The commands end with exit status 0 when their closing "Press ENTER" read meets the end of input (stdin closed, or run from a script), not 1 after a finished run; check 13 checks it, and check 8 counts only the files whose language snippet it compares.
 - The Terminal commands get past their screen clear when there is no screen to clear (no TERM, or TERM=dumb: sudo from a script, ssh): `Install.command` and `Uninstall.command` stopped there, silently, having done nothing. `check-package.sh` check 13 checks each command in the zip, as the Sixty-series driver does.
 - When a stream stops, the driver aborts its USB transfers a second time once its own work has finished, so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces are released, as the SL 2 and SL 3 drivers do.
+- `chrec` (`tools/latency/`) keeps up to 32 channels of each frame, not 8, so it records all ten of the SL 4's inputs, Aux (channels 9-10) included, as the SL 2's does.
 
 ## [1.4.1] — 2026-12-04
 
