@@ -103,7 +103,8 @@ OPTION A (recommended, and quicker):
 1. Double-click "Install.command". The first time, macOS blocks it,
    because this download isn't signed by Apple: see "IF MACOS BLOCKS IT"
    above. Install.command then unblocks the rest of this folder.
-2. Type your Mac's password when the window asks for it, and press ENTER.
+2. Approve it when the window asks: with Touch ID, or type your Mac's
+   password and press ENTER.
 3. Done! The audio engine restarts by itself, and the Rane SL4 works at
    once in Serato DJ Pro 2.5.5, in the SL 4 Control Panel app, and in any
    audio software (Ableton Live, Traktor, Logic Pro, etc.).
@@ -113,7 +114,7 @@ OPTION B (with the RaneSL4-macOS-Universal.pkg graphical installer):
    PPLEE's (@pepeleedj) logo.
 2. If macOS blocks it, see "IF MACOS BLOCKS IT" above, with the package
    in place of Install.command.
-3. Follow the installer's steps and enter your password.
+3. Follow the installer's steps, and approve it when macOS asks.
 
 * IF THE OTHER MAC BLOCKS FILES COPIED FROM A USB STICK OR A DOWNLOAD:
   If Apple's security warning appears when you copy the folder to another

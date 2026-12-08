@@ -20,8 +20,8 @@ echo "=========================================================="
 echo ""
 msg "This removes the SL4Device.driver driver, SL4Api.framework, the SL 4 Control Panel app and the Terminal tools." \
     "Se eliminarán el driver SL4Device.driver, SL4Api.framework, la app SL 4 Control Panel y las utilidades de Terminal."
-msg "(It will ask for your Mac's login password)" \
-    "(Te pedirá la contraseña de inicio de sesión de tu Mac)"
+msg "(Approve it when asked: Touch ID, or your Mac's password and ENTER)" \
+    "(Apruébalo cuando lo pida: Touch ID, o la contraseña de tu Mac y ENTER)"
 echo ""
 
 sudo rm -rf "/Library/Audio/Plug-Ins/HAL/SL4Device.driver"

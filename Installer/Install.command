@@ -38,8 +38,8 @@ xattr -cr "$DIR" 2>/dev/null || true
 
 msg "Installing the Rane SL4 CoreAudio driver, SL4Api (Serato DJ) and the Control Panel..." \
     "Instalando Rane SL4 CoreAudio Driver, SL4Api (Serato DJ) y Panel de Control..."
-msg "(It will ask for your Mac's login password)" \
-    "(Te pedirá la contraseña de inicio de sesión de tu Mac)"
+msg "(Approve it when asked: Touch ID, or your Mac's password and ENTER)" \
+    "(Apruébalo cuando lo pida: Touch ID, o la contraseña de tu Mac y ENTER)"
 echo ""
 sudo installer -pkg "$PKG" -target /
 

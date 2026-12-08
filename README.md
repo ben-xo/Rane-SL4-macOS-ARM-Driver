@@ -47,7 +47,7 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
    xattr -cr ~/Downloads/Rane-SL4-Installer
    ```
 3. Open the **`Rane-SL4-Installer`** folder: `README.txt` says which command to run. Double-click **`Install.command`** (or **`RaneSL4-macOS-Universal.pkg`**). If macOS blocks it, `README.txt` ("IF MACOS BLOCKS IT") has the steps.
-4. Enter your Mac password when prompted.
+4. Approve it when macOS asks (Touch ID, or your Mac's password).
 5. **Done!** `coreaudiod` reloads automatically (no reboot needed). Plug in your Rane SL 4 via USB A or USB B.
 
 #### Audio channels (10 in / 10 out, 24-bit, 48 / 96 kHz)
@@ -95,7 +95,7 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 
 1. [**Descarga `Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip`**](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/raw/main/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip) y descomprímelo.
 2. Si macOS bloquea los archivos descargados de Internet, abre **Terminal**, escribe `xattr -cr ` (con un espacio al final), arrastra la carpeta descomprimida dentro de la Terminal y pulsa **ENTER**.
-3. Abre la carpeta **`Español`**, dentro de **`Rane-SL4-Installer`**: `LEEME.txt` dice qué comando ejecutar. Haz doble clic en **`Instalar.command`** (o abre **`RaneSL4-macOS-Universal.pkg`**, en la carpeta de arriba), introduce la contraseña de tu Mac y pulsa ENTER.
+3. Abre la carpeta **`Español`**, dentro de **`Rane-SL4-Installer`**: `LEEME.txt` dice qué comando ejecutar. Haz doble clic en **`Instalar.command`** (o abre **`RaneSL4-macOS-Universal.pkg`**, en la carpeta de arriba), y apruébalo cuando macOS lo pida (Touch ID, o la contraseña de tu Mac).
 
 #### Canales de Audio (10 Entradas / 10 Salidas a 24-bit, 48 / 96 kHz)
 * **Canales 1–2:** Deck 1 · **3–4:** Deck 2 · **5–6:** Deck 3 · **7–8:** Deck 4 · **9–10:** Aux

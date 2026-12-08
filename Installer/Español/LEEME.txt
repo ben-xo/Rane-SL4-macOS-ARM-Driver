@@ -114,7 +114,8 @@ OPCIÓN A (Recomendada y más rápida):
    bloquea, porque esta descarga no está firmada por Apple: mira "SI
    MACOS LO BLOQUEA" más arriba. Después, Instalar.command desbloquea el
    resto de la carpeta.
-2. Escribe la contraseña de tu Mac cuando la pida en la ventana y pulsa ENTER.
+2. Apruébalo cuando la ventana lo pida: con Touch ID, o escribe la
+   contraseña de tu Mac y pulsa ENTER.
 3. ¡Listo! El motor de audio se recargará solo y la Rane SL4 funcionará al
    instante en Serato DJ Pro 2.5.5, en la app SL 4 Control Panel, y en
    cualquier software de audio (Ableton Live, Traktor, Logic Pro, etc.).
@@ -124,7 +125,7 @@ OPCIÓN B (Con el asistente gráfico RaneSL4-macOS-Universal.pkg):
    arriba, para ver el asistente con el logo de PPLEE (@pepeleedj).
 2. Si macOS lo bloquea, mira "SI MACOS LO BLOQUEA" más arriba, con el
    paquete en lugar de Instalar.command.
-3. Sigue los pasos del instalador e introduce tu contraseña.
+3. Sigue los pasos del instalador y apruébalo cuando macOS lo pida.
 
 * NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O DESCARGA:
   Si al copiar la carpeta a otro Mac te salta el aviso de seguridad de Apple,
