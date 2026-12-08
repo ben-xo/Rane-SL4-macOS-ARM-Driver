@@ -59,7 +59,8 @@ fewest physical steps:
    device's rate being the box's and a host rate change being refused, the input safety offset setting,
    and the early capture read working;
 2. with `ARGS="--loopback"`, which says the loopback cable is in (the tests play clicks and a loud tone
-   into Deck 1 Out L): `restartcheck.sh`, `startcheck` (no stale audio at stream start), `sl4panel
+   into Deck 1 Out L): the loopback's gain (a tone through the cable, read on the driver's meters: no cable,
+   or the deck's PHONO / CD switch on PHONO, fails it), `restartcheck.sh`, `startcheck` (no stale audio at stream start), `sl4panel
    stream` as the community test kit runs it (its quiet tone's peak on the looped-back input), a 30 s glitch
    test (with no 0x37 heartbeat sent), IO buffer sizes, the output volume and mute (it puts your volume
    and mute back afterwards), the level meters, and with a debug build `dptest.sh`, the capture packet
