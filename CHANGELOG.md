@@ -4,6 +4,9 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 
 ## [Unreleased]
 
+### Changed
+- `make validate`'s steps are lettered phases (`--- Phase M.`), each line with the time it started, and hwtest's are numbered steps on indented dividers (`  == Step N.`), so neither is taken for the other, as in the SL 2's. hwtest's header names the step with the steps at the box, and `check-package.sh` check 11 checks its dividers.
+
 ## [1.4.2] — 2026-12-08
 
 ### Changed

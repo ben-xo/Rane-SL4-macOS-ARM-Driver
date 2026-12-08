@@ -229,16 +229,16 @@ fi
 # took 4.1 min. Without --loopback the automatic part is shorter, and hasn't been timed.
 if [ $PHYSICAL = 1 ]; then
     if [ $LOOPBACK = 1 ]; then
-        echo "The steps at the box come last: after about $([ $BUILD = release ] && echo 2 || echo 4) min of automatic tests. They take about 2.5 min."
+        echo "The steps at the box come last, in step 3: after about $([ $BUILD = release ] && echo 2 || echo 4) min of automatic tests. They take about 2.5 min."
     else
-        echo "The steps at the box come last, after the automatic tests. They take about 2.5 min."
+        echo "The steps at the box come last, in step 3, after the automatic tests. They take about 2.5 min."
     fi
 fi
 echo
 
 # ---------------------------------------------------------------------------- 1. the box only
 
-echo "== 1. box attached, nothing else ($(date +%H:%M:%S))"
+echo "  == Step 1. box attached, nothing else ($(date +%H:%M:%S))"
 
 # The status: connected, running firmware with a version (the box's firmware updater is caught
 # above), a serial number (every SL 4 reports the same one, RH.01.00), a high-speed link (full speed
@@ -342,7 +342,7 @@ echo
 
 # ---------------------------------------------------------------------------- 2. loopback
 
-echo "== 2. loopback cable (at the box's ${RATE:-?} Hz; $(date +%H:%M:%S))"
+echo "  == Step 2. loopback cable, at the box's ${RATE:-?} Hz ($(date +%H:%M:%S))"
 if [ $LOOPBACK = 0 ]; then
     for t in "restarts" "no stale audio at stream start" "input peaks (sl4panel stream)" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "capture pad byte is 0" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
         record SKIP "$t" "no --loopback"
@@ -595,7 +595,7 @@ echo
 
 # ---------------------------------------------------------------------------- 3. physical steps
 
-echo "== 3. steps at the box ($(date +%H:%M:%S))"
+echo "  == Step 3. steps at the box ($(date +%H:%M:%S))"
 PHYSICAL_TESTS=("box's rate control followed" "thru and rate after the Mac sleeps" "unplug and replug, idle" "volume and mute survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
 at_box=0
 FLIP="not asked: --no-physical"   # the PHONO / CD step's outcome, for the BOX-02 line
@@ -858,7 +858,7 @@ echo
 # configuration: short enough to paste.
 
 pass=0; fail=0; skip=0
-echo "== summary ($BUILD build, box at ${RATE:-?} Hz)"
+echo "  == summary ($BUILD build, box at ${RATE:-?} Hz)"
 for r in "${RESULTS[@]}"; do
     IFS='|' read -r s name detail <<< "$r"
     printf '%-4s  %s\n' "$s" "$name"
