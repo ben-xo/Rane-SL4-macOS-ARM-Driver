@@ -9,6 +9,9 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make hwtest ARGS="--loopback"` checks the loopback's gain first (a tone through the cable, on the driver's meters: no cable, or the looped deck's PHONO / CD switch on PHONO, fails it), and `tools/hwtest.sh --check-setup` checks only the setup, which `make validate` runs before it installs anything, as in the SL 2's. The setup check moves from validate to hwtest, which no longer says the switch isn't checked.
 - Every test run records how long it took, for the times the texts give (`docs/PHRASES.md`, section 2): `make validate` writes `timings.txt` in its run folder (each phase, the steps at the box, the Serato step, the whole run) and ends its summary with them against its device block, with the lines to paste where a time is not yet timed or off by more than a quarter; hwtest writes `hwtest-timings.txt` (each step, test and progress label, and the steps at the box), and its summary lists any test whose label says "(not yet timed)" with the seconds it took; the test kit's results hold `steps.txt` (each step's key, section, status and seconds, the Sixty-series kit's field names) and `timings.txt` (the whole run, and from the first step for the tester to the last), and its summary a Time line. `tools/timings.sh` reads a run folder, a tester's results or hwtest's timings and gives each time as the texts would, with its source, and what to change where a text's time is missing or off by more than a quarter.
 
+### Fixed
+- The test kit's waits for a change (connecting the SL 4, the SAMPLE RATE switch in the Serato step, the USB cable to USB A) took up to twice the time their prompts gave, because bash 3.2's `read` returns the same status when its second runs out as at the end of its input; they now count the seconds gone, as in the SL 2's.
+
 ## [1.4.2] — 2026-12-08
 
 ### Changed
