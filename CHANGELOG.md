@@ -7,6 +7,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 ### Changed
 - `make validate`'s steps are lettered phases (`--- Phase M.`), each line with the time it started, and hwtest's are numbered steps on indented dividers (`  == Step N.`), so neither is taken for the other, as in the SL 2's. hwtest's header names the step with the steps at the box, and `check-package.sh` check 11 checks its dividers.
 - `make hwtest ARGS="--loopback"` checks the loopback's gain first (a tone through the cable, on the driver's meters: no cable, or the looped deck's PHONO / CD switch on PHONO, fails it), and `tools/hwtest.sh --check-setup` checks only the setup, which `make validate` runs before it installs anything, as in the SL 2's. The setup check moves from validate to hwtest, which no longer says the switch isn't checked.
+- Every test run records how long it took, for the times the texts give (`docs/PHRASES.md`, section 2): hwtest writes `hwtest-timings.txt` (each step, test and progress label, and the steps at the box), and its summary lists any test whose label says "(not yet timed)" with the seconds it took.
 
 ## [1.4.2] — 2026-12-08
 
