@@ -117,23 +117,6 @@ Cuatro proyectos distintos, uno por familia de equipos Rane: instala el del tuyo
 
 ---
 
-### 🛠️ Compilar desde el código fuente / Build from Source
-Requires Xcode Command Line Tools (`xcode-select --install`):
-```bash
-make            # the driver, SL4Api, sl4panel, sl4dump, sl4flash and the SL 4 Control Panel app
-make install    # install a built driver over the installed package (DEBUG=1 for a debug build)
-make package    # the installer package and zip, into build/
-make hwtest ARGS="--loopback"   # the hardware tests (see tools/latency/README.md)
-```
-* `plugin/SL4Device.m`: the CoreAudio HAL AudioServerPlugIn (`SL4Device.driver`), driving the box over IOUSBHost.
-* `tools/SL4Api.m`: replacement `SL4Api.framework`, matching Rane's 2.0.1f1, for Serato DJ Pro 2.5.5.
-* `tools/sl4panel.m`, `tools/controlpanel/`: status and control, in Terminal and as an app.
-* `tools/firmware/`, `tools/sl4dump.m`: firmware extraction from Rane's driver, read-only status and the update check (both tried on an SL 4), and over-USB updating (not yet tried on an SL 4).
-* `tools/latency/`, `tools/hwtest.sh`: latency, glitch and hardware tests.
-* Docs: `docs/SL4-AUDIO-ENGINE.md` (design, results on hardware, bug catalogue, and what is still open), `docs/SL4-COMMANDS.md` (the box's protocol, from Rane's driver and firmware), `CONTRIBUTING.md` (working on the code).
-
----
-
 ### 🙌 Créditos y Licencia / Credits & License
 * **Idea original, puente Serato (`SL4Api.framework`), utilidad `sl4panel` e instalador macOS Universal:** **pepelee (PPLEE)** — Instagram: [@pepeleedj](https://www.instagram.com/pepeleedj/)
 * **Motor de audio de baja latencia (del driver de la SL 2), controles de volumen/mute, `SL 4 Control Panel.app`, herramientas de firmware, pruebas de hardware y documentación del protocolo:** **Ben XO** — GitHub: [@ben-xo](https://github.com/ben-xo)
