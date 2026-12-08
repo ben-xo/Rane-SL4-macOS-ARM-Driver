@@ -69,7 +69,9 @@ RUN_MIN=9.5
 RTLAT_ARGS=($SL_LOOP_CH $SL_LOOP_CH 20 64)   # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="8.9 ms at 48 kHz (Deck 1), 7.2 ms at 96 kHz (AUX)"   # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 4)
-EXTRA_CHECKS=()                              # commands, after the debug hwtest (none: its restarts and dptest are in hwtest)
+# Commands, after the debug hwtest (its restarts and dptest are in hwtest). chrec keeps every one of the
+# SL 4's ten inputs, Aux (9-10) included: 2 s of capture, no step at the box.
+EXTRA_CHECKS=("tools/latency/bin/chrec 'SL 4' 2 build/chrec-check.wav | grep -E '^captured [0-9]+ frames, 10 channels'")
 UNPLUGGED_HOOK=""                            # run by hwtest while the box is unplugged (HWTEST_UNPLUGGED_HOOK)
 SERATO="Serato DJ Pro"                       # the client's process name, for --serato ("" = no Serato step)
 RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/releases/latest/download/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"
