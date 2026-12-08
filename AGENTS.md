@@ -193,7 +193,7 @@ the design:
   for AUX, and Deck 1's PHONO / CD switch on CD) and when you're needed, from measured times, waits for ENTER, and
   checks the setup from a tone's level before going on (the SL 4 doesn't report its PHONO / CD switches). It
   captures the driver's log with a periodic sync itself, installs the debug build and then the release package
-  (administrator approval once), runs hwtest and the package checks, ends with the steps at the box, and prints
+  (it asks for administrator approval once), runs hwtest and the package checks, ends with the steps at the box, and prints
   one summary to paste. The box chooses its rate, so a run covers the rate
   the SAMPLE RATE switch is at. `--package <pkg>` tests a given package; `--serato` adds a Serato DJ Pro 2.5.5 step.
 - **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log

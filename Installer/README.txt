@@ -26,11 +26,11 @@ WHICH ONE DO I RUN?
 -------------------
 - Install.command installs the driver; Uninstall.command removes it.
 - Test-Kit.command: to help test the driver with your SL4. Guided,
-  about 10 minutes: automatic checks, a quiet tone and a few short
+  about 80 s: automatic checks, a quiet tone and a few short
   questions. It writes a zip on your Desktop that already holds the
   diagnostic: attach the zip to the "SL 4 test report" form on GitHub.
-- Diagnostic-Capture.command: for when something's wrong. A few
-  seconds, no questions, one text file on your Desktop: attach it to a
+- Diagnostic-Capture.command: for when something's wrong. No questions,
+  one text file on your Desktop: attach it to a
   Bug report on GitHub. It works before installing too.
 - Control-Panel.command opens the SL 4 Control Panel app.
 GitHub issues: https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues
@@ -103,8 +103,7 @@ OPTION A (recommended, and quicker):
 1. Double-click "Install.command". The first time, macOS blocks it,
    because this download isn't signed by Apple: see "IF MACOS BLOCKS IT"
    above. Install.command then unblocks the rest of this folder.
-2. Approve it when the window asks: with Touch ID, or type your Mac's
-   password and press ENTER.
+2. Approve it when macOS asks (with your Mac's password or Touch ID).
 3. Done! The audio engine restarts by itself, and the Rane SL4 works at
    once in Serato DJ Pro 2.5.5, in the SL 4 Control Panel app, and in any
    audio software (Ableton Live, Traktor, Logic Pro, etc.).
@@ -114,7 +113,8 @@ OPTION B (with the RaneSL4-macOS-Universal.pkg graphical installer):
    PPLEE's (@pepeleedj) logo.
 2. If macOS blocks it, see "IF MACOS BLOCKS IT" above, with the package
    in place of Install.command.
-3. Follow the installer's steps, and approve it when macOS asks.
+3. Follow the installer's steps, and approve it when macOS asks (with
+   your Mac's password or Touch ID).
 
 * IF THE OTHER MAC BLOCKS FILES COPIED FROM A USB STICK OR A DOWNLOAD:
   If Apple's security warning appears when you copy the folder to another
@@ -174,7 +174,7 @@ kit on yours (never before a gig):
    levels low.
 2. Double-click "Test-Kit.command". It checks the driver by itself, then
    asks a few short questions (press ENTER alone to skip one). It takes
-   about 10 minutes.
+   about 80 s.
 3. At the end, a zip of results appears on your Desktop, and a Finder
    window opens with it selected. Open a new issue with the "SL 4 test
    report" form, attach the zip, and send it:
