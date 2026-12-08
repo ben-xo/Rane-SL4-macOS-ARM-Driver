@@ -42,6 +42,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - The Terminal commands get past their screen clear when there is no screen to clear (no TERM, or TERM=dumb: sudo from a script, ssh): `Install.command` and `Uninstall.command` stopped there, silently, having done nothing. `check-package.sh` check 13 checks each command in the zip, as the Sixty-series driver does.
 - When a stream stops, the driver aborts its USB transfers a second time once its own work has finished, so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces are released, as the SL 2 and SL 3 drivers do.
 - `chrec` (`tools/latency/`) keeps up to 32 channels of each frame, not 8, so it records all ten of the SL 4's inputs, Aux (channels 9-10) included, as the SL 2's does.
+- The SL 4 Control Panel app runs on macOS 12 Monterey, as the driver does (it needed macOS 13), as the SL 2's and SL 3's do. On macOS 12 its rows and window are laid out without the macOS 13 form style.
 
 ## [1.4.1] — 2026-12-04
 

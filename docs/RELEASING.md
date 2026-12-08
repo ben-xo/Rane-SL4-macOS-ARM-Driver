@@ -68,7 +68,7 @@ find "$P" -type f                                   # the driver, SL4Api, the ke
 defaults read "$P/Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/Info.plist" CFBundleShortVersionString
 defaults read "$P/Applications/SL 4 Control Panel.app/Contents/Info.plist" CFBundleShortVersionString
 "$P/usr/local/bin/sl4panel" --version
-# Every binary: both architectures, and the macOS it needs (12.0; the app 13.0). A build host's SDK
+# Every binary, the app included: both architectures, and the macOS it needs (12.0). A build host's SDK
 # default would show here as a newer minos.
 find "$P" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O || exit 0; printf "%s: %s, minos %s\n" "${1#$2}" \
     "$(lipo -archs "$1")" "$(vtool -show-build "$1" | awk "/minos/{print \$2}" | sort -u | tr "\n" " ")"' _ {} "$P" \;

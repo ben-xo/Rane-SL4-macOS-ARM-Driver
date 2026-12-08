@@ -46,7 +46,7 @@ GitHub issues: https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues
 - Serato DJ Pro and DAWs:
   * Works natively with Serato DJ Pro 2.5.5 (the last Serato version that
     supports the Rane SL4; later versions dropped support for the SL4).
-  * Includes the "SL 4 Control Panel" app (in Applications, macOS 13 or
+  * Includes the "SL 4 Control Panel" app (in Applications, macOS 12 or
     later), which replaces the "SL 4" pane in System Settings.
   * Works as a 10-input, 10-output sound card (24-bit, 48 / 96 kHz) in
     Ableton Live, Traktor, Mixxx, Logic Pro, Rekordbox and macOS's system

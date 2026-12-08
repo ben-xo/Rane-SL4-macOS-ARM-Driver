@@ -10,7 +10,7 @@
 #      carry the version (default: VERSION); no page is left with @VERSION@; the installer's background
 #      (drawn from the app's icon) is a PNG in its resources.
 #   3. Every Mach-O file has an arm64 and an x86_64 slice, each built for macOS 12.0 (the control panel app
-#      13.0, build-app.sh's -target), and a valid signature; the driver is a release build (no debug log
+#      too, build-app.sh's -target), and a valid signature; the driver is a release build (no debug log
 #      lines).
 #   4. The stub kext's CFBundleVersion (SL4.10.9.kext, Info.plist only, where Serato DJ Pro 2.5.5 looks for
 #      Rane's kext) passes Serato's version check: at least 2.0.0b3, with each dotted part read as hex.
@@ -120,7 +120,7 @@ fi
 file -b "$WORK/x/Resources/background.png" 2>/dev/null | grep -q '^PNG image' || fail "no installer background (Resources/background.png)"
 [ "$FAILS" = "$mark" ] && pass "version $VERSION in the package, the driver, the app and the pages; the background is there"
 
-# 3. Every Mach-O file: both architectures, macOS 12.0 (the app 13.0), a valid signature.
+# 3. Every Mach-O file: both architectures, macOS 12.0, a valid signature.
 mark=$FAILS
 n=0
 APP="Applications/SL 4 Control Panel.app"
@@ -132,10 +132,8 @@ while IFS= read -r -d '' f; do
     for a in arm64 x86_64; do
         case " $archs " in *" $a "*) ;; *) fail "$rel: no $a slice (has: ${archs:-none})" ;; esac
     done
-    want=12.0
-    case "$rel" in "$APP"/*) want=13.0 ;; esac
     minos=$(vtool -show-build "$f" 2>/dev/null | awk '/minos/{print $2}' | sort -u | tr '\n' ' ')
-    [ "$minos" = "$want " ] || fail "$rel: built for macOS ${minos:-unknown}, not $want"
+    [ "$minos" = "12.0 " ] || fail "$rel: built for macOS ${minos:-unknown}, not 12.0"
     codesign --verify --strict "$f" 2>/dev/null || fail "$rel: no valid signature"
     for a in arm64 x86_64; do
         codesign -dv --arch "$a" "$f" >/dev/null 2>&1 || fail "$rel: its $a slice isn't signed"
@@ -147,7 +145,7 @@ for b in "Library/Audio/Plug-Ins/HAL/SL4Device.driver" "Library/Frameworks/SL4Ap
     codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
 done
 [ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
-[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0 (the app 13.0), both slices signed; the driver is a release build"
+[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, both slices signed; the driver is a release build"
 
 # 4. The stub kext's CFBundleVersion, by Serato's rule: split on '.', each part read as hex (its leading hex
 # digits; none reads as 0), up to four parts, compared in order with 2.0.0b3 = (2, 0, 0xb3, 0). Serato also
