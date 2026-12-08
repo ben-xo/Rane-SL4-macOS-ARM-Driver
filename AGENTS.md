@@ -1,15 +1,17 @@
-# Contributing to the Rane SL 4 macOS driver
+# Rules and lessons for the Rane SL 4 macOS driver
 
 Guidance for anyone changing this repository, human or AI agent. It records the coding standards the
 code follows and the lessons that cost real time to learn, so that later work stays consistent with it.
-The design and the bug history are in `docs/SL4-AUDIO-ENGINE.md`; the box's command protocol is in
-`docs/SL4-COMMANDS.md`. Read both before changing the driver. The driver shares its engine with the SL 2
-and SL 3 drivers (pepeleedj/Rane-SL2-Macos-ARM-Driver and Rane-SL3-Macos-ARM-Driver), whose
-`docs/SL2-AUDIO-ENGINE.md` holds the engine's own bug catalogue; keep the drivers' shared code the same
-where the hardware allows, so they can later share one code base.
+How to set up, build, install, test and send a pull request is in `CONTRIBUTING.md`. The design and the bug
+history are in `docs/SL4-AUDIO-ENGINE.md`; the box's command protocol is in `docs/SL4-COMMANDS.md`. Read
+both before changing the driver. The driver shares its engine with the SL 2 and SL 3 drivers
+(pepeleedj/Rane-SL2-Macos-ARM-Driver and Rane-SL3-Macos-ARM-Driver), whose `docs/SL2-AUDIO-ENGINE.md` holds
+the engine's own bug catalogue; keep the drivers' shared code the same where the hardware allows, so they
+can later share one code base.
 
 **The driver has been tested on one SL 4** (firmware 1.02, on its USB port B only), at 48 and 96 kHz:
-`docs/SL4-AUDIO-ENGINE.md` "Results" gives what was checked, and "Still open" what wasn't. The rest of
+`docs/SL4-AUDIO-ENGINE.md` "Results" gives what was checked, and "Still open" what wasn't;
+`docs/OPEN-QUESTIONS.md` lists every open question, with how a test run answers it. The rest of
 what is known about the box comes from Rane's driver, API and firmware (`docs/SL4-COMMANDS.md`, which
 says what is "read" from code, "inferred" or "measured"). Treat an SL 4 fact as unconfirmed until it has
 been checked on a box, and say in the docs when it has.
@@ -18,18 +20,21 @@ been checked on a box, and say in the docs when it has.
 
 | Path | What it is |
 |---|---|
+| `CONTRIBUTING.md` | How to set up, build, install, test and send a pull request; shared with the other Rane drivers but for its per-device lines |
 | `plugin/SL4Device.m` | The driver: a CoreAudio HAL plug-in (runs inside `coreaudiod`) that drives the box over IOUSBHost |
 | `plugin/SL4Status.h` | The driver's status packet (`'sl4s'`), shared by the driver and every client |
 | `tools/SL4Api.m` | A replacement for Rane's `SL4Api.framework`, used by Serato DJ Pro 2.5.x and Rane's control panel |
-| `tools/sl4panel.m` | Command-line status and control |
+| `tools/sl4panel.m` | Command-line status and control, the box's reports (`watch`), and a test stream (`stream`) |
 | `tools/controlpanel/` | The SL 4 Control Panel app (SwiftUI) |
 | `tools/SL4Passthrough.{h,m}` | Shared client for the driver's HID passthrough (`sl4h`) |
 | `tools/sl4dump.m`, `tools/firmware/` | Read-only status and flash-table dump, the firmware extractor and the flasher |
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
 | `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |
+| `tools/validate.sh` | A whole validation pass in one window: debug build, release package, hwtest, one summary (`make validate`) |
+| `tools/kit/` | The community test kit and diagnostic, in the download for SL 4 owners (`docs/COMMUNITY-TESTING.md`, built from `docs/OPEN-QUESTIONS.md`) |
 | `tools/sl4apitest.c` | SL4Api checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/install-sl4.sh` | Installs a local build over an installed package and restarts what goes stale |
-| `Installer/` | The end-user scripts shipped in the package (Spanish) and the package builder |
+| `Installer/` | The package builder, its scripts and pages, and the end-user commands and instructions: English at the top, Spanish in `Installer/Español/`, each Spanish command a wrapper that runs its English twin with `UI_LANG=es` (`docs/LOCALISATION.md`; `check-package.sh` checks the copies of the language snippet and the download's layout) |
 
 `make` builds everything; `make plugin` is the release driver and `make plugin DEBUG=1` adds the
 diagnostics and debug commands.
@@ -71,14 +76,14 @@ for each).
 - Isochronous endpoints `0x06` OUT and `0x82` IN (implicit feedback), **520-byte** packets: up to 13 frames
   × 10 channels × 4 bytes (24-bit samples in the top three bytes). 5–7 frames per microframe at 48 kHz,
   11–13 at 96 kHz.
-- **The box chooses its rate, 48 or 96 kHz**, with the SAMPLE RATE switch on its back (an input on the
+- **The box chooses its rate, 48 or 96 kHz**, with the SAMPLE RATE switch on its back [measured: photos of one box] (an input on the
   ARM, P0.29). There is no 44.1 kHz and no command to set the rate: `0x30`/`0x31` answer `0xFF`. Read it
   with `0x4A`; the box reports a change with `0x4B`. The device follows the box, while idle and
   mid-stream (checked).
 - Thru for decks 1–4 is notes `0x5C`–`0x5F` through `0x41` (Note On = thru, checked on a box: the
   front THRU lamps follow), confirmed by `0x40` reports;
   `F0 17 04 F7` dumps their state and note `0x60`. Aux has no thru. Reports need `0x36` with `[5]` exactly 1.
-- The input switches (a four-way DIP switch on the front, PHONO or CD = line for each deck) are not
+- The input switches (a four-way DIP switch on the front, PHONO or CD = line for each deck [measured: photos of one box]) are not
   reported.
 - The channel order: decks 1–4 on channels 1–8 (left, right) and Aux on 9–10, in and out. The
   descriptors say only "CH1".."CH10"; the order was measured with a loopback cable on each jack.
@@ -165,31 +170,17 @@ the design:
 
 ## Commits and pull requests
 
-- **One bug per commit.** The message gives the symptom, the cause, how it was found and how to test for
-  it again. The history is used for regression hunting and as the guide for porting fixes between the
-  SL 2, SL 3 and SL 4 drivers.
-- **Sign every commit** (GPG). History rewrites with `git filter-branch` drop signatures; after any
-  rewrite, check `git log --format=%G? main..HEAD` shows `G` for every commit.
-- AI-assisted commits keep a `Co-Authored-By:` line but no session links.
-- Stage explicit paths, not `git add -A`; local debug material must not slip in.
-- Finish a branch locally (code, comments, build, diff review) before pushing. Once a branch is pushed,
-  add follow-up commits rather than force-pushing.
-- Keep PRs focused. README restructures go in their own PR. Don't rebuild the committed `.pkg`/`.zip`
-  installers or change the version in a PR; the maintainer does that in a release (`docs/RELEASING.md`).
-- A PR description says what was tested on hardware, on what, and what was **not** tested.
+`CONTRIBUTING.md`, sections 8 and 9.
 
 ## Testing
 
+How to install a build, read the driver's log and run a validation pass: `CONTRIBUTING.md`, sections 3, 4
+and 6. Which tests each kind of change needs:
+
+- Hardware tests follow `docs/TEST-DESIGN.md`, the design goals the SL 2, SL 3, SL 4 and Sixty-series drivers share: automatic parts first, no gate, prompts that lead with the instruction, SKIP for a step nobody does, results as the run goes, and a summary to paste.
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
 - Flasher changes: `make flashargstest` (sl4flash's argument rules, on a build that stops after parsing
   them: it reads no image and touches no device, so it's safe with a box attached).
-- Install with `tools/install-sl4.sh` (needs `sudo`).
-- **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log
-  held in memory, and with it the last seconds before the panic. For example, in one terminal:
-  `script -q -F sl4.log /usr/bin/log stream --level debug --predicate 'subsystem == "com.rane.sl4"'`,
-  and in another, `while true; do sync; sleep 1; done`. After a panic, read the panic report's
-  process list (`processByPid`: what was running, its parent, its age) as well as the backtrace.
-- `make hwtest` runs the hardware tests in one go; read `tools/latency/README.md` for the setup.
 - Audio changes: a loopback cable from Deck 1 Out L to Deck 1 In L (channel 1), with deck 1's input
   PHONO/CD switch on CD (PHONO's preamp clips the test
   tones). Test at both of the box's rates, 48 and 96 kHz (set on the box). Then `tools/latency/dptest.sh` and
@@ -199,6 +190,12 @@ the design:
   and `sl4panel`.
 - Client changes: `sl4apitest` (both slices), Rane's SL 4 control panel (Intel Macs only), and Serato DJ
   Pro 2.5.5 where possible, which loads `SL4Api`.
+- The community test kit (`tools/kit/`) is for testers, not a gate. It asks only the auto and guided rows of
+  `docs/OPEN-QUESTIONS.md`, never writes firmware or names a firmware tool (check-package's check 6), and
+  each step names its question IDs. A new question takes a row there first, then a kit step if a tester can
+  answer it safely. `sl4kit.sh` and `sl4diag.sh` are the SL 2's shared kit body (`tools/kit/sl2kit.sh` and
+  `sl2diag.sh` there) byte for byte: only the device block between the `# ====` lines, its values and hooks,
+  is the SL 4's. Change the body in the SL 2 first, then copy it.
 - **Name channels so a reader can find them.**
   - Name a channel by the SL 4's own deck number (Deck 1–4, Aux).
   - Name a mixer channel by its position and its label ("the leftmost channel"), not "strip", and never

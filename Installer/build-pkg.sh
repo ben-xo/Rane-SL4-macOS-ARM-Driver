@@ -1,7 +1,9 @@
 #!/bin/bash
 # build-pkg.sh [version] — build the installer package and the download zip from this checkout:
-#   build/RaneSL4-macOS-Universal.pkg            what Instalar-Rane-SL4.command installs
-#   build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip  the Installer folder and tools/firmware, as published
+#   build/RaneSL4-macOS-Universal.pkg            what Install.command installs
+#   build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip  one folder, Rane-SL4-Installer: the commands, the
+#                                                 instructions, the package, Español/, tools/firmware and
+#                                                 tools/kit, as published
 # Nothing committed is touched: copy the results over Installer/RaneSL4-macOS-Universal.pkg and
 # Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip to publish them. Run by `make package` (VERSION=x.y.z).
 #
@@ -58,6 +60,8 @@ cp -X "$PKGSRC/metadata/SL4-kext-Info.plist" "$STAGE/Library/Extensions/SL4.10.9
 mkdir -p "$STAGE/Applications" "$STAGE/usr/local/bin"
 ditto --noextattr --noqtn "$WORK/SL 4 Control Panel.app" "$STAGE/Applications/SL 4 Control Panel.app"
 cp -X sl4panel sl4dump sl4flash "$STAGE/usr/local/bin/"
+# Signed like the driver: the linker signs only their arm64 slices, which leaves the x86_64 ones unsigned.
+for t in sl4panel sl4dump sl4flash; do codesign --force --sign - "$STAGE/usr/local/bin/$t"; done
 
 # The component package. Bundles install where listed: not relocated to a copy found elsewhere.
 pkgbuild --analyze --root "$STAGE" "$WORK/components.plist" >/dev/null
@@ -80,12 +84,23 @@ mkdir -p "$OUT"
 productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resources" \
     --package-path "$WORK/pkgs" "$OUT/RaneSL4-macOS-Universal.pkg"
 
-# The download zip: the Installer folder's user-facing files with the new package, and tools/firmware.
-Z="$WORK/zip"
-mkdir -p "$Z/Installer" "$Z/tools"
-cp Installer/*.command Installer/LEEME-INSTRUCCIONES.txt "$OUT/RaneSL4-macOS-Universal.pkg" "$Z/Installer/"
-git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$Z" && tar xf -)
+# The download zip, one folder, Rane-SL4-Installer (tools/check-package.sh, check 14, checks its layout): at
+# its top the English commands (install, uninstall, control panel, test kit, diagnostic capture), README.txt
+# and the new package; Español/, the Spanish instructions (LEEME.txt) and the Spanish
+# commands, each of which runs its English twin in Spanish; tools/firmware as committed (the extractor, its
+# README and the install script; never an image, which git ignores); and tools/kit, the community test kit and
+# the diagnostic (docs/COMMUNITY-TESTING.md), with their version stamped in, which Test-Kit.command and
+# Diagnostic-Capture.command run from the download, so the diagnostic works before the driver is installed.
+T="$WORK/zip/Rane-SL4-Installer"
+mkdir -p "$T/Español" "$T/tools/kit"
+cp Installer/*.command Installer/README.txt "$OUT/RaneSL4-macOS-Universal.pkg" "$T/"
+cp Installer/Español/*.command Installer/Español/LEEME.txt "$T/Español/"
+git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$T" && tar xf -)
+for f in tools/kit/sl4diag.sh tools/kit/sl4kit.sh; do
+    sed "s/@VERSION@/$VERSION/g" "$f" > "$T/$f"
+    chmod 755 "$T/$f"
+done
 rm -f "$OUT/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip"
-(cd "$Z" && zip -qry "$OUT/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip" Installer tools)
+(cd "$WORK/zip" && zip -qry "$OUT/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip" Rane-SL4-Installer)
 
 echo "built $OUT/RaneSL4-macOS-Universal.pkg ($VERSION) and $OUT/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip"

@@ -166,6 +166,9 @@ static _Atomic uint32_t dbg_dp_written, dbg_dp_late, dbg_dp_unscheduled;   /* Wr
 static _Atomic uint32_t dbg_wm_thread_switches, dbg_wm_concurrent, dbg_wm_rewritten;
 static _Atomic uint64_t dbg_wm_last_thread, dbg_wm_high;
 static uint32_t dbg_dp_enq_fail, dbg_dp_resync, dbg_dp_retry_later, dbg_dp_n;   /* deep schedule, g_q */
+/* Isochronous transfers queued and not yet completed, capture and playback, across streams (not reset
+   with the rest: one left queued by a stream shows at the next stop) */
+static _Atomic int32_t dbg_xf_queued;
 static double   dbg_dp_err_max;
 /* Test hooks */
 static _Atomic uint32_t dbg_stall_ms;      /* 0xF3: hold the USB queue (g_q) this many ms, once */
@@ -510,6 +513,10 @@ static bool reply_refused(uint8_t op) { return op >= 0xFD; }
    which updates the status and is queued for clients. */
 static void hid_read(void);
 static IOReturn g_hid_read_err;   /* the last HID read error logged, so a repeating one logs once (logging only) */
+/* The report types of the box's own reports the driver doesn't know, seen since the HID pipe opened: each
+   is logged once (docs/OPEN-QUESTIONS.md, BOX-02). Set in hid_read's completions; cleared by usb_open_hid
+   before it queues the new pipe's first read. */
+static uint32_t g_unknown_reports[8];
 /* Queue the next read after ms, if the pipe is still the one it was for (not closed or replaced). */
 static void hid_read_later(IOUSBHostPipe *pipe, int ms) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)ms * NSEC_PER_MSEC), g_q, ^{
@@ -567,6 +574,18 @@ static void hid_read(void) {
             } else if (!reply && b[0] == SL4_REPORT_BRIDGE) {
                 /* A packet from the computer on the other port, for this computer's clients. */
                 unsol_push(b);
+            }
+            /* A report of the box's own (its IDs where a reply has its tag) of a type not known here:
+               not for clients. Logged once per type while the pipe is open, so a test can see whether
+               a control the driver doesn't follow (a PHONO / CD switch, say) sends one. */
+            else if (!reply && b[1] == 0x1C && b[2] == 0xC5 && b[3] == 0x00 && (b[4] == 0x0F || b[4] == 0x10)) {
+                uint32_t bit = 1u << (b[0] & 31);
+                if (!(g_unknown_reports[b[0] >> 5] & bit)) {
+                    g_unknown_reports[b[0] >> 5] |= bit;
+                    LOG("The box sent a report of a type the driver doesn't know: 0x%02x, "
+                        "%02x %02x %02x %02x %02x %02x %02x %02x (not passed on; logged once a type)",
+                        b[0], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12]);
+                }
             }
             /* Anything else is a reply that came after hid_cmd gave up: not for clients. */
         }
@@ -1055,9 +1074,11 @@ static void dp_submit(int slot, uint32_t gen) {
                                transactionListCount:PLAY_PKTS firstFrameNumber:f
                                             options:IOUSBHostIsochronousTransferOptionsNone error:&err
                                   completionHandler:^(IOReturn st, IOUSBHostIsochronousTransaction *done) {
+            DBG_DO(atomic_fetch_sub(&dbg_xf_queued, 1));
             if (stream_live(gen) && st != kIOReturnAborted && !dp_gone(st)) dp_submit(slot, gen);
         }];
         if (ok) {
+            DBG_DO(atomic_fetch_add(&dbg_xf_queued, 1));
             /* Queued: advance the positions and sent count, then publish the entry for WriteMix. */
             g_dp_next_pos += off;
             g_dp_sent_cum += off;
@@ -1776,10 +1797,12 @@ static void cap_submit(int idx, uint32_t gen) {
                                 transactionListCount:CAP_PKTS firstFrameNumber:f
                                              options:IOUSBHostIsochronousTransferOptionsNone error:&e
                                    completionHandler:^(IOReturn st, IOUSBHostIsochronousTransaction *done) {
+            DBG_DO(atomic_fetch_sub(&dbg_xf_queued, 1));
             if (!stream_live(gen) || st == kIOReturnAborted || dp_gone(st)) return;
             cap_complete(idx, f, done, gen);
         }];
         if (ok) {
+            DBG_DO(atomic_fetch_add(&dbg_xf_queued, 1));
             /* Queued: let the early reader find it (its completion, on this queue, can't run first). */
             atomic_store_explicit(&g_cap_idx_of[f & (CAP_MAP_N - 1)], idx, memory_order_relaxed);
             atomic_store_explicit(&g_cap_tag[idx], f, memory_order_release);
@@ -1965,6 +1988,7 @@ static bool usb_open_hid(bool idle_routing, bool *routed) {
     pthread_mutex_lock(&g_hout_mtx);
     g_hbuf_out = out;
     pthread_mutex_unlock(&g_hout_mtx);
+    memset(g_unknown_reports, 0, sizeof g_unknown_reports);   /* no read is queued on the new pipe yet */
     hid_read();
     if (idle_routing) {
         set_idle_routing();
@@ -2021,18 +2045,33 @@ static void cap_release(void) {
     }
 }
 
-/* Undo whatever usb_open_all set up for the audio interfaces: abort the pipes, then release the
-   buffers and pipes on g_q, so no completion handler is still using them (one that runs later
-   sees the stream generation has moved on and does nothing), then put the interfaces back to
-   alternate setting 0 and destroy them so the next stream can claim them. Not called on g_q. */
+/* Undo whatever usb_open_all set up for the audio interfaces: abort the pipes, wait for g_q, abort
+   them again, then release the buffers and pipes on g_q, so no completion handler is still using
+   them (one that runs later sees the stream generation has moved on and does nothing), then put the
+   interfaces back to alternate setting 0 and destroy them so the next stream can claim them. Not
+   called on g_q: a synchronous abort waits for completions, which run there. */
 static void usb_release_audio(void) {
     /* Abort the pipes: their queued transfers complete with kIOReturnAborted. */
+    if (g_cpipe) [g_cpipe abortWithError:nil];
+    if (g_ppipe) [g_ppipe abortWithError:nil];
+    /* Wait for g_q. A completion handler or retry that checked stream_live before the caller moved
+       the stream generation on can still be running there, and queue one more transfer after the
+       abort returned. Once g_q has run this block, every handler and retry sees the new generation,
+       so nothing more is queued. */
+    if (g_q) dispatch_sync(g_q, ^{
+        DBG_LOG("DBG stop: %d transfer(s) queued and not completed after the abort",
+                atomic_load(&dbg_xf_queued));
+    });
+    /* Abort again, for a transfer queued in that window, so none is left when the endpoints are
+       removed (alternate setting 0, below). An abort of an idle pipe returns at once. */
     if (g_cpipe) [g_cpipe abortWithError:nil];
     if (g_ppipe) [g_ppipe abortWithError:nil];
     /* Release buffers and pipes on g_q, behind any completion handler already queued there. Switch
        the schedule off again first: a dp_start that passed its generation check before the stream
        was stopped (it runs on g_q) can have let WriteMix back in after the caller's dp_stop. */
     if (g_q) dispatch_sync(g_q, ^{
+        DBG_LOG("DBG stop: %d transfer(s) queued and not completed after the second abort",
+                atomic_load(&dbg_xf_queued));
         dp_stop();
         dp_release();
         cap_release();

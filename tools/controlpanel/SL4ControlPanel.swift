@@ -558,7 +558,7 @@ struct PairMeters: View {
     let first: Int   // index into meters.levels of the first pair's left channel: 0 inputs, 10 outputs
     var body: some View {
         ForEach(0..<PanelView.pairNames.count, id: \.self) { pair in
-            LabeledContent(PanelView.pairNames[pair]) {
+            LabeledRow(PanelView.pairNames[pair]) {
                 StereoMeter(left: meters.levels[first + 2 * pair], right: meters.levels[first + 2 * pair + 1])
             }
         }
@@ -566,6 +566,36 @@ struct PairMeters: View {
 }
 
 // MARK: - The window
+
+/// A form row: a label, and its value or control at the trailing edge.
+struct LabeledRow<Content: View>: View {
+    let title: String
+    let content: Content
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+    var body: some View {
+        // LabeledContent, which lays the row out in the form's style: macOS 13 and later. On macOS 12,
+        // the label and the value in a row.
+        if #available(macOS 13, *) {
+            LabeledContent { content } label: { Text(title) }
+        } else {
+            HStack {
+                Text(title)
+                Spacer()
+                content
+            }
+        }
+    }
+}
+
+extension LabeledRow where Content == Text {
+    /// A row whose value is text.
+    init(_ title: String, value: String) {
+        self.init(title) { Text(value) }
+    }
+}
 
 struct PanelView: View {
     @ObservedObject var model: PanelModel
@@ -593,12 +623,21 @@ struct PanelView: View {
 
     /// One column of the connected view: a grouped form sized to its sections, so it never scrolls.
     private func column<Content: View>(@ViewBuilder _ sections: () -> Content) -> some View {
-        Form { sections() }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .scrollIndicators(.never)
-            .frame(width: Self.columnWidth)
-            .fixedSize(horizontal: false, vertical: true)
+        Group {
+            // The grouped form style, which puts the form in a scroll view, and turning that scrolling
+            // off: macOS 13 and later. On macOS 12 a form has neither: it is laid out as it is, padded.
+            if #available(macOS 13, *) {
+                Form { sections() }
+                    .formStyle(.grouped)
+                    .scrollDisabled(true)
+                    .scrollIndicators(.never)
+            } else {
+                Form { sections() }
+                    .padding()
+            }
+        }
+        .frame(width: Self.columnWidth)
+        .fixedSize(horizontal: false, vertical: true)
     }
     static let columnWidth: CGFloat = 440
     /// The ten channels as stereo pairs, for inputs and outputs alike: pairs 1-4 are decks 1-4, 9/10 Aux.
@@ -616,9 +655,9 @@ struct PanelView: View {
     @ViewBuilder
     private func boxSections(_ box: BoxState) -> some View {
         Section("Rane SL 4") {
-            LabeledContent("Status", value: box.streaming ? "Connected, streaming audio" : "Connected")
+            LabeledRow("Status", value: box.streaming ? "Connected, streaming audio" : "Connected")
             // The firmware in red if it's older than the newest Rane released, which is shown beside it.
-            LabeledContent("Firmware") {
+            LabeledRow("Firmware") {
                 if box.firmwareOutdated {
                     (Text(box.firmware).foregroundColor(.red) +
                      Text(String(format: " (latest: %d.%02d)", SL4Driver.latestFirmware.major, SL4Driver.latestFirmware.minor)))
@@ -626,16 +665,16 @@ struct PanelView: View {
                     Text(box.firmware)
                 }
             }
-            LabeledContent("Serial number", value: box.serial)
-            LabeledContent("Driver", value: model.driverVersion ?? "—")
+            LabeledRow("Serial number", value: box.serial)
+            LabeledRow("Driver", value: model.driverVersion ?? "—")
             if let input = box.input {
-                LabeledContent("USB", value: input.hubs == 0 ? "Connected directly" :
+                LabeledRow("USB", value: input.hubs == 0 ? "Connected directly" :
                                              input.hubs == 1 ? "Through 1 hub" : "Through \(input.hubs) hubs")
             }
         }
         Section {
-            LabeledContent("This Mac", value: box.port == 0 ? "—" : "Port \(portName(box.port))")
-            LabeledContent("Other port", value: box.otherPort == 0 ? "No computer" :
+            LabeledRow("This Mac", value: box.port == 0 ? "—" : "Port \(portName(box.port))")
+            LabeledRow("Other port", value: box.otherPort == 0 ? "No computer" :
                                                 "A computer is connected (port \(portName(box.otherPort)))")
         } header: {
             Text("USB ports")
@@ -644,15 +683,15 @@ struct PanelView: View {
                 .foregroundStyle(.secondary)
         }
         Section {
-            LabeledContent("Sample rate") {
+            LabeledRow("Sample rate") {
                 if box.boxRate != 0 && box.boxRate != box.sampleRate {
                     Text("\(rateName(box.sampleRate)), changing to \(rateName(box.boxRate))")
                 } else {
                     Text(rateName(box.sampleRate))
                 }
             }
-            LabeledContent("Output latency", value: String(format: "%.1f ms", box.outputLatencyMs))
-            LabeledContent("Input latency", value: String(format: "%.1f ms", box.inputLatencyMs))
+            LabeledRow("Output latency", value: String(format: "%.1f ms", box.outputLatencyMs))
+            LabeledRow("Input latency", value: String(format: "%.1f ms", box.inputLatencyMs))
             if let input = box.input {
                 Picker("Input safety offset", selection: Binding(get: { input.safetyUs },
                                                                  set: { model.setInputSafety($0) })) {
@@ -763,7 +802,7 @@ struct PanelView: View {
         }
         Section {
             if let volume = box.volume {
-                LabeledContent("Volume") {
+                LabeledRow("Volume") {
                     HStack {
                         Slider(value: Binding(get: { volume.scalar },
                                               set: { model.setVolume($0, unmuting: box.muted == true) }), in: 0...1)
@@ -781,7 +820,7 @@ struct PanelView: View {
                 DisclosureGroup("Channel volumes") {
                     ForEach(0..<SL4Driver.channels, id: \.self) { ch in
                         if let volume = box.channelVolumes[ch] {
-                            LabeledContent(Self.channelName(ch)) {
+                            LabeledRow(Self.channelName(ch)) {
                                 HStack {
                                     Slider(value: Binding(get: { volume.scalar },
                                                           set: { model.setChannelVolume(ch + 1, $0) }), in: 0...1)
@@ -831,7 +870,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
+/// Starts the app for the macOS it runs on. A scene can't be chosen by `#available` inside an app's body
+/// on macOS 12, so there is one app for each.
 @main
+enum SL4ControlPanelMain {
+    static func main() {
+        // Window, a single window, sized to its content (windowResizability): macOS 13 and later.
+        if #available(macOS 13, *) {
+            SL4ControlPanelApp.main()
+        } else {
+            SL4ControlPanelApp12.main()
+        }
+    }
+}
+
+@available(macOS 13, *)
 struct SL4ControlPanelApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = PanelModel()
@@ -841,5 +894,19 @@ struct SL4ControlPanelApp: App {
             PanelView(model: model)
         }
         .windowResizability(.contentSize)
+    }
+}
+
+/// On macOS 12: a window group with no New Window command, so the panel stays one window. Its window can
+/// be made larger than the panel.
+struct SL4ControlPanelApp12: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var model = PanelModel()
+
+    var body: some Scene {
+        WindowGroup("SL 4 Control Panel") {
+            PanelView(model: model)
+        }
+        .commands { CommandGroup(replacing: .newItem) {} }
     }
 }
