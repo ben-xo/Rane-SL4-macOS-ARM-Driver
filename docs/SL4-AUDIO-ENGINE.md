@@ -354,6 +354,22 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Found: Serato's log next to the driver's.
    - Test: Serato DJ Pro 2.5.5 at the box: each change shows its message, with no buzz.
    - Commit `a00e988`.
+15. **A transfer could still be queued when a stream's endpoints were removed.**
+   - Symptom: none seen. It is a narrow race in the stop path [read].
+   - Cause: `cap_submit` and `dp_submit` run on the USB queue. Each checks `stream_live()` and then
+     queues its transfer a few microseconds later. The stop moves the generation on and aborts both pipes
+     from the HAL's thread. A handler or retry that passed its check just before can therefore queue a
+     transfer after the abort has returned. That transfer is still queued when `usb_release_audio`
+     selects alternate setting 0 (no endpoints) and destroys the interface.
+   - Fix: `usb_release_audio` aborts both pipes, waits for the USB queue, and aborts them again before
+     it releases anything. After the wait nothing more is queued, and the second abort takes what was.
+     It is the SL 2's fix (its entry 83), which the SL 4 hadn't taken.
+   - Found comparing the stop paths of the SL 2, SL 3 and SL 4 drivers: the SL 2 and SL 3 had the
+     second abort.
+   - Test: a debug build logs, at each stop, the transfers still queued after each abort
+     (`dbg_xf_queued`), and `tools/latency/restartcheck.sh` fails if one is left after the second.
+     The race itself can't be produced on demand.
+   - Commit `033ddfc`.
 
 ## Testing
 

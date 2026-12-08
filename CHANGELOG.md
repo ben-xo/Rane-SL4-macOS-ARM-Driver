@@ -40,6 +40,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `Test-Kit.command` and `Diagnostic-Capture.command` run the kit with macOS's own `/bin/bash`, and the kit runs the diagnostic with it, not the first bash on the PATH, which on a tester's Mac can be a newer one the checks never ran; `check-package.sh` check 13 fails a command that runs bash from the PATH, and its own runs of the commands use `/bin/bash`, as in the Sixty-series driver.
 - The commands end with exit status 0 when their closing "Press ENTER" read meets the end of input (stdin closed, or run from a script), not 1 after a finished run; check 13 checks it, and check 8 counts only the files whose language snippet it compares.
 - The Terminal commands get past their screen clear when there is no screen to clear (no TERM, or TERM=dumb: sudo from a script, ssh): `Install.command` and `Uninstall.command` stopped there, silently, having done nothing. `check-package.sh` check 13 checks each command in the zip, as the Sixty-series driver does.
+- When a stream stops, the driver aborts its USB transfers a second time once its own work has finished, so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces are released, as the SL 2 and SL 3 drivers do.
 
 ## [1.4.1] — 2026-12-04
 
