@@ -55,9 +55,16 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 
 ---
 
-### 🔗 Also Available: Rane SL 2 & Rane SL 3 macOS ARM Drivers!
-* 🎛️ **Rane SL 2 Driver:** [pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver)
-* 🎛️ **Rane SL 3 Driver:** [pepeleedj/Rane-SL3-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver)
+### 🔗 Rane drivers for current Macs
+
+Four separate projects, one per family of Rane hardware: install the one for yours.
+
+| Project | Supports | Status |
+|---|---|---|
+| [Rane SL 2 driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver) | Rane SL 2 | Released |
+| [Rane SL 3 driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) | Rane SL 3 | Released |
+| [Rane SL 4 driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) | Rane SL 4 | Released |
+| [Rane Sixty-series driver](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver) | Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four, Sixty-Eight | Test builds: not yet confirmed on a mixer |
 
 ---
 ---
@@ -93,6 +100,17 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 #### Canales de Audio (10 Entradas / 10 Salidas a 24-bit, 48 / 96 kHz)
 * **Canales 1–2:** Deck 1 · **3–4:** Deck 2 · **5–6:** Deck 3 · **7–8:** Deck 4 · **9–10:** Aux
 
+### 🔗 Drivers de Rane para Macs actuales
+
+Cuatro proyectos distintos, uno por familia de equipos Rane: instala el del tuyo.
+
+| Proyecto | Equipos | Estado |
+|---|---|---|
+| [Driver para Rane SL 2](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver) | Rane SL 2 | Publicado |
+| [Driver para Rane SL 3](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) | Rane SL 3 | Publicado |
+| [Driver para Rane SL 4](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) | Rane SL 4 | Publicado |
+| [Driver para la serie Sixty de Rane](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver) | Rane Sixty-One, Sixty-Two (y Sixty-Two Z), Sixty-Four, Sixty-Eight | Versiones de prueba: aún sin confirmar en un mezclador |
+
 ---
 
 ### 🛠️ Compilar desde el código fuente / Build from Source
@@ -117,10 +135,3 @@ make hwtest ARGS="--loopback"   # the hardware tests (see tools/latency/README.m
 * **Motor de audio de baja latencia (del driver de la SL 2), controles de volumen/mute, `SL 4 Control Panel.app`, herramientas de firmware, pruebas de hardware y documentación del protocolo:** **Ben XO** — GitHub: [@ben-xo](https://github.com/ben-xo)
 * **Licencia:** [GPL-3.0-or-later](LICENSE).
 * *Disclaimer:* Proyecto independiente no afiliado con Rane ni Serato. "Rane", "SL 4" y "Serato" son marcas registradas de sus respectivos propietarios.
-
----
-
-### 🔗 Other Rane Series Drivers for Apple Silicon (M1 / M2 / M3 / M4)
-* 🎛️ **Rane SL 2:** [pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver)
-* 🎛️ **Rane SL 3:** [pepeleedj/Rane-SL3-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver)
-* 🎛️ **Rane SL 4:** [pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)
