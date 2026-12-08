@@ -53,6 +53,8 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 #### Audio channels (10 in / 10 out, 24-bit, 48 / 96 kHz)
 * **Channels 1–2:** Deck 1 · **3–4:** Deck 2 · **5–6:** Deck 3 · **7–8:** Deck 4 · **9–10:** Aux
 
+Working on the code: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ---
 
 ### 🔗 Rane drivers for current Macs
@@ -99,6 +101,8 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 
 #### Canales de Audio (10 Entradas / 10 Salidas a 24-bit, 48 / 96 kHz)
 * **Canales 1–2:** Deck 1 · **3–4:** Deck 2 · **5–6:** Deck 3 · **7–8:** Deck 4 · **9–10:** Aux
+
+Para trabajar en el código: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### 🔗 Drivers de Rane para Macs actuales
 

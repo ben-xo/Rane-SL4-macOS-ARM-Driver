@@ -30,6 +30,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - GitHub issue forms: "SL 4 test report" (attach the kit's zip) and "Bug report" (attach the diagnostic).
 - `docs/OPEN-QUESTIONS.md`: every open question about the SL 4, one row each, with where it is used and how a test run answers it (automatic, a simple step, a special setup, unsafe, or none).
 - `sl4panel watch [seconds]`: the box's reports as they arrive, after a state dump, each with its time, bytes and meaning; a note or report type the SL 4 isn't known to send is marked.
+- `CONTRIBUTING.md`: how to set up, build, install a development build, read the log, test with and without a box, and send a pull request, shared with the other Rane drivers but for its per-device lines. `AGENTS.md` keeps the rules and what's known about the box, and `docs/PHRASES.md` the wording every text shares (`check-package.sh` check 15 fails on a retired phrase). The README points to it.
 
 ### Fixed
 - The installer package and `Uninstall.command` restart the Mac's audio with AirPlay's helper (`AirPlayXPCHelper`), which can otherwise keep it busy and the Mac slow, the keyboard and mouse included; `tools/install-sl4.sh` and `restart-audio.sh` already did.
