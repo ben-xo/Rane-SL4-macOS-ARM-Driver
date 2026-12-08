@@ -1,7 +1,7 @@
 #!/bin/bash
 # validate.sh [--package <pkg>] [--serato] [--no-physical] — a whole validation pass of this checkout on the
 # box, in one terminal window with one sudo prompt (docs/TEST-DESIGN.md, goal 1a). Before running it: the box
-# attached and the driver's package installed once, and the loopback cable in (see LOOPBACK below). It
+# attached and the driver's package installed once; it asks for the loopback cable (LOOPBACK below) first. It
 # stops early, saying why, if the box isn't attached.
 #   1. It captures the driver's log to disk with a periodic sync, from first to last.
 #   2. The debug build: built and installed (checked against the build), then hwtest with the loopback at the
@@ -35,8 +35,8 @@ PANEL=./sl4panel                             # the status tool (make panel): "Dr
 RATES="48000 96000"                          # the box's rates. The box chooses its rate (its SAMPLE RATE switch), so
                                              # setrate can't switch it: the other-rate pass is a SKIP, and hwtest's
                                              # steps at the box flip the switch
-export SL_LOOP_CH=${SL_LOOP_CH:-9}           # the looped-back channel, for hwtest and the latency scripts: 9 = AUX L
-LOOPBACK="a cable from AUX Out L to AUX In L (SL_LOOP_CH=$SL_LOOP_CH; AUX has no PHONO/CD switch)"
+export SL_LOOP_CH=${SL_LOOP_CH:-1}           # the looped-back channel, for hwtest and the latency scripts: 1 = Deck 1 L
+LOOPBACK="a cable from Deck 1's output L to Deck 1's input L, with Deck 1's PHONO / CD switch on CD"
 RTLAT_ARGS=($SL_LOOP_CH $SL_LOOP_CH 20 64)   # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="8.9 ms at 48 kHz (Deck 1), 7.2 ms at 96 kHz (AUX)"   # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 4)
@@ -236,9 +236,12 @@ RUN="$ROOT/build/validate-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$RUN"
 exec > >(tee "$RUN/validate.txt") 2>&1
 echo "$BOX validation, $(date); this checkout at $(git rev-parse --short HEAD 2>/dev/null)$(git diff --quiet 2>/dev/null || echo ' (with local changes)'), version $VERSION"
-echo "Assumes $LOOPBACK. Run folder: $RUN"
+echo "Run folder: $RUN"
 
-# One sudo prompt, kept alive for the run, and dropped at the end.
+# The loopback cable, asked for before the one sudo prompt, so nothing plays until it is in: sudo -k first, so
+# the password prompt always comes. sudo is then kept alive for the run, and dropped at the end.
+printf '>>> Connect %s.\n    (then type your Mac'\''s password below to start; validate.loopback)\n' "$LOOPBACK"
+sudo -k
 sudo -v || { echo "not run: sudo is needed to install the driver"; exit 2; }
 ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) &
 SUDO_PID=$!
