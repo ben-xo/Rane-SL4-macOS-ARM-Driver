@@ -141,11 +141,11 @@ static void print_status(AudioObjectID dev) {
     }
     printf("  Streaming I/O : %s\n", s.streaming ? "ACTIVE" : "IDLE");
     printf("  Sample Rate   : %u Hz (the device's)\n", s.sample_rate);
-    /* The box's own rate (0x4A), asked now; the driver's last-known one if the box doesn't answer. */
+    /* The box's own rate (0x4A), asked now: shown only when the box answers, so the line means a live
+       answer (hwtest's status reads count it), as the SL 2's panel does. */
     uint32_t box_hz = 0;
-    if (!(s.connected && sl4h_rate(dev, &box_hz))) box_hz = s.box_rate;
-    if (box_hz) printf("  Box Rate      : %u Hz%s\n", box_hz, box_hz == s.sample_rate ? "" : " (the device is following it)");
-    else        printf("  Box Rate      : not known\n");
+    if (s.connected && sl4h_rate(dev, &box_hz))
+        printf("  Box Rate      : %u Hz%s\n", box_hz, box_hz == s.sample_rate ? "" : " (the device is following it)");
     /* The firmware, flagged if it is older than the newest Rane released. */
     bool known = s.version_maj || s.version_min;
     bool old = known && (s.version_maj < SL4_FIRMWARE_CURRENT_MAJOR ||
