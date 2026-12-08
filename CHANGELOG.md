@@ -4,7 +4,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 
 ## [Unreleased]
 
-## [1.4.2] — unreleased
+## [1.4.2] — 2026-12-08
 
 ### Changed
 - The installer and its title follow the Mac's language, in English or Spanish, and the instructions and the Terminal commands come in both, as in the SL 2, SL 3 and Sixty-series drivers (`docs/LOCALISATION.md`).
