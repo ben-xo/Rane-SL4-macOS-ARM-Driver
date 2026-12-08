@@ -2,9 +2,9 @@
 # validate.sh [--package <pkg>] [--serato] [--no-physical] — a whole validation pass of this checkout on the
 # box, in one terminal window with one sudo prompt (docs/TEST-DESIGN.md, goal 1a). Before running it: the box
 # attached and the driver's package installed once. It stops early, saying why, if the box isn't attached.
-#   0. A prologue: the setup (LOOPBACK below) and when the person is needed (after about AT_BOX_AFTER_MIN
-#      min, for about AT_BOX_FOR_MIN, of about RUN_MIN in all: times from a measured run), confirmed with
-#      ENTER, then the one sudo prompt. Once the tools are built, the setup is checked: what the box reports
+#   0. A prologue: the setup (LOOPBACK below) and when the person is needed (after AT_BOX_AFTER_MIN min, for
+#      AT_BOX_FOR_MIN, of RUN_MIN in all: minutes from a measured run, if any, rounded as docs/PHRASES.md
+#      says), confirmed with ENTER, then the one sudo prompt. Once the tools are built, the setup is checked: what the box reports
 #      of it (setup_reported), and the loop's gain while a tone plays (no cable, or a preamp in the loop);
 #      anything wrong is said as an instruction and measured again until it's right.
 #   1. It captures the driver's log to disk with a periodic sync, from first to last.
@@ -60,10 +60,12 @@ setup_reported() { :; }
 # When the person is needed, measured in build/validate-20261208-184746 (SL 4, 96 kHz, 2026-12-08), in minutes
 # from the run's start (18:47:46): the steps at the box began 7.0 min in (18:54:43, when the release package's
 # hwtest finished its automatic tests), took 2.5 min (to 18:57:16, with a person who was waiting), and the run
-# ended 9.5 min in. Rounded to whole minutes (the body's arithmetic takes whole numbers):
+# ended 9.5 min in. hwtest's 1000 status reads weren't in that run: they now come after the last step at the
+# box, so they add to the run, not to the time at the box, and haven't been timed on an SL 4. The prologue
+# rounds the minutes (about_min); "" for all three: not yet timed.
 AT_BOX_AFTER_MIN=7
-AT_BOX_FOR_MIN=3
-RUN_MIN=10
+AT_BOX_FOR_MIN=2.5
+RUN_MIN=9.5
 RTLAT_ARGS=($SL_LOOP_CH $SL_LOOP_CH 20 64)   # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="8.9 ms at 48 kHz (Deck 1), 7.2 ms at 96 kHz (AUX)"   # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 4)
@@ -114,6 +116,9 @@ wait_box() {   # up to 60 s for the driver to have the box again (after an insta
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 # One instruction for the person at the box, in the shared prompt format (TEST-DESIGN.md, goals 5 and 6).
 act() { printf '>>> %s\n    (waits up to %s s for the change; %s)\n' "$2" "$3" "$1"; }
+# A time in minutes (decimals allowed) as docs/PHRASES.md section 2 gives it: "about <N> min", rounded to the
+# nearest, or "about <N> s" under 2 min.
+about_min() { awk -v m="$1" 'BEGIN { if (m < 2) printf "about %d s\n", m * 60 + 0.5; else printf "about %d min\n", m + 0.5 }'; }
 
 RESULTS=()    # "<PASS|FAIL|SKIP> US <step> US <detail>", in order: US (\x1f) can't be in a command, as | can
 US=$'\x1f'
@@ -249,21 +254,23 @@ check_serato() {
     [ "$2" = 1 ] || { echo "$2 thru restore(s) after its last stop, not 1"; return 1; }
     echo "decks kept off thru while $SERATO ran; thru restored once after it stopped ($(echo "$lines" | tail -2 | cut -c12-23 | tr '\n' ' '))"
 }
-# The loop's gain, in dB, while sinetest plays its tone on LOOP_CH: the input's peak minus the output's, from
-# the driver's meters. "noout" if the output's meter didn't see the tone (the box muted, no stream, or a
-# driver without the meters).
+# The loop's gain, in dB, while sinetest plays its tone on LOOP_CH and listens on LOOP_IN (LOOP_CH if the
+# device sets none): the input's peak minus the output's, from the driver's meters, whose line gives the
+# inputs and then, after ", out", the outputs (as many each way as the device has). "noout" if the output's
+# meter didn't see the tone (the box muted, no stream, or a driver without the meters).
 loop_gain() {
     local m p
-    "$B/sinetest" "$BOX" "$LOOP_CH" "$LOOP_CH" 3 >/dev/null 2>&1 &
+    "$B/sinetest" "$BOX" "$LOOP_CH" "${LOOP_IN:-$LOOP_CH}" 3 >/dev/null 2>&1 &
     p=$!
     sleep 1
     m=$("$B/meters" "$BOX" 1 2>/dev/null)
     wait "$p" 2>/dev/null
-    echo "$m" | awk -v ch="$LOOP_CH" '{ gsub(/in |, out | dB/, " "); n = split($0, v, " ")
-        if (n < 2 || n % 2) { print "noout"; exit }
-        i = v[ch]; o = v[n / 2 + ch]
-        if (o == "-inf" || o + 0 < -40) { print "noout"; exit }
-        if (i == "-inf") i = -200
+    echo "$m" | awk -v co="$LOOP_CH" -v ci="${LOOP_IN:-$LOOP_CH}" '{ sub(/ dB$/, "")
+        if (split($0, h, ", out ") != 2) { print "noout"; exit }
+        sub(/^in /, "", h[1]); split(h[1], in_, " "); split(h[2], out_, " ")
+        i = in_[ci]; o = out_[co]
+        if (o == "" || o == "-inf" || o + 0 < -40) { print "noout"; exit }
+        if (i == "" || i == "-inf") i = -200
         printf "%.1f\n", i - o }'
 }
 # The setup as it is now, one line: "OK|<detail>", "<what is wrong>|<what to do>", or "SKIP|<why>" if it
@@ -329,13 +336,20 @@ echo "Run folder: $RUN"
 # hwtest, the package built (unless --package), installed and checked, and the round trip.
 K=$((1 + ${#PRE_CHECKS[@]} + 1 + 2 + 1 + ${#EXTRA_CHECKS[@]} + ($(echo $RATES | wc -w) > 1 ? 1 : 0) + (${#PACKAGE} > 0 ? 0 : 1) + 3 + 1))
 echo
-if [ $PHYSICAL = 1 ]; then
+if [ $PHYSICAL = 1 ] && [ -n "$RUN_MIN" ]; then
     echo "When you're needed (times from a measured run): after ENTER below, it asks for administrator approval once,"
-    echo "checks the setup, and then works by itself. The steps at the box start after about $AT_BOX_AFTER_MIN min, in"
-    echo "step $K (hwtest on the release package), and take about $AT_BOX_FOR_MIN min. The whole run takes about $RUN_MIN min."
+    echo "checks the setup, and then works by itself. The steps at the box start after $(about_min "$AT_BOX_AFTER_MIN"), in"
+    echo "step $K (hwtest on the release package), and take $(about_min "$AT_BOX_FOR_MIN"). The whole run takes $(about_min "$RUN_MIN")."
+elif [ $PHYSICAL = 1 ]; then
+    echo "When you're needed: after ENTER below, it asks for administrator approval once, checks the setup, and then"
+    echo "works by itself until the steps at the box, in step $K (hwtest on the release package). How long it takes is"
+    echo "not yet timed on this model."
+elif [ -n "$RUN_MIN" ]; then
+    echo "No steps at the box (--no-physical): after ENTER below, it asks for administrator approval once, checks the"
+    echo "setup, and then works by itself for $(about_min "$(awk -v r="$RUN_MIN" -v f="$AT_BOX_FOR_MIN" 'BEGIN { print r - f }')") (times from a measured run)."
 else
     echo "No steps at the box (--no-physical): after ENTER below, it asks for administrator approval once, checks the"
-    echo "setup, and then works by itself for about $((RUN_MIN - AT_BOX_FOR_MIN)) min (times from a measured run)."
+    echo "setup, and then works by itself. How long it takes is not yet timed on this model."
 fi
 [ $SERATO_STEP = 1 ] && echo "Then, last, the $SERATO step: open $SERATO and quit it when asked."
 printf '>>> Connect %s.\n    (press ENTER when it'\''s set up; validate.setup)\n' "$LOOPBACK"
@@ -385,7 +399,8 @@ if [ -z "${STOPPED:-}" ]; then
             hwtest_step "debug build, $other Hz" --loopback --no-physical
             "$B/setrate" "$BOX" "$ORIG_RATE" >/dev/null 2>&1
         else
-            result SKIP "hwtest, debug build, the other rate" "could not set the other rate"
+            # A counted step, so the steps' numbers (and the prologue's K) don't depend on the box.
+            step "hwtest, debug build, the other rate" bash -c 'echo "not run: could not set the other rate"; exit 2'
         fi
     else
         result FAIL "debug build installed" "the box didn't come back within 60 s of the install"
