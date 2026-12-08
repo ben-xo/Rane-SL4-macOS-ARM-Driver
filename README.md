@@ -130,7 +130,7 @@ make hwtest ARGS="--loopback"   # the hardware tests (see tools/latency/README.m
 * `tools/sl4panel.m`, `tools/controlpanel/`: status and control, in Terminal and as an app.
 * `tools/firmware/`, `tools/sl4dump.m`: firmware extraction from Rane's driver, read-only status and the update check (both tried on an SL 4), and over-USB updating (not yet tried on an SL 4).
 * `tools/latency/`, `tools/hwtest.sh`: latency, glitch and hardware tests.
-* Docs: `docs/SL4-AUDIO-ENGINE.md` (design, results on hardware, bug catalogue, and what is still open), `docs/SL4-COMMANDS.md` (the box's protocol, from Rane's driver and firmware), `AGENTS.md` (for contributors).
+* Docs: `docs/SL4-AUDIO-ENGINE.md` (design, results on hardware, bug catalogue, and what is still open), `docs/SL4-COMMANDS.md` (the box's protocol, from Rane's driver and firmware), `CONTRIBUTING.md` (working on the code).
 
 ---
 
