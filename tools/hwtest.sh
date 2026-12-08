@@ -91,6 +91,8 @@ wait_until() {   # <description> <command...>: poll every half second, up to WAI
 }
 not() { ! "$@"; }
 running() { echo "      ... $1"; }   # before a test that takes a while, so the script never looks stuck
+# Its times are measured, not guessed: the driver log's stream starts and stops in the 1.4.2 validate run
+# (2026-12-08, 96 kHz, the debug build and then the release package).
 # <id> <instruction> [seconds] [more]: one instruction for the person at the box, in the shared prompt format:
 # the instruction first, then its wait and step id on the next line, with "more" after "for the change" (the
 # PHONO / CD step's ", or press Enter when done"). One printf, so both lines go out whole and at once.
@@ -354,7 +356,7 @@ else
     fi
 
     # Three streams in a row, each starting cleanly and finding all its clicks.
-    running "restarts (about 15 s)"
+    running "restarts (about 13 s)"
     if "$ROOT/tools/latency/restartcheck.sh" > /dev/null 2>&1; then record PASS "restarts"
     else record FAIL "restarts" "run tools/latency/restartcheck.sh; no clicks found: is the cable on channel $LOOP$PHONO_HINT?"; fi
 
@@ -392,7 +394,7 @@ else
     # Idle and under memload (the memory system loaded, not only the cores), with the driver's counters:
     # a debug build only.
     if [ $BUILD = debug ]; then
-        running "glitch test idle and under memory load (about 75 s)"
+        running "glitch test idle and under memory load (about 70 s)"
         if "$ROOT/tools/latency/dptest.sh" 30 > /dev/null 2>&1; then record PASS "glitch test idle + loaded (dptest)"
         else record FAIL "glitch test idle + loaded (dptest)" "run tools/latency/dptest.sh 30"; fi
     else
@@ -401,7 +403,7 @@ else
 
     # IO buffer sizes, at the box's rate: every click found at each, and the round trip measured (48
     # is 1 ms at 48 kHz, 96 1 ms at 96 kHz). Records what each size gives.
-    running "IO buffer sizes, 7 sizes (about 1 min)"
+    running "IO buffer sizes, 7 sizes (about 30 s)"
     ok=1; detail=""
     for buf in 32 48 64 96 128 256 512; do
         lat=$("$B/rtlat" "$DEV" $LOOP $LOOP 4 $buf | grep -E 'mean|not found' | head -1)
@@ -421,7 +423,7 @@ else
     # crosses sooner on a loud click. So only levels are checked here; the restart test above covers
     # the round trip.)
     if [ $have_volume = 1 ]; then
-        running "output volume and mute (about 30 s)"
+        running "output volume and mute (about 20 s)"
         peak() { grep -oE 'peak [0-9.]+' | tail -1 | grep -oE '[0-9.]+$'; }
         db() { awk -v r="$1" -v a="$2" 'BEGIN { if (r > 0 && a > 0) printf "%.1f", 20 * log(a / r) / log(10); else print "none" }'; }
         full=$("$B/rtlat" "$DEV" $LOOP $LOOP 3 128); ref=$(echo "$full" | peak)
@@ -506,7 +508,7 @@ else
     # buffers, not from the late completions), and the driver's early-read counters must show no frame
     # placed differently from the completion and none missing when ReadInput asked for it.
     if [ $BUILD = debug ]; then
-        running "early capture read under a 20 ms stall (about 12 s)"
+        running "early capture read under a 20 ms stall (about 14 s)"
         start=$(now)
         ( sleep 3; "$B/sl4dbg" stall 20 >/dev/null ) &
         sine=$("$B/sinetest" "$DEV" $LOOP $LOOP 10 64 | grep RESULT); wait
