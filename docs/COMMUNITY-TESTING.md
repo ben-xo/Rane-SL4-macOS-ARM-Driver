@@ -1,18 +1,18 @@
 # Testing the SL 4 driver: how you can help
 
-This driver has been tested on one SL 4, on one Mac. Much of what it relies on was worked out from Rane's
+Tested on one SL 4 so far, on one Mac. Much of what the driver relies on was worked out from Rane's
 old driver and the SL 4's firmware, not seen on a box. If you have an SL 4, the test kit in the download
 checks the driver on yours in about 80 s, and asks you a few short questions. You send back one zip
 file. Every answer settles a question in `docs/OPEN-QUESTIONS.md`.
 
-**Never test before a gig.** Keep your mixer's master, booth and headphone levels low: the kit plays quiet
+**Never test before a gig.** Keep the mixer's master, booth and headphone levels low. The kit plays quiet
 tones.
 
 ## 1. What we want to find out, and why
 
 | We want to know | Why it matters | Who can answer |
 |---|---|---|
-| Does it work on your Mac, your macOS and your USB ports and hubs? | It has run on one setup only | everyone |
+| Does it work on your Mac, your macOS and your USB ports and hubs? | Tested on one SL 4 so far, on one Mac | everyone |
 | Does audio come out of the SL 4 and go in? | The basics, on a box other than ours | everyone |
 | Does the SL 4 report anything when you flip a PHONO / CD switch? | The driver could then show the switches | everyone, with driver 1.4.2 or later |
 | Is a power supply plugged in, and what does the box report for it? | The box may switch its decks to thru at power-up by it | everyone |
@@ -43,7 +43,7 @@ You need:
 2. A Terminal window opens. The kit speaks English, or Spanish when run from `Español/Pruebas.command`.
 3. First it checks things by itself, for less than a minute. You don't need to do anything yet.
 4. Then it asks you short questions, one at a time. Each starts with `>>>`, and the line under it says how
-   long it waits. Type your answer and press Enter. **To skip a question, just press Enter.** A question you
+   long it waits. Type your answer and press Return. **Press Return without typing anything to skip a question.** A question you
    skip, or don't answer in time, is marked SKIP: that's fine.
 5. At the end it writes **one zip on your Desktop**, named `rane-sl4-results-<date>.zip`, and opens a Finder
    window with the zip selected.

@@ -44,8 +44,8 @@ GitHub issues: https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues
 - Operating system: macOS 12 Monterey, macOS 13 Ventura, macOS 14 Sonoma,
   macOS 15 Sequoia and later.
 - Serato DJ Pro and DAWs:
-  * Works natively with Serato DJ Pro 2.5.5 (the last Serato version that
-    supports the Rane SL4; later versions dropped support for the SL4).
+  * Works natively with Serato DJ Pro 2.5.5. Serato DJ Pro 2.5.5 is the
+    last official version to support the SL 4.
   * Includes the "SL 4 Control Panel" app (in Applications, macOS 12 or
     later), which replaces the "SL 4" pane in System Settings.
   * Works as a 10-input, 10-output sound card (24-bit, 48 / 96 kHz) in
@@ -54,10 +54,10 @@ GitHub issues: https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues
 - Architecture: a user-space CoreAudio driver (a HAL plug-in on IOUSBHost)
   plus a native SL4Api.framework bridge. It uses NO active kernel
   extensions (.kext), so it does NOT need the Mac's security lowered (SIP /
-  Reduced Security) and does not need a restart.
-- If Rane's original SL4 driver was installed (its kext, the "SL 4 Audio
-  Control Panel" pane and the SL4SettingsService service), the installer
-  removes it: this driver replaces it.
+  Reduced Security). No restart needed.
+- If Rane's original driver is installed, the installer removes it: this
+  driver replaces it. It removes its kext, the "SL 4 Audio Control Panel"
+  pane and the SL4SettingsService service.
 
 
 2. WHAT'S IN THIS FOLDER
@@ -96,17 +96,17 @@ GitHub issues: https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues
 
 3. HOW TO INSTALL IT ON ANY MAC
 -------------------------------
-There are two ways to install it (both install exactly the same, and
-neither needs a restart):
+There are two ways to install it, and both install exactly the same. No
+restart needed.
 
 OPTION A (recommended, and quicker):
 1. Double-click "Install.command". The first time, macOS blocks it,
    because this download isn't signed by Apple: see "IF MACOS BLOCKS IT"
    above. Install.command then unblocks the rest of this folder.
 2. Approve it when macOS asks (with your Mac's password or Touch ID).
-3. Done! The audio engine restarts by itself, and the Rane SL4 works at
-   once in Serato DJ Pro 2.5.5, in the SL 4 Control Panel app, and in any
-   audio software (Ableton Live, Traktor, Logic Pro, etc.).
+3. Done! The audio engine (coreaudiod) restarts by itself. The Rane SL4
+   then works at once in Serato DJ Pro 2.5.5, in the SL 4 Control Panel
+   app, and in any audio software (Ableton Live, Traktor, Logic Pro, etc.).
 
 OPTION B (with the RaneSL4-macOS-Universal.pkg graphical installer):
 1. Double-click "RaneSL4-macOS-Universal.pkg", to see the installer with
@@ -121,7 +121,7 @@ OPTION B (with the RaneSL4-macOS-Universal.pkg graphical installer):
   Mac, open the Terminal app and type:
     xattr -cr 
   (with a space at the end), drag the Rane-SL4-Installer folder into the
-  Terminal window and press ENTER. Then open "Install.command" or the
+  Terminal window and press Return. Then open "Install.command" or the
   ".pkg".
 
 To uninstall, double-click "Uninstall.command", in this folder.
@@ -129,18 +129,18 @@ To uninstall, double-click "Uninstall.command", in this folder.
 
 4. USING IT WITH SERATO DJ PRO 2.5.5
 ------------------------------------
-- Download and install Serato DJ Pro 2.5.5 (the last version with official
-  support for the Rane SL4).
-- On a Mac with an M1/M2/M3/M4 processor, the first time you open an Intel
-  app such as Serato DJ Pro 2.5.5, macOS installs Rosetta 2 in one click if
-  it isn't installed yet.
+- Download and install Serato DJ Pro 2.5.5. Serato DJ Pro 2.5.5 is the
+  last official version to support the SL 4.
+- On a Mac with an M1, M2, M3 or M4 processor, the first time you open an
+  Intel app such as Serato DJ Pro 2.5.5, macOS installs Rosetta 2 in one
+  click if it isn't installed yet.
 - Connect your Rane SL4 by USB and open Serato DJ Pro 2.5.5: it finds the
   interface at once and turns on the ABS / REL / INT and THRU modes.
 
 
 5. HOW THE DRIVER WORKS DAY TO DAY
 ----------------------------------
-- Hot-plugging: you can plug and unplug the Rane SL4's USB cable at any
+- Hot plugging: you can plug and unplug the Rane SL4's USB cable at any
   time.
 - Audio channels (10 inputs / 10 outputs, 24-bit, 48 or 96 kHz):
     * Channels 1 and 2: Deck 1
@@ -168,13 +168,13 @@ To uninstall, double-click "Uninstall.command", in this folder.
 
 6. HELPING TO TEST THE DRIVER
 -----------------------------
-The driver has been tested on one SL4. You can help by running the test
-kit on yours (never before a gig):
-1. Install the driver (section 3), connect the SL4, and keep your mixer's
-   levels low.
+Tested on one SL 4 so far. You can help by running the test kit on
+yours. Never test before a gig.
+1. Install the driver (section 3) and connect the SL4. Keep the mixer's
+   master, booth and headphone levels low.
 2. Double-click "Test-Kit.command". It checks the driver by itself, then
-   asks a few short questions (press ENTER alone to skip one). It takes
-   about 80 s.
+   asks a few short questions. Press Return without typing anything to
+   skip a question. It takes about 80 s.
 3. At the end, a zip of results appears on your Desktop, and a Finder
    window opens with it selected. Open a new issue with the "SL 4 test
    report" form, attach the zip, and send it:

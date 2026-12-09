@@ -1,6 +1,6 @@
 # Open questions: what an SL 4 still has to answer
 
-The driver has been tested on one SL 4. Much of what it relies on was read from Rane's driver and firmware,
+Tested on one SL 4 so far. Much of what the driver relies on was read from Rane's driver and firmware,
 or inferred from them. This document lists every fact that is still open, one row per question, with how a
 run answers it. It is the specification of the community test kit (`docs/COMMUNITY-TESTING.md`): the kit is
 built from this table.

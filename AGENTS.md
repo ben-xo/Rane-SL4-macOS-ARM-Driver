@@ -9,7 +9,7 @@ both before changing the driver. The driver shares its engine with the SL 2 and 
 the engine's own bug catalogue; keep the drivers' shared code the same where the hardware allows, so they
 can later share one code base.
 
-**The driver has been tested on one SL 4** (firmware 1.02, on its USB port B only), at 48 and 96 kHz:
+**Tested on one SL 4 so far** (firmware 1.02, on its USB port B only), at 48 and 96 kHz:
 `docs/SL4-AUDIO-ENGINE.md` "Results" gives what was checked, and "Still open" what wasn't;
 `docs/OPEN-QUESTIONS.md` lists every open question, with how a test run answers it. The rest of
 what is known about the box comes from Rane's driver, API and firmware (`docs/SL4-COMMANDS.md`, which

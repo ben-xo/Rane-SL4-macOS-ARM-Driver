@@ -174,7 +174,7 @@ running() {
 # (2026-12-08, 96 kHz, the debug build and then the release package).
 # <id> <instruction> [seconds] [more]: one instruction for the person at the box, in the shared prompt format:
 # the instruction first, then its wait and step id on the next line, with "more" after "for the change" (the
-# PHONO / CD step's ", or press Enter when done"). One printf, so both lines go out whole and at once.
+# PHONO / CD step's ", or press Return when done"). One printf, so both lines go out whole and at once.
 act() {
     printf '>>> %s\n    (waits up to %s s for the change%s; %s)\n' "$2" "${3:-$WAIT_S}" "${4:-}" "$1"
 }
@@ -477,7 +477,7 @@ else
                 || record FAIL "input safety offset setting" "status: $(field 'Input Safety')"
 fi
 
-# The early capture read: after a few seconds of capture (any input, no cable needed), the driver
+# The early capture read: after 3 s of capture (any input, no cable needed), the driver
 # must judge it working, and no input must have dropped out during it (the dropout count runs from
 # when the box connected, so compare before and after).
 drops0=$(field 'Input Dropouts')
@@ -804,11 +804,11 @@ fi
 if [ $at_box = 1 ]; then
 
     # The Mac sleeping and waking, with nothing playing: the box is suspended with the Mac and resumed
-    # after it. A few seconds after the wake every deck must be on thru and the device's rate the box's
+    # after it. 8 s after the wake every deck must be on thru and the device's rate the box's
     # own (0x4A, sl4panel's Box Rate): the driver's settle check puts the decks back if the box lost
     # them (and logs it). The sleep and the full wake are read from the power management log (pmset -g
     # log): a short sleep can't be told from the wall clock, as the Mac runs processes again in a
-    # DarkWake a few seconds in, before the user wakes it.
+    # DarkWake soon after it sleeps, before the user wakes it.
     if pmset -g assertions 2>/dev/null | grep -qE '^ *PreventSystemSleep +1'; then
         record SKIP "thru and rate after the Mac sleeps" "something holds a PreventSystemSleep assertion (pmset -g assertions; Internet Sharing does)"
     else
@@ -941,7 +941,7 @@ if [ $at_box = 1 ]; then
     # [inferred: the phono preamp's gain raises what the input reads, if only its noise]: a silent stream
     # (sl4panel stream) runs through the step, which also keeps Deck 2 off thru so the preamp's level never
     # reaches the mixer. The flip is seen when the input's peak rises at least 15 dB over its level before
-    # the prompt, then falls back within 6 dB of it. Since that is inferred, Enter (in a terminal) ends the
+    # the prompt, then falls back within 6 dB of it. Since that is inferred, Return (in a terminal) ends the
     # wait too: the flip is then recorded as done by the person, with the levels seen.
     if ! on_usb; then
         FLIP="not asked: the box isn't attached (not plugged back in after the last step)"
@@ -962,12 +962,12 @@ if [ $at_box = 1 ]; then
                 END { printf "%s %s %s %d", (base == "" ? "?" : base), (hi == "" ? "?" : hi), (last == "" ? "?" : last), back }' "$flipout"
         }
         flip_seen() { [ "$(flip_levels | cut -d' ' -f4)" = 1 ]; }
-        # Enter only from a terminal (stdin closed or a file would read as Enter at once); anything typed
+        # Return only from a terminal (stdin closed or a file would read as Return at once); anything typed
         # before the prompt is dropped first.
         if [ -t 0 ]; then enter=1; while read -t 1 -r _; do :; done; else enter=0; fi
         FLIP_START=$(now)
         act phys.phonocd "Flip Deck 2's PHONO / CD switch to PHONO, then back to CD." \
-            "$WAIT_S" "$([ $enter = 1 ] && echo ', or press Enter when done')"
+            "$WAIT_S" "$([ $enter = 1 ] && echo ', or press Return when done')"
         seen=0; pressed=0; t0=$SECONDS
         while [ $((SECONDS - t0)) -lt "$WAIT_S" ]; do
             flip_seen && { seen=1; break; }
@@ -979,7 +979,7 @@ if [ $at_box = 1 ]; then
         if [ $seen = 1 ]; then
             FLIP="flip seen from $FLIP_START (Deck 2's input $lv_base, up to $lv_hi, back to $lv_last dBFS)"
         elif [ $pressed = 1 ]; then
-            FLIP="flip done (Enter) from $FLIP_START (Deck 2's input $lv_base before, up to $lv_hi, last $lv_last dBFS: not seen there)"
+            FLIP="flip done (Return) from $FLIP_START (Deck 2's input $lv_base before, up to $lv_hi, last $lv_last dBFS: not seen there)"
         else
             FLIP="no flip seen within ${WAIT_S} s (Deck 2's input $lv_base before, up to $lv_hi, last $lv_last dBFS: not flipped, or the flip doesn't show there)"
         fi
@@ -1011,7 +1011,7 @@ echo
 # BOX-02 (docs/OPEN-QUESTIONS.md): the box's reports of a type the driver doesn't know, during the PHONO / CD
 # flip and over the whole run. The driver logs the first of each type on a connection. This answers a
 # question rather than checking the driver, so it doesn't fail: it is PASS with the flip seen or done
-# (Enter), and SKIP without it, with what was logged either way. A driver older than 1.4.2 doesn't log them.
+# (Return), and SKIP without it, with what was logged either way. A driver older than 1.4.2 doesn't log them.
 types_since() { driver_log_since "$1" "a type the driver doesn't know" | grep -oE 'know: 0x[0-9a-f]{2}' | cut -c7- | sort -u | paste -sd " " -; }
 unknown=$(types_since "$RUN_START")
 if [ "${FLIP#flip seen}" != "$FLIP" ] || [ "${FLIP#flip done}" != "$FLIP" ]; then
