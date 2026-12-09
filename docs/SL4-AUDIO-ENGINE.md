@@ -376,12 +376,16 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      every transfer of the stream (64 capture, 128 playback). Not seen on the SL 4: its debug build's 49
      stops in 1.4.2's validation run each left 0 after the second abort (11 left 1 after the first)
      [measured: `validate-20261208-230647`'s driver log]. Seen on the SL 3, whose stop path is the same:
-     about 1 stop in 1,100 across its runs, always at the end of dptest's loaded stream. The next stop
-     counted 0, so the transfers did complete, later [measured: the SL 3's driver logs].
+     once, at the end of dptest's loaded stream at 44.1 kHz; 1 of 212 stops in the SL 3's validation run,
+     and 1 of about 1,100 across the SL 2's, SL 3's and SL 4's runs. The SL 4's stop path has been the same
+     since v1.4.2, which took the second abort (entry 15). The next stop counted 0, so the transfers did
+     complete, later [measured: the SL 3's driver logs].
    - Cause, not yet known. Two candidates:
      - The kernel delivered the aborted transfers' completions to the USB queue late, after the release
-       block had run: completion delivery stalls for 5–30 ms whatever the priority ("Platform facts worth
-       knowing", the SL 2's). The more likely, as the next stop counted 0 [inferred].
+       block had run: completion delivery stalls for 5–30 ms whatever the priority (`AGENTS.md`, "Platform
+       lessons"). Of that range, 5–11 ms about once a minute was measured on the SL 2, and up to 30 ms under
+       load is other projects' report (the SL 2's `docs/SL2-AUDIO-ENGINE.md`, "Completion latency"); this
+       stop came under dptest's load. The more likely, as the next stop counted 0 [inferred].
      - An abort returned early, without aborting. It can't be ruled out: both aborts passed `error:nil`, so
        a refused abort went unseen.
    - Diagnostics, no change to behaviour (the SL 2's, its entry 86):
@@ -398,6 +402,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Test: `make plugin` and `make plugin DEBUG=1`, with 0 warnings, check-txlists and check-kernel-buffers.
      The stop itself can't be produced on demand; the lines are read from the next runs' driver logs
      (`tools/latency/restartcheck.sh`, `make validate`).
+   - Commit `18da0a5`.
 
 ## Testing
 
