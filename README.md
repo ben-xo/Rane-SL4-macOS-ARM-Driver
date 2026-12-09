@@ -17,8 +17,8 @@
 > thru, the channel order, the sample rate switch, latency, sleep and replugging, and Serato DJ Pro 2.5.5
 > (its decks, thru, all five outputs and timecode control). **Not yet tested:** the box's USB port A, two
 > computers on ports A and B at once, Intel Macs and firmware updates. If you have an SL 4, the test kit in the
-> download (`Test-Kit.command`) checks it in about 80 s: see `docs/COMMUNITY-TESTING.md`. If something's
-> wrong, `Diagnostic-Capture.command` writes one file to attach to a Bug report.
+> download (`Test-Kit.command`) checks it in about 80 s: see `docs/COMMUNITY-TESTING.md`. Run
+> `Diagnostic-Capture.command` for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report.
 
 ---
 
