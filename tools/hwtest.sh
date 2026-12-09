@@ -138,7 +138,9 @@ step_end() {
     tm "step $STEP_N $(clock "$STEP_T0") $(clock "$t") $((t - STEP_T0)) $STEP_NAME"
     STEP_N=
 }
-# at_box_mark <start|end>: the first prompt at the box, and the end of the last step at the box.
+# at_box_mark <prompt|start|end>: the first prompt at the box; the first change made there (what that prompt
+# waits for), where the steps at the box start, so the wait for someone to reach the box isn't counted in them;
+# and the end of the last step at the box.
 at_box_mark() { local t; t=$(date +%s); tm "at_box_$1 $(clock "$t") $t"; }
 
 status() { "$PANEL" status 2>&1; }
@@ -762,10 +764,11 @@ else
     first=$([ "$(rate_now)" = 96000 ] && echo 48000 || echo 96000)
     second=$([ $first = 96000 ] && echo 48000 || echo 96000)
     start=$(now)
-    at_box_mark start
+    at_box_mark prompt
     act phys.rate.flip "Set the SAMPLE RATE switch, on the back of the SL 4, to $((first / 1000))." "$GATE_S"
     box_at() { [ "$(box_rate)" = "$1" ]; }
     if WAIT_S=$GATE_S wait_until "the box at $first Hz" box_at $first; then
+        at_box_mark start
         at_box=1
         if ! WAIT_S=30 wait_until "the device at $first Hz" rate_is $first; then
             record FAIL "box's rate control followed" "the box went to $first Hz, but the device didn't follow within 30 s (device $(rate_now))"
