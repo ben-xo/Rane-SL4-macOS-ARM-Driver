@@ -367,7 +367,8 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Found comparing the stop paths of the SL 2, SL 3 and SL 4 drivers: the SL 2 and SL 3 had the
      second abort.
    - Test: a debug build logs, at each stop, the transfers still queued after each abort
-     (`dbg_xf_queued`), and `tools/latency/restartcheck.sh` fails if one is left after the second.
+     (`dbg_xf_queued`). `tools/stoplog.sh` reads those lines for `tools/latency/restartcheck.sh` and `make
+     validate`, by entry 16's rule.
      The race itself can't be produced on demand.
    - Commit `033ddfc`.
 16. **A stop can find all 192 transfers still queued after the second abort.** Open: what the driver logs to
@@ -403,11 +404,13 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Test: `make plugin` and `make plugin DEBUG=1`, with 0 warnings, check-txlists and check-kernel-buffers.
      The stop itself can't be produced on demand; the lines are read from the next runs' driver logs
      (`tools/latency/restartcheck.sh`, `make validate`).
-   - `make validate`'s driver-log check reads them. It fails a failed abort with the box attached, a "still"
-     line, a count after the second abort with no completion line before the next stream starts, and a
-     completion later than 30 ms (the top of the stall range). A count that drained within 30 ms passes, as a
-     note ("N stop(s) delivered a completion late (max X ms), none failed"). A log without the completion
-     lines fails any count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
+   - `tools/stoplog.sh` reads them, for `make validate`'s driver-log check and `tools/latency/restartcheck.sh`
+     alike. It fails a failed abort with the box attached, a "still" line, a count after the second abort with
+     no completion line before the next stream starts, and a completion later than 30 ms (the top of the stall
+     range). A count that drained within 30 ms passes, as a note ("N stop(s) delivered a completion late (max
+     X ms), none failed"). A stop with the box gone is exempt from the count rules: with the device gone its
+     completions may never arrive, so a count proves nothing. A log without the completion lines fails any
+     count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
      completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
    - Commit `18da0a5`.
 
