@@ -59,7 +59,7 @@ If you close the window or press Control-C, the kit stops and still writes the z
 | PHONO / CD | Turn that channel down, then flip Deck 1's **PHONO / CD** switch and back. Type **y** | Nothing visible happens: the kit reads what the SL 4 reports |
 | Which socket? | Type **A** or **B**: which socket the USB cable is in, USB A or USB B | Either |
 | Power supply? | Type **y** or **n**: is a power supply plugged into the SL 4? | Either |
-| Serato (only if Serato DJ Pro 2.5.5 is installed) | If Serato is playing through the SL 4: move the **SAMPLE RATE switch, on the back of the SL 4**, to the other side; wait 10 seconds; move it back. Then type **y** if Serato showed its sample-rate message each time and played on | Serato shows its message and carries on |
+| Serato (only if Serato DJ Pro 2.5.5 is installed) | Open the copy of Serato DJ Pro 2.5.5 the kit names, play a track through the SL 4, and type **y**. Then move the **SAMPLE RATE switch, on the back of the SL 4**, to the other side; wait 10 seconds; move it back. Then type **y** if Serato showed its sample-rate message each time and played on | Serato shows its message and carries on |
 | The installer | Type **y** or **n**: was the installer's window in your Mac's language? | Yes |
 | USB A (optional, if you're on USB B) | Move the USB cable from USB B to USB A, then answer the tone question again. Type **n** to skip | The tone plays on USB A as on USB B |
 | Rane's control panel (Intel Macs only, optional) | If you have Rane's own SL 4 control panel, open it: does it show the SL 4, and do its THRU switches work? | Yes |
