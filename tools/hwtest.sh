@@ -95,6 +95,9 @@ exec > >(tee "$LOG") 2>&1
 # The timings, for tools/timings.sh: `key value` lines, a time as HH:MM:SS then seconds since 1970. Beside the
 # log, or where validate says (HWTEST_TIMINGS, its run folder, which holds every hwtest run it makes).
 TIMINGS=${HWTEST_TIMINGS:-${LOG%.log}-timings.txt}
+# Raw tool output kept to diagnose a failure (the test's FAIL detail names its file): in the same folder as the
+# timings, each file named after this run's log, so validate's several hwtest runs keep theirs apart.
+KEEP=$(dirname "$TIMINGS")/$(basename "${LOG%.log}")
 T_START=$(date +%s)
 printf 'hwtest_start %s %s %s\n' "$(date -r "$T_START" +%H:%M:%S)" "$T_START" "${HWTEST_LABEL:-hwtest $*}" >> "$TIMINGS"
 
@@ -570,15 +573,18 @@ else
     # IO buffer sizes, at the box's rate: every click found at each, and the round trip measured (48
     # is 1 ms at 48 kHz, 96 1 ms at 96 kHz). Records what each size gives.
     running "IO buffer sizes, 7 sizes (about 30 s)"
-    ok=1; detail=""
+    ok=1; detail=""; raw="$KEEP-io-buffer-sizes.txt"; : > "$raw"
     for buf in 32 48 64 96 128 256 512; do
-        lat=$("$B/rtlat" "$DEV" $LOOP $LOOP 4 $buf | grep -E 'mean|not found' | head -1)
+        # rtlat's whole output kept for each size, then its result line read from it.
+        out=$("$B/rtlat" "$DEV" $LOOP $LOOP 4 $buf 2>&1)
+        printf '== %s Hz, IO buffer %s frames\n%s\n\n' "$RATE" "$buf" "$out" >> "$raw"
+        lat=$(echo "$out" | grep -E 'mean|not found' | head -1)
         rt=$(echo "$lat" | grep -oE 'DVS round trip est\. [0-9.]+' | grep -oE '[0-9.]+$')
         echo "$lat" | grep -q '(4/4 clicks)' || { ok=0; rt="FAIL"; }
         detail="$detail $buf:${rt:-?}"
     done
     [ $ok = 1 ] && record PASS "IO buffer sizes" "$((RATE / 1000)) kHz, round trip ms:$detail" \
-                || record FAIL "IO buffer sizes" "$((RATE / 1000)) kHz, round trip ms:$detail"
+                || record FAIL "IO buffer sizes" "$((RATE / 1000)) kHz, round trip ms:$detail; rtlat's output: $raw"
 
     # Output volume. With everything at 0 dB every click is found at full level; the looped-back channel at
     # -20 dB brings them down 20 dB; the other channel of its deck at -20 dB leaves it alone; the virtual main volume (the
