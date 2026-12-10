@@ -57,12 +57,8 @@ RUN_MIN=""
 RTLAT_ARGS=($SL_LOOP_CH $SL_LOOP_CH 20 64)   # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="8.9 ms at 48 kHz (Deck 1), 7.2 ms at 96 kHz (AUX)"   # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 4)
-# Commands, after the debug hwtest (its restarts and dptest are in hwtest). chrec keeps every one of the
-# SL 4's ten inputs, Aux (9-10) included: 2 s of capture, no step at the box.
-EXTRA_CHECKS=("tools/latency/bin/chrec 'SL 4' 2 build/chrec-check.wav | grep -E '^captured [0-9]+ frames, 10 channels'")
-# Run by hwtest while the box is unplugged (HWTEST_UNPLUGGED_HOOK; exit 2 = not run): the flasher must find no
-# box. It reads the firmware image first, which tools/firmware/sl4-firmware-install.sh installs.
-UNPLUGGED_HOOK="[ -d /Library/Audio/Plug-Ins/HAL/SL4Device.firmware ] || { echo 'not run: no firmware image installed (tools/firmware/sl4-firmware-install.sh)'; exit 2; }; ./sl4flash --check --wait 5 | grep 'no SL 4 found'"
+EXTRA_CHECKS=()                              # commands, after the debug hwtest (none for the SL 4: its chrec check is
+                                             # hwtest's "channels")
 SERATO="Serato DJ Pro"                       # the client's process name, for --serato ("" = no Serato step)
 RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/releases/latest/download/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"
                                              # printed (never run) if anything fails: puts the released driver back
@@ -455,7 +451,6 @@ if [ -z "${STOPPED:-}" ]; then
             step "package install checked" check_package_install "$since"
             step "round trip (${RTLAT_ARGS[*]})" check_rtlat
             if [ $PHYSICAL = 1 ]; then
-                export HWTEST_UNPLUGGED_HOOK="$UNPLUGGED_HOOK"
                 hwtest_step "release package" --loopback
                 at_box_times
             else

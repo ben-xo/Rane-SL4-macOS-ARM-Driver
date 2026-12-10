@@ -56,9 +56,10 @@ SKIP summary; the full output goes to a log file it names. It runs them in the o
 fewest physical steps:
 
 1. with only the box attached: the driver's status (including the box's USB port and that it is not in
-   its firmware updater), SL4Api as Serato DJ Pro 2.5.5 calls it (`sl4apitest`, both slices), the
-   device's rate being the box's and a host rate change being refused, the channels CoreAudio publishes
-   (10 in, 10 out), switching decks 1-4 to USB audio and back to thru, the decks held on USB audio across
+   its firmware updater), that the box runs the firmware `sl4flash` would write (its `--check`, which only
+   reads the box, comparing versions), SL4Api as Serato DJ Pro 2.5.5 calls it (`sl4apitest`, both slices),
+   the device's rate being the box's and a host rate change being refused, the channels CoreAudio publishes
+   and a capture stream delivers (10 in, 10 out), switching decks 1-4 to USB audio and back to thru, the decks held on USB audio across
    a stream restart, the input safety offset setting, and the early capture read working;
 2. with `ARGS="--loopback"`, which says the loopback cable is in (the tests play clicks and a loud tone
    into Deck 1 Out L): the loopback's gain (a tone through the cable, read on the driver's meters: no cable,
@@ -71,7 +72,8 @@ fewest physical steps:
    cable: `stopstress.sh` (streams stopped under stress);
 3. steps for someone at the box: the SAMPLE RATE switch, on the back of the SL 4, set to the other rate
    (the device must follow it), sleeping and waking the Mac, unplugging and replugging while idle and while a
-   (silent) stream runs, and Deck 2's PHONO / CD switch to PHONO and back (seen on Deck 2's input, while a
+   (silent) stream runs (while it's unplugged, `sl4flash --check` must find no SL 4, if no other Rane device
+   is on USB), and Deck 2's PHONO / CD switch to PHONO and back (seen on Deck 2's input, while a
    silent stream keeps the deck off thru, or Return when done). They all come last, and the loopback cable can stay in. There is no separate
    gate: the first step, the SAMPLE RATE switch, waits up to `HWTEST_GATE_WAIT` (default 900 s) for
    someone to walk to the box, and if nobody flips it, every step at the box is skipped. Each later step

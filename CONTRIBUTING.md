@@ -199,7 +199,7 @@ A test step that needs a person follows `docs/TEST-DESIGN.md`: automatic parts f
 each prompt two lines, the instruction first:
 
 ```
->>> Set the SAMPLE RATE switch, on the back of the SL 4, to 96.
+>>> Set the SAMPLE RATE switch (on the back of the SL 4) to 96.
     (waits up to 900 s for the change; phys.rate.flip)
 ```
 <!-- per-device: the example prompt and its control's printed label -->

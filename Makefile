@@ -90,7 +90,7 @@ validate: panel apitest latency
 #   make hwtest ARGS="--loopback"   with the loopback cable in (Deck 1 Out L to Deck 1 In L); add
 #                                   --no-physical to skip the steps that need someone at the box
 #                                   (the SAMPLE RATE switch, sleep, unplug and replug)
-hwtest: panel apitest latency
+hwtest: panel apitest latency flash
 	tools/hwtest.sh $(ARGS)
 
 clean:
