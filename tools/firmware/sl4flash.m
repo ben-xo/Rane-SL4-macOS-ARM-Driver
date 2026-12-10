@@ -865,8 +865,10 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (cmp == 0 && !force) {
-            printf("the box already runs %u.%02u: nothing to do. (Its boot program checked every section against its table at its\n"
-                   "last reset. Comparing that table with the image's needs the updater; --force updates anyway.)\n", r.maj, r.min);
+            /* The verdict last, as one line: a caller reads the last line (hwtest's firmware check). */
+            printf("(The box's boot program checked every section against its table at its last reset. Comparing that\n"
+                   "table with the image's needs the updater; --force updates anyway.)\n");
+            printf("the box already runs %u.%02u, the image's version: nothing to do\n", r.maj, r.min);
             return 0;
         }
 
