@@ -30,6 +30,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make hwtest` with a debug build runs `tools/latency/stopstress.sh` (from the SL 2 and SL 3), with or without the loopback cable: 50 short streams, each stopped after a 20 ms USB stall, the driver's host process surviving them all ("stops under stress").
 - `make validate`, while the box is unplugged, checks that `sl4flash --check` finds no SL 4 ("check while unplugged"; SKIP with no firmware image installed); hwtest runs such a check only when no Rane device is on USB, by `tools/firmware/rane-attached.sh`.
 - `tools/latency/bin/startcheck` takes the output and input channels apart (`startcheck <device> <out-ch> <in-ch> [runs]`, the Sixty-series' form), and `make hwtest` gives it the loop's output and input; on the SL 4 they are the same channel.
+- `make validate` looks for the box only at its own USB ID, 1CC5:000F, as hwtest does: a box at its alternate, 1CC5:0010 (after command `0x1a`), which the driver doesn't open, is "not run". The test kit and the diagnostic still report a box at 0010.
 
 ### Added
 - `tools/shared.txt` lists the files the four Rane drivers share (the shared texts and scripts, the Spanish wrappers, the language snippet, and validate's, the test kit's and the diagnostic's bodies outside their device blocks) with their md5s, and the names each device block must set; `make package` fails when one doesn't match (check-package's check 16).

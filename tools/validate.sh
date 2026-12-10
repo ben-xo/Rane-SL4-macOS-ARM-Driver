@@ -39,7 +39,9 @@ DRIVER=SL4Device                             # the driver's binary: it logs "<DR
 BUNDLE=SL4Device.driver                      # its bundle, in /Library/Audio/Plug-Ins/HAL
 PKG_ID=com.pepelee.ranesl4.driver            # the package's receipt
 PKG_FILE=RaneSL4-macOS-Universal.pkg         # what make package builds into build/
-USB_ID="7365 15 7365 16"                     # the box's USB vendor and product pairs, decimal (1CC5:000F, 1CC5:0010); any one
+USB_ID="7365 15"                             # the box's USB vendor and product pairs, decimal (1CC5:000F). Not its
+                                             # alternate, 0010 (after command 0x1a): the driver doesn't open it, so a box
+                                             # at 0010 isn't one the run can test
 USB_FIRMWARE=bcdDevice                       # how its firmware shows: bcdDevice > 0, or "name" (a USB Product Name)
 USB_BOOT_BCD="39168"                         # a bcdDevice meaning no firmware (an updater's), if not 0: 0x9900
 TOOLS="panel apitest latency flash"          # make targets built first, before the pre-checks
