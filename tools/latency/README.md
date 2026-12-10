@@ -7,9 +7,10 @@ the estimated DVS round trip from ~105 ms to 12.2 ms measured at a 128-frame IO 
 at a 64-frame buffer at 48 kHz and 7.2 ms at 96 kHz (see "Expected results"). See `docs/SL4-AUDIO-ENGINE.md`.
 
 The measurement tools work with any CoreAudio device. `dptest.sh`, `restartcheck.sh` and `logq.sh` take
-the device name, the driver's log subsystem and the looped-back channel from environment variables, and
-`restartcheck.sh` the driver's bundle too (the other tools take the device name and channels as
-arguments):
+the device name, the driver's log subsystem and the loopback from environment variables: `SL_LOOP_OUT` and
+`SL_LOOP_IN`, the output played into and the input it comes back on; or `SL_LOOP_CH`, one channel for
+both (default 1). `restartcheck.sh` takes the driver's bundle too (the other tools take the
+device name and channels as arguments):
 
 ```
 SL_DEVICE="SL 4" SL_LOG_SUBSYSTEM=com.rane.sl4 SL_LOOP_CH=1 SL_DRIVER_BUNDLE=SL4Device.driver tools/latency/restartcheck.sh
