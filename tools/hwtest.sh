@@ -74,7 +74,8 @@ LOG_WOKE='After the Mac woke'                                  # the driver's ch
 LOG_UNKNOWN_REPORT="a report of a type the driver doesn't know"
 DRIVER_BUNDLE=SL4Device.driver      # its host process is "Core Audio Driver (SL4Device.driver)"
 PANEL="$ROOT/sl4panel"              # the status tool: "  <name> : <value>" lines (status, safety)
-LIVE_READ=status                    # the panel command for one live read; its output has PANEL_LIVE when the box answers
+LIVE_READ='"$PANEL" status'         # one live read, a whole command (run with eval, so a path may have spaces):
+                                    # its output has PANEL_LIVE when the box answers
 BOX_RATE_FIELD='Box Rate'           # the panel's status field with the box's own rate; "" where it has none
 APITEST="$ROOT/sl4apitest"          # the Api framework, called as Serato DJ Pro 2.5.5 calls it
 API_NAMES=SL4Api                    # the Api framework it loads, named in the results' detail; "": none
@@ -89,7 +90,6 @@ FW_NOT_RUNNING="0.00"               # the version the status gives for no runnin
 FLASHER=sl4flash                    # the firmware flasher, at the repository's top (make flash); "": none
 FLASH_HINT="no firmware image installed (tools/firmware/sl4-firmware-install.sh)"   # why the flasher can't run without it
 FLASH_NOBOX='no SL 4 found'         # what the flasher's --check prints, in a line, when no box is attached
-FLASH_NOTHING='nothing to do'       # what it prints, in a line, when the box already runs the image's firmware
 FLASH_COMPARES=version              # what its --check compares: image (the box's whole firmware) or version (the
                                     # SL 4's: its sections can be read only in its updater)
 RATES="48000 96000"                 # the device's rates
@@ -110,9 +110,10 @@ SWITCH_POSITIONS="CD PHONO"         # their positions: the loopback's first
 # output the tests play into, and LOOP_IN, the input it comes back on, the same channel on the SL 4.
 LOOP_CH=1
 # loop_describe: from LOOP_OUT, LOOPBACK (the setup, named as printed on the box), LOUD_FIX (what to do about a
-# gain above the CD range; "" = nothing, accept it) and LOOP_PAIR (the pair the panel's stream command takes: 1 to
-# 4, or aux). Channels 1-8 are Decks 1-4, two each; 9-10 are AUX, which has no PHONO / CD switch, so no preamp can
-# be in its loop.
+# gain above the CD range; "" = nothing, accept it), LOOP_PAIR (the pair the panel's stream command takes: 1 to
+# 4, or aux) and LOOP_SWITCH (the deck whose PHONO / CD switch is in the loop; the box doesn't report its switches,
+# so the setup steps don't read it). Channels 1-8 are Decks 1-4, two each; 9-10 are AUX, which has no PHONO / CD
+# switch, so no preamp can be in its loop.
 loop_describe() {
     local pair side
     pair=$(( (LOOP_OUT + 1) / 2 ))
@@ -121,10 +122,12 @@ loop_describe() {
         LOOPBACK="a cable from the AUX output $side to the AUX input $side"
         LOUD_FIX=""
         LOOP_PAIR=aux
+        LOOP_SWITCH=""
     else
         LOOPBACK="a cable from Deck $pair's output $side to Deck $pair's input $side, with Deck $pair's PHONO / CD switch on CD"
         LOUD_FIX="Set Deck $pair's PHONO / CD switch to CD."
         LOOP_PAIR=$pair
+        LOOP_SWITCH=$pair
     fi
 }
 # The loop's gain (the "loopback gain" test, and --check-setup): sinetest's tone (-8 dB) on LOOP_OUT, read back
@@ -160,7 +163,7 @@ T_RATETHRU=""                       # thru across a rate change mid-stream (not 
 
 # The input switches, numbered 1 to SWITCHES_REPORTED, for the steps at the box:
 #   switch_pos <n>          its position, as the panel reports it (one of SWITCH_POSITIONS);
-#   switch_name <n>         the switch, as printed on the box;
+#   switch_name <n>         the switch, as printed on the box: a bare name, with no article or possessive
 #   switch_label <position> the position, as printed on the box;
 #   switch_flip <n> <position> [wait], switch_back <n> <position>: its prompts, each act's step id a literal
 #                           (check-package check 11 reads them).
@@ -168,14 +171,14 @@ T_RATETHRU=""                       # thru across a rate change mid-stream (not 
 # down), but doesn't report them to the computer (SWITCHES_REPORTED=0), so the steps at the box don't flip them
 # through this table and switch_pos reports nothing. Deck 2's is flipped in dev_phys_tests, seen on its input.
 switch_pos() { :; }
-switch_name() { echo "Deck $1's PHONO / CD switch"; }
+switch_name() { echo "Deck $1 PHONO / CD switch"; }
 switch_label() { [ "$1" = PHONO ] && echo PHONO || echo CD; }
 switch_flip() { act phys.switch.flip "Flip Deck $1's PHONO / CD switch to $(switch_label "$2")." "${3:-}"; }
 switch_back() { act phys.switch.back "Flip it back to $(switch_label "$2")."; }
 # No running firmware: the panel's status says so (NOT_TESTABLE_RE: the box in its firmware updater, bcdDevice
 # 0x9900), and FW_RESTORE_HINT is how to put it back.
-NOT_TESTABLE_RE='NOT RUNNING|in its firmware updater'
-FW_RESTORE_HINT="./sl4flash --update, tools/firmware/README.md"
+NOT_TESTABLE_RE='the box is in its firmware updater'   # the panel's words, which not_testable quotes
+FW_RESTORE_HINT="./sl4flash --update (tools/firmware/README.md)"
 # The socket the replug steps name, read before each unplug: the SL 4 has two, USB A and USB B (as printed), and
 # its status says which this Mac is on.
 usb_socket() {
@@ -286,10 +289,17 @@ LOOP_GAIN_NONE=-40
 DRIVER_BIN=/Library/Audio/Plug-Ins/HAL/$DRIVER_BUNDLE/Contents/MacOS/${DRIVER_BUNDLE%.driver}
 PANEL_LIVE=${PANEL_LIVE:-Box Rate}
 loop_describe
-export SL_LOOP_OUT=$LOOP_OUT SL_LOOP_IN=$LOOP_IN   # for the latency scripts hwtest runs
+LOOP_SWITCH=${LOOP_SWITCH-1}        # the input switch in the loop, where loop_describe didn't set it ("": none)
+# For the latency scripts hwtest runs, so none relies on its own default: the device, its driver's log
+# subsystem and bundle, and the loop.
+export SL_DEVICE="$DEV" SL_LOG_SUBSYSTEM="$SUBSYS" SL_DRIVER_BUNDLE="$DRIVER_BUNDLE" SL_LOOP_OUT=$LOOP_OUT SL_LOOP_IN=$LOOP_IN
 WAIT_S=${HWTEST_WAIT:-300}          # how long a step at the box (and any other wait) waits for its change
 GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the first step at the box waits: someone has to walk there
 FIRMWARE_DIR=/Library/Audio/Plug-Ins/HAL/${DRIVER_BUNDLE%.driver}.firmware   # the images the flasher writes
+# What every driver's flasher prints in a line of its --check: the box already runs the image's firmware; the box
+# runs newer firmware than the image, which it won't write.
+FLASH_NOTHING='nothing to do'
+FLASH_NEWER="newer than the image's"
 
 WITH_LOOPBACK=0; PHYSICAL=1; SETUP_ONLY=0
 usage() { echo "usage: hwtest.sh [--loopback] [--no-physical] | --check-setup | --help"; }
@@ -482,37 +492,44 @@ set_rate() {
         WAIT_S=10 wait_until "the driver to report $1 Hz" sh -c "'$PANEL' status | grep -qE '^  Sample Rate +: $1 Hz'" &&
         sleep 1
 }
-# not_testable: the box has no running firmware, so no audio: as the driver reports it (NOT_TESTABLE_RE), or,
-# for a box in its bootloader when the driver doesn't publish a device, as the USB registry shows it (on_usb 0).
-# It says so, and how to restore the firmware (FW_RESTORE_HINT).
+# not_testable: the box has no audio to test: the panel's status says why (NOT_TESTABLE_RE: no running firmware,
+# say), or, for a box in its bootloader when the driver doesn't publish a device, the USB registry shows it
+# (on_usb 0). It names what it found, and how to put it right (FW_RESTORE_HINT).
 not_testable() {
-    if status | grep -qE "$NOT_TESTABLE_RE" || on_usb 0; then
-        echo "The $DEV is in its bootloader, or running a firmware loader: it has no audio until its firmware"
-        echo "is restored ($FW_RESTORE_HINT). Not running the tests."
-        return 0
-    fi
-    return 1
+    local why
+    why=$(status | grep -oE "$NOT_TESTABLE_RE" | head -1)
+    if [ -n "$why" ]; then why="its status says $why"
+    elif on_usb 0; then why="it is in its bootloader"
+    else return 1; fi
+    echo "The $DEV can't be tested: $why, so it has no audio."
+    echo "To put it right: $FW_RESTORE_HINT. Not running the tests."
+    return 0
 }
 # setup_reported: what the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or
-# nothing when it's right; always status 0. Where it reports input switches (SWITCHES_REPORTED), the loop's
-# switch (switch_is) in its second position (SWITCH_POSITIONS) puts a preamp in the loop: LOUD_FIX says what to
-# do.
+# nothing when it's right; always status 0. Where it reports input switches (SWITCHES_REPORTED) and the loop goes
+# through one (LOOP_SWITCH), that switch in its second position (SWITCH_POSITIONS) puts a preamp in the loop:
+# LOUD_FIX says what to do.
 setup_reported() {
     local a b
-    [ "$SWITCHES_REPORTED" -gt 0 ] || return 0
+    [ "$SWITCHES_REPORTED" -gt 0 ] && [ -n "$LOOP_SWITCH" ] || return 0
     read -r a b <<< "$SWITCH_POSITIONS"
-    if switch_is "$b"; then echo "the $(switch_name 1) is on $(switch_label "$b"), which clips the loopback's tones|$LOUD_FIX"; fi
+    if [ "$(switch_pos "$LOOP_SWITCH")" = "$b" ]; then
+        echo "the $(switch_name "$LOOP_SWITCH") is on $(switch_label "$b"), which clips the loopback's tones|$LOUD_FIX"
+    fi
 }
 # setup_hold: before the loopback tests, the setup they need, held while they run. Where the box reports input
-# switches, the line-level loopback signal clips a preamp: wait for the loop's switch to be in its first position
-# and to stay there for 2 s (a box may not debounce its switches, so one can flicker while it moves).
+# switches and the loop goes through one (LOOP_SWITCH), the line-level loopback signal clips a preamp: wait for
+# that switch to be in its first position and to stay there for 2 s (a box may not debounce its switches, so one
+# can flicker while it moves). Where there are several, the prompt asks for all of them to be left alone: moving
+# one can make its neighbour read wrong for a moment.
 setup_hold() {
-    local a b
-    [ "$SWITCHES_REPORTED" -gt 0 ] || return 0
+    local a b alone
+    [ "$SWITCHES_REPORTED" -gt 0 ] && [ -n "$LOOP_SWITCH" ] || return 0
     read -r a b <<< "$SWITCH_POSITIONS"
-    first_steady() { switch_is "$a" && sleep 2 && switch_is "$a"; }
-    if ! switch_is "$a"; then
-        act setup.switch.cd "Set the $(switch_name 1) on the $UNIT to $(switch_label "$a"), then leave it alone until the loopback tests have finished."
+    first_steady() { [ "$(switch_pos "$LOOP_SWITCH")" = "$a" ] && sleep 2 && [ "$(switch_pos "$LOOP_SWITCH")" = "$a" ]; }
+    alone=$([ "$SWITCHES_REPORTED" -gt 1 ] && echo "the switches" || echo it)
+    if [ "$(switch_pos "$LOOP_SWITCH")" != "$a" ]; then
+        act setup.switch.cd "Set the $(switch_name "$LOOP_SWITCH") on the $UNIT to $(switch_label "$a"), then leave $alone alone until the loopback tests have finished."
         wait_until "the switch steady on $a" first_steady
     fi
 }
@@ -523,20 +540,25 @@ flasher_ready() {
 }
 # flasher_check <text> [option...]: the flasher's --check, run from the repository's top, which reads the box and
 # the images and changes nothing. Prints the flasher's last line, or why it couldn't run. Exit 0 if a line of its
-# output has <text>, 1 if not, 2 if it couldn't run (flasher_ready).
+# output has <text>, 2 if it couldn't run (flasher_ready), 3 if not but a line has FLASH_NEWER (the box runs
+# newer firmware than the image), else 1.
 flasher_check() {
     local out
     flasher_ready || return 2
     out=$(cd "$ROOT" && "./$FLASHER" --check "${@:2}" 2>&1)
     printf '%s\n' "$out" | grep . | tail -1
-    printf '%s\n' "$out" | grep -qF -- "$1"
+    printf '%s\n' "$out" | grep -qF -- "$1" && return 0
+    printf '%s\n' "$out" | grep -qF -- "$FLASH_NEWER" && return 3
+    return 1
 }
 # The volume the settings test leaves before a replug: -20 dB, every channel at 0 dB, muted, as volctl prints it.
 VOL_SET="volume -20 dB, channels$(printf ' 0%.0s' $(seq "$NCH_OUT")) dB, mute 1"
 # "settings survive a replug", around the idle replug: settings_set before the unplug, settings_check after the
-# replug, which prints "PASS|<detail>", "FAIL|<detail>" or "SKIP|<reason>". A device block may define its own
-# (the Sixty's: its MIDI settings); these are the default, the output volume. settings_set saves the user's
-# volume (have_volume=1) and sets VOL_SET; it is put back after the replug.
+# replug, which prints "PASS|<detail>", "FAIL|<detail>" or "SKIP|<reason>", and settings_restore, which puts
+# back what settings_set changed when the replug didn't happen and settings_check never ran. A device block may
+# define its own (the Sixty's: its MIDI settings); these are the default, the output volume. settings_set saves
+# the user's volume (have_volume=1) and sets VOL_SET; the step puts it back at its end, whatever happened, so the
+# default settings_restore does nothing.
 type settings_set >/dev/null 2>&1 || settings_set() {
     if save_volume; then
         have_volume=1
@@ -552,6 +574,7 @@ type settings_check >/dev/null 2>&1 || settings_check() {
         echo "SKIP|the driver has no output volume controls"
     fi
 }
+type settings_restore >/dev/null 2>&1 || settings_restore() { :; }
 # The loop's gain, in dB, while sinetest plays its tone on LOOP_OUT and listens on LOOP_IN: the input's peak minus
 # the output's, from the driver's meters, whose line gives the inputs and then, after ", out", the outputs (as
 # many each way as the device has). "noout" if the output's meter didn't see the tone (the box muted, no
@@ -626,8 +649,12 @@ for tool in "${tools[@]}"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
 # The installed driver's transaction lists must not cross a memory page: one that does can panic the
-# Mac (the SL 2's docs/SL2-AUDIO-ENGINE.md, bug catalogue entry 82). Checked before any stream starts.
-if ! "$ROOT/tools/check-txlists.sh" "$DRIVER_BIN"; then
+# Mac (the SL 2's docs/SL2-AUDIO-ENGINE.md, bug catalogue entry 82). Checked before any stream starts, and
+# recorded first in step 1; TXLISTS is the slices it checked ("x86_64,arm64").
+if txout=$("$ROOT/tools/check-txlists.sh" "$DRIVER_BIN" 2>&1); then
+    TXLISTS=$(printf '%s\n' "$txout" | sed -nE 's/^check-txlists: .*\(([^)]*)\)$/\1/p' | tail -1)
+else
+    printf '%s\n' "$txout"
     echo "The installed driver's transaction lists can cross a memory page, which can panic the Mac:"
     echo "install a driver built from this tree (make install). Not running the tests."
     exit 2
@@ -692,6 +719,12 @@ echo
 echo "  == Step 1. $UNIT attached, nothing else ($(date +%H:%M:%S))"
 step_mark 1 "$UNIT attached, nothing else"
 
+# The transaction lists, checked before anything ran (above).
+case $TXLISTS in
+    *,*) record PASS "transaction lists, the installed driver" "both slices: ${TXLISTS//,/, }" ;;
+    *) record PASS "transaction lists, the installed driver" "the ${TXLISTS:-only} slice" ;;
+esac
+
 # The status: connected, the running firmware's version (not Rane's firmware loader's 1.02) and serial
 # number, not in bootloader mode, on a high-speed link.
 fw=$(field 'Firmware Ver'); serial=$(field 'Serial Number'); link=$(field 'USB Link')
@@ -703,8 +736,9 @@ else
 fi
 
 # The firmware the box runs is the one the flasher would write: its --check, which reads the box and changes
-# nothing, has nothing to do. SKIP with no flasher (FLASHER "") or nothing it needs (no images installed). Where
-# the flasher compares only versions (FLASH_COMPARES=version), the detail says so.
+# nothing, has nothing to do. SKIP with no flasher (FLASHER "") or nothing it needs (no images installed), and
+# where the box runs newer firmware than the image (FLASH_NEWER). Where the flasher compares only versions
+# (FLASH_COMPARES=version), the detail says so.
 if [ -z "$FLASHER" ]; then
     record SKIP "firmware is the one the flasher would write" "not checked: no flasher check for the $DEV"
 elif ! fc=$(flasher_ready); then
@@ -716,6 +750,7 @@ else
     case $fc_rc in
         0) record PASS "firmware is the one the flasher would write" "$fc$only" ;;
         2) record SKIP "firmware is the one the flasher would write" "$fc" ;;
+        3) record SKIP "firmware is the one the flasher would write" "the $UNIT runs newer firmware than the image ($fc)" ;;
         *) record FAIL "firmware is the one the flasher would write" "./$FLASHER --check --wait 5: ${fc:-it printed nothing}$only" ;;
     esac
     # Its label times the check alone, not the records after it.
@@ -837,7 +872,7 @@ elif [ "$RATE_CONTROL" != host ]; then
     record SKIP "thru held across a rate change" "the host doesn't set the $DEV's rate"
 else
     running "thru held across a rate change $(about "$T_RATETHRU")"
-    out=$(SL_DEVICE="$DEV" SL_PANEL="$PANEL" SL_THRU_PATTERN="$THRU_RE" SL_NDECKS="$NDECKS_THRU" SL_RATES="$RATES" \
+    out=$(SL_PANEL="$PANEL" SL_THRU_PATTERN="$THRU_RE" SL_NDECKS="$NDECKS_THRU" SL_RATES="$RATES" \
           "$ROOT/tools/latency/ratechange-thru.sh" 2>&1); rc=$?
     detail=$(printf '%s\n' "$out" | grep -vxE 'PASS|FAIL' | tail -1)
     case $rc in
@@ -1174,7 +1209,7 @@ fi
 # capture streams, each stopped after a 20 ms USB stall, the driver's host process surviving every one.
 if [ $BUILD = debug ]; then
     running "streams stopped under stress, 50 $(about "$T_STOPS")"
-    out=$(SL_DEVICE="$DEV" SL_DRIVER_BUNDLE="$DRIVER_BUNDLE" SL_DBG_TOOL="$DBG" "$ROOT/tools/latency/stopstress.sh" 2>&1); rc=$?
+    out=$(SL_DBG_TOOL="$DBG" "$ROOT/tools/latency/stopstress.sh" 2>&1); rc=$?
     case $rc in
         0) record PASS "stops under stress" "$(echo "$out" | head -1)" ;;
         2) record SKIP "stops under stress" "$(echo "$out" | head -1)" ;;
@@ -1345,7 +1380,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # device's controls whenever it is published.) The user's own volume is put back afterwards. The unplug
     # and the replug are seen on USB, without the driver: one nobody does is a SKIP, and only what the
     # driver does with them can FAIL.
-    have_volume=0; settings_set
+    have_volume=0; settings_set; checked=0
     # The status reads run after the last step at the box; a step here that doesn't happen says why they can't.
     reads_skip=""; h0=""
     # With no step before it that ran (no rate or switch at the box, and the Mac couldn't sleep), it is the gate.
@@ -1393,7 +1428,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
                 reads_skip="not plugged back in within ${WAIT_S} s"
             elif WAIT_S=30 wait_until "the $UNIT to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru; then
                 record PASS "unplug and replug, idle"
-                sc=$(settings_check); record "${sc%%|*}" "settings survive a replug" "${sc#*|}"
+                sc=$(settings_check); checked=1; record "${sc%%|*}" "settings survive a replug" "${sc#*|}"
                 # The driver host after the idle replug, for the status reads after the last step.
                 h0=$(host_pid)
             else
@@ -1403,6 +1438,8 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
             fi
         fi
     fi
+    # What settings_set changed, where settings_check didn't run; then the user's volume.
+    [ $checked = 1 ] || settings_restore
     [ $have_volume = 1 ] && restore_volume
 fi
 
@@ -1462,9 +1499,9 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     dev_phys_tests
 
     # The steps at the box are over (nothing waits on this line). Then the HID side after both replugs, which
-    # needs nobody: 1000 live reads (the panel's LIVE_READ command), each a HID command through the driver
-    # (the panel prints PANEL_LIVE only when the box answers it), with the driver host the same as after the
-    # idle replug (h0).
+    # needs nobody: 1000 live reads (LIVE_READ, the device block's command), each a HID command through the
+    # driver (its output has PANEL_LIVE only when the box answers it), with the driver host the same as after
+    # the idle replug (h0).
     echo ">>> That's all the steps at the $UNIT."
     at_box_mark end
     if [ -n "$reads_skip" ]; then
@@ -1474,7 +1511,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     else
         running "1000 status reads $(about "$T_READS")"
         bad=0
-        for i in $(seq 1000); do "$PANEL" $LIVE_READ 2>&1 | grep -q "$PANEL_LIVE" || bad=$((bad + 1)); done
+        for i in $(seq 1000); do eval "$LIVE_READ" 2>&1 | grep -q "$PANEL_LIVE" || bad=$((bad + 1)); done
         h1=$(host_pid)
         if [ $bad = 0 ] && [ -n "$h0" ] && [ "$h0" = "$h1" ]; then
             record PASS "status reads after a replug" "1000 of 1000 answered; driver host pid kept across both replugs"
