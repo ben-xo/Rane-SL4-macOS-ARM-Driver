@@ -268,7 +268,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      and in the early read (`cap_bytes_live`), as Rane's kext ignores packets outside 5–7 or 11–13 frames.
    - Found by logging each odd packet's position in the stream (debug build), then playing a tone and
      starting a silent stream: 5–12 frames of the tone in 6 of 6.
-   - Test: `tools/latency/bin/startcheck "SL 4" <ch> 10` with the loopback cable (in `make hwtest
+   - Test: `tools/latency/bin/startcheck "SL 4" <ch> <ch> 10` with the loopback cable (in `make hwtest
      ARGS="--loopback"`): "0 of 10". Debug build: the "odd capture packet" log lines say "discarded at
      stream start", and every stream's `DBG dp result` has sent − captured max 1 or 2 frames.
    - Commit `99fc554` (the test, `startcheck`: `25d5e5d`).
