@@ -54,7 +54,9 @@ diagnostics and debug commands.
   Rane's sequence; keep its checks in any change to it. It writes only when told to by name
   (`--update`, or the untested `--leave-updater`; with no action it prints its usage and does nothing).
   Never run it, or `sl4dump`, with a box attached, not even to read a version, unless it's a step in an
-  approved run plan: identify a build with `strings` or the build log.
+  approved run plan: identify a build with `strings` or the build log. A script that runs `sl4flash` or
+  `sl4dump` for test sources `tools/firmware/rane-attached.sh` first, which refuses while any Rane device is
+  attached or the USB tree can't be read.
 - **There is no way to read the firmware back**: `0x15` reads only the summary table, and only in the
   updater. Don't write tools that pretend to verify more than that.
 - **Don't add gates the official software doesn't have.** The passthrough forwards these commands as

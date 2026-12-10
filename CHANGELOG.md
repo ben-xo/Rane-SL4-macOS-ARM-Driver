@@ -12,6 +12,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 
 ### Added
 - `tools/shared.txt` lists the files the four Rane drivers share (the shared texts and scripts, the Spanish wrappers, the language snippet, and validate's, the test kit's and the diagnostic's bodies outside their device blocks) with their md5s, and the names each device block must set; `make package` fails when one doesn't match (check-package's check 16).
+- A script that runs `sl4flash` or `sl4dump` for test first checks that no Rane device is attached (`tools/firmware/rane-attached.sh`, from the SL 3), and stops if it can't tell; `make flashargstest` tests the check against a stand-in `ioreg`.
 
 ### Fixed
 - The test kit's waits for a change (connecting the SL 4, the SAMPLE RATE switch in the Serato step, the USB cable to USB A) took up to twice the time their prompts gave, because bash 3.2's `read` returns the same status when its second runs out as at the end of its input; they now count the seconds gone, as in the SL 2's.

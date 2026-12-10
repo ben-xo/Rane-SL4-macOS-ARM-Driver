@@ -44,9 +44,11 @@ flash:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sl4flash.m tools/SL4Passthrough.m -o sl4flash
 
 # flashargstest: sl4flash's argument rules (exactly one action, and the options that go with it), on a
-# build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sl4flash-args.sh)
+# build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sl4flash-args.sh);
+# and the lens-40 guard against an attached Rane device, against a stand-in ioreg (tools/firmware/test-rane-attached.sh)
 flashargstest:
 	tools/firmware/test-sl4flash-args.sh
+	tools/firmware/test-rane-attached.sh
 
 # mixtest: what the driver does to the clients' mix (plugin/SL4Mix.h: data that isn't audio silenced,
 # the conversion to the box's samples), on the host: no box needed (tools/test-mix.c)

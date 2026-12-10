@@ -112,6 +112,11 @@ arguments, 3 (`--check`) the box would be written.
   by its decrypted header (no fixed offsets), checks it as Rane's `IsValidFirmwareImage` does, and checks
   its SHA-256 against Rane's 1.02 build. Python 3 standard library only.
 - `sl4flash.m` — the flasher.
+- `rane-attached.sh` — the check that no Rane USB device is attached, failing closed (it also stops when
+  the USB device tree can't be read), for any script that runs `sl4flash` or `sl4dump` for test rather
+  than on a box: such a script sources it before running them (review lens 40: no flasher binary runs while
+  a box is attached, outside an approved run plan). `sl4flash --update`, run by hand to update an attached
+  box, doesn't. `test-rane-attached.sh` tests the check against a stand-in `ioreg` (`make flashargstest`).
 - `sl4-firmware-install.sh` — install the image next to the HAL driver for `sl4flash`.
 
 Outside this folder: `tools/sl4dump.m` reads what can be read safely (through the driver for a running box;
