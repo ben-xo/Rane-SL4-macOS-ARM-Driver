@@ -8,7 +8,7 @@ S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
 DEV=${SL_DEVICE:-SL 4}                       # CoreAudio device name (substring)
 SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sl4}     # the driver's os_log subsystem
-LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-1}}     # the output the loop starts from: 1 = Deck 1 L, 9 = Aux L
+LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-1}}     # the output the loop starts from: 1 = Deck 1 L, 9 = Aux L (hwtest sets it)
 LOOP_IN=${SL_LOOP_IN:-$LOOP_OUT}             # the input it comes back on: the same channel, unless set
 SECS=${1:?usage: dptest.sh <seconds>}
 LOADOUT=$(mktemp -t dptest-memload)

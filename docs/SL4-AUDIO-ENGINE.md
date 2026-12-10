@@ -203,7 +203,8 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Cause: packet buffers of 280 bytes (7 frames of 40); the SL 4's endpoints are 520 bytes (13 frames, for
      96 kHz).
    - Fix: `PKT_MAX` 520, from the descriptors.
-   - Test: `make hwtest ARGS="--loopback"` at 48 and at 96 kHz (flip the box's SAMPLE RATE switch between runs).
+   - Test: `make hwtest ARGS="--loopback"`, which runs the rate-dependent tests at 48 and at 96 kHz (the SAMPLE
+     RATE switch set at the box between them).
    - In the commit that rebuilt the driver.
 2. **The device offered 44.1 kHz and set the rate with `0x31`; the box ignored both.**
    - Cause: the SL 2's rate handling. The SL 4 has no 44.1 kHz and no rate command (`0xFF`): the box chooses

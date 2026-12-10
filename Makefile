@@ -89,7 +89,7 @@ validate: panel apitest latency
 # (install a debug build first, make install DEBUG=1, to also run the debug-only tests):
 #   make hwtest ARGS="--loopback"   with the loopback cable in (Deck 1 Out L to Deck 1 In L); add
 #                                   --no-physical to skip the steps that need someone at the box
-#                                   (the box's rate control, sleep, unplug and replug)
+#                                   (the SAMPLE RATE switch, sleep, unplug and replug)
 hwtest: panel apitest latency
 	tools/hwtest.sh $(ARGS)
 

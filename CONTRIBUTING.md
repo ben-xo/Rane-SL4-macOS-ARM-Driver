@@ -101,7 +101,8 @@ A release build logs only connects, disconnects, stream starts and stops, rate c
 the box has more than one rate), retries, refusals and errors. A debug build logs much more.
 
 During a hardware run, stream the log to a file with a periodic sync, so a kernel panic can't take the last
-seconds with it. `make validate` does this itself. For anything else, in one terminal:
+seconds with it. `make validate` and `make hwtest` do this themselves (hwtest names its file when it starts and
+again at the end). For anything else, in one terminal:
 
 ```
 script -q -F sl4.log /usr/bin/log stream --level debug --predicate 'subsystem == "com.rane.sl4"'
@@ -139,10 +140,11 @@ make install DEBUG=1
 make hwtest ARGS="--loopback"
 ```
 
-The automatic tests come first. The steps at the box come last: the SAMPLE RATE switch, sleeping the Mac,
-unplugging and replugging, and Deck 2's PHONO / CD switch. The first step waits up to 900 s for you to reach
-the box; a step nobody does is SKIP, not FAIL. `ARGS="--loopback --no-physical"` leaves the steps at the box
-out. A release build skips the tests that need the debug build. <!-- per-device: the steps at the box -->
+The automatic tests come first, at the box's rate. The steps at the box come last: the SAMPLE RATE switch to
+the other rate, sleeping the Mac, unplugging and replugging, and Deck 2's PHONO / CD switch. The rate-dependent
+tests then run again at the new rate, with nobody needed, and the run ends at it. The first step waits up to
+900 s for you to reach the box; a step nobody does is SKIP, not FAIL. `ARGS="--loopback --no-physical"` leaves
+the steps at the box out. A release build skips the tests that need the debug build. <!-- per-device: the steps at the box -->
 `tools/latency/README.md` has the details and the expected results.
 
 **Once per batch of changes**, before a pull request is marked ready, run a whole validation pass:
@@ -157,8 +159,8 @@ takes, and waits for Return. It then asks for administrator approval once, check
 box reports, then a tone through the loopback), and:
 
 - streams the driver's log to disk, with a periodic sync;
-- builds and installs the debug build, and runs hwtest at the box's rate (and at the other rate, where the Mac
-  can set it) and the device's extra checks, if it has any;
+- builds and installs the debug build, and runs hwtest (which runs its rate-dependent tests at each of the box's
+  rates itself) and the device's extra checks, if it has any;
 - builds this checkout's release package, installs it, measures the round trip, and runs hwtest with the steps
   at the box last;
 - checks the driver's log, and prints one summary to paste into the pull request.
@@ -258,10 +260,10 @@ The four Rane drivers share their engine and tools:
 [Sixty-series](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver).
 
 `tools/shared.txt` lists the files that are the same in all four: word for word, or except a device block
-between `# ====` lines (`tools/validate.sh`, and the SL drivers' kit and diagnostic), each with its md5 and the
-names its device block must set. `make package` fails on a mismatch (check-package's check 16), so a shared
-file changes in all four in the same round, with its line in `tools/shared.txt`. `CONTRIBUTING.md` is shared
-too, except the lines marked per-device.
+between `# ====` lines (`tools/validate.sh`, `tools/hwtest.sh`, and the SL drivers' kit and diagnostic), each
+with its md5 and the names its device block must set. `make package` fails on a mismatch (check-package's check
+16), so a shared file changes in all four in the same round, with its line in `tools/shared.txt`.
+`CONTRIBUTING.md` is shared too, except the lines marked per-device.
 
 A change to one of them starts in the SL 2's repository, which is the reference, wherever the problem was
 found. The other three then copy it unchanged, apart from their device block, with the same commit message,
