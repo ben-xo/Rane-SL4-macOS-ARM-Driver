@@ -1,7 +1,8 @@
 #!/bin/bash
 # restartcheck.sh — three streams in a row. Each must start the deep schedule cleanly (no "Failed to
 # claim", no refused enqueues) and find all its loopback clicks; the driver's host process must survive
-# them all; and with a debug build, each stop must also leave no transfer queued after its second abort.
+# them all; and what each stop left behind must pass tools/stoplog.sh's rule, the one validate's driver-log
+# check uses (a debug build logs the counts it reads).
 # Works with release and debug builds. It measures at the device's rate as it finds it, read once at the
 # start: a rate change during the run isn't followed. Exit status 0 = pass, 1 = fail, 2 = not run (no
 # device, or no driver host): no result either way.
@@ -9,7 +10,8 @@ S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
 DEV=${SL_DEVICE:-SL 4}                       # CoreAudio device name (substring)
 SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sl4}     # the driver's os_log subsystem
-LOOP=${SL_LOOP_CH:-1}                        # the looped-back channel: 1 = Deck 1 L, 9 = Aux L (Out to In)
+LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-1}}     # the output the loop starts from: 1 = Deck 1 L, 9 = Aux L (hwtest sets it)
+LOOP_IN=${SL_LOOP_IN:-$LOOP_OUT}             # the input it comes back on: the same channel, unless set
 BUNDLE=${SL_DRIVER_BUNDLE:-SL4Device.driver} # the driver's bundle: its host is "Core Audio Driver (<bundle>)"
 start=$(date '+%Y-%m-%d %H:%M:%S')
 fail=0
@@ -24,7 +26,7 @@ host=$("$S/driver-host.sh" "$BUNDLE") || { echo "not run: the driver's host proc
 # Three streams, each measuring round-trip latency with 4 clicks.
 for i in 1 2 3; do
     echo -n "stream $i: "
-    line=$("$B/rtlat" "$DEV" "$LOOP" "$LOOP" 4 128 | grep -E 'mean|not found' | head -1)
+    line=$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 4 128 | grep -E 'mean|not found' | head -1)
     echo "$line"
     echo "$line" | grep -q '(4/4 clicks)' || fail=1
 done
@@ -43,10 +45,10 @@ if [ -n "$host" ]; then
     [ "$host2" = "$host" ] && echo "driver host pid $host kept" \
         || { echo "FAIL: the driver's host process restarted (pid $host -> ${host2:-gone})"; fail=1; }
 fi
-# A debug build logs, at each stop, the transfers still queued after the second abort: there must be none
-# (the bug catalogue's entry on a transfer queued after the abort). A release build logs nothing here.
-left=$(/usr/bin/log show --start "$start" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null \
-    | grep -cE 'DBG stop: [1-9][0-9]* transfer\(s\) queued and not completed after the second abort')
-[ "$left" = 0 ] || { echo "FAIL: $left stop(s) left a transfer queued after the second abort"; fail=1; }
+# What each stop left behind, by tools/stoplog.sh's rule (validate's driver-log check uses the same): no
+# failed abort with the box attached, and every transfer still queued after the second abort completed within
+# 30 ms of the release. A release build logs only failed aborts here.
+stops=$(/usr/bin/log show --start "$start" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null \
+    | "$S/../stoplog.sh") && echo "$stops" || { echo "FAIL: $stops"; fail=1; }
 [ $fail = 0 ] && echo "PASS" || echo "FAIL"
 exit $fail

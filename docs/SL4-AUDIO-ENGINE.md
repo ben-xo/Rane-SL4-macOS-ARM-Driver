@@ -203,7 +203,8 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Cause: packet buffers of 280 bytes (7 frames of 40); the SL 4's endpoints are 520 bytes (13 frames, for
      96 kHz).
    - Fix: `PKT_MAX` 520, from the descriptors.
-   - Test: `make hwtest ARGS="--loopback"` at 48 and at 96 kHz (flip the box's SAMPLE RATE switch between runs).
+   - Test: `make hwtest ARGS="--loopback"`, which runs the rate-dependent tests at 48 and at 96 kHz (the SAMPLE
+     RATE switch set at the box between them).
    - In the commit that rebuilt the driver.
 2. **The device offered 44.1 kHz and set the rate with `0x31`; the box ignored both.**
    - Cause: the SL 2's rate handling. The SL 4 has no 44.1 kHz and no rate command (`0xFF`): the box chooses
@@ -267,7 +268,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      and in the early read (`cap_bytes_live`), as Rane's kext ignores packets outside 5–7 or 11–13 frames.
    - Found by logging each odd packet's position in the stream (debug build), then playing a tone and
      starting a silent stream: 5–12 frames of the tone in 6 of 6.
-   - Test: `tools/latency/bin/startcheck "SL 4" <ch> 10` with the loopback cable (in `make hwtest
+   - Test: `tools/latency/bin/startcheck "SL 4" <ch> <ch> 10` with the loopback cable (in `make hwtest
      ARGS="--loopback"`): "0 of 10". Debug build: the "odd capture packet" log lines say "discarded at
      stream start", and every stream's `DBG dp result` has sent − captured max 1 or 2 frames.
    - Commit `99fc554` (the test, `startcheck`: `25d5e5d`).
@@ -284,7 +285,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Commit `3bce310`.
 11. **A transaction list that crossed a memory page could panic the Mac.**
    - Symptom: a kernel panic in Apple's XHCI driver (`AppleUSBXHCIIsochronousRequest::update`, a write
-     fault). It came a few seconds into a stream, three times in three runs, on macOS 27.0.1, with an
+     fault). It came within seconds of a stream starting, three times in three runs, on macOS 27.0.1, with an
      SL 2 driver built from this engine.
    - Cause: the playback schedule's transaction lists (8 × 28 = 224 bytes each) were one static array,
      whose position the build fixes.
@@ -367,9 +368,52 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Found comparing the stop paths of the SL 2, SL 3 and SL 4 drivers: the SL 2 and SL 3 had the
      second abort.
    - Test: a debug build logs, at each stop, the transfers still queued after each abort
-     (`dbg_xf_queued`), and `tools/latency/restartcheck.sh` fails if one is left after the second.
+     (`dbg_xf_queued`). `tools/stoplog.sh` reads those lines for `tools/latency/restartcheck.sh` and `make
+     validate`, by entry 16's rule.
      The race itself can't be produced on demand.
    - Commit `033ddfc`.
+16. **A stop can find all 192 transfers still queued after the second abort.** Open: what the driver logs to
+   tell the two causes apart.
+   - Symptom: a debug build's "DBG stop: 192 transfer(s) queued and not completed after the second abort",
+     every transfer of the stream (64 capture, 128 playback). Not seen on the SL 4: its debug build's 49
+     stops in 1.4.2's validation run each left 0 after the second abort (11 left 1 after the first)
+     [measured: `validate-20261208-230647`'s driver log]. Seen on the SL 3, whose stop path is the same:
+     once, at the end of dptest's loaded stream at 44.1 kHz; 1 of 212 stops in the SL 3's validation run,
+     and 1 of about 1,100 across the SL 2's, SL 3's and SL 4's runs. The SL 4's stop path has been the same
+     since v1.4.2, which took the second abort (entry 15). The next stop counted 0, so the transfers did
+     complete, later [measured: the SL 3's driver logs].
+   - Cause, not yet known. Two candidates:
+     - The kernel delivered the aborted transfers' completions to the USB queue late, after the release
+       block had run: completion delivery stalls for 5–30 ms whatever the priority (`AGENTS.md`, "Platform
+       lessons"). Of that range, 5–11 ms about once a minute was measured on the SL 2, and up to 30 ms under
+       load is other projects' report (the SL 2's `docs/SL2-AUDIO-ENGINE.md`, "Completion latency"); this
+       stop came under dptest's load. The more likely, as the next stop counted 0 [inferred].
+     - An abort returned early, without aborting. It can't be ruled out: both aborts passed `error:nil`, so
+       a refused abort went unseen.
+   - Diagnostics, no change to behaviour (the SL 2's, its entry 86):
+     - Every build logs an abort that returns NO, with its error ("Stop: the capture pipe's first abort
+       failed: …"; `usb_abort`). A line there points to the abort; none, with the debug line below, to
+       late delivery. After "USB disconnected", a failed abort is expected and means nothing: the box is
+       gone ("Unable to abort IO.", `0xE00002F0`, at every unplug mid-stream on the SL 3).
+     - A debug build times the transfers still queued when the buffers are released: "DBG stop: the last
+       queued transfer completed N ms after the release" once the count reaches 0 (`dbg_xf_done`), or, if
+       it hasn't by the next stream's start, "DBG stop: still N transfer(s) queued X ms after the last
+       release, at this stream's start". A time within the 5–30 ms stalls fits late delivery. A count still
+       there at the next start means the transfers outlived their buffers' release, which entry 15's
+       second abort is there to prevent.
+   - Found: the SL 3's validation runs, then its trace of the stop path.
+   - Test: `make plugin` and `make plugin DEBUG=1`, with 0 warnings, check-txlists and check-kernel-buffers.
+     The stop itself can't be produced on demand; the lines are read from the next runs' driver logs
+     (`tools/latency/restartcheck.sh`, `make validate`).
+   - `tools/stoplog.sh` reads them, for `make validate`'s driver-log check and `tools/latency/restartcheck.sh`
+     alike. It fails a failed abort with the box attached, a "still" line, a count after the second abort with
+     no completion line before the next stream starts, and a completion later than 30 ms (the top of the stall
+     range). A count that drained within 30 ms passes, as a note ("N stop(s) delivered a completion late (max
+     X ms), none failed"). A stop with the box gone is exempt from the count rules: with the device gone its
+     completions may never arrive, so a count proves nothing. A log without the completion lines fails any
+     count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
+     completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
+   - Commit `18da0a5`.
 
 ## Testing
 

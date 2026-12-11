@@ -96,12 +96,22 @@ device_guided() {
     case "$ANSWER" in yes | no) record DONE guided.power BOX-01 "power supply: $ANSWER; note 0x60 ${N60:-not known}" ;;
         *) record SKIP guided.power BOX-01 "no answer" ;; esac
 
-    local ver r0 back held
-    ver=$(plutil -extract CFBundleShortVersionString raw -o - "/Applications/Serato DJ Pro.app/Contents/Info.plist" 2>/dev/null)
-    if [ "$ver" != 2.5.5 ]; then record SKIP guided.serato SERATO-01 "Serato DJ Pro 2.5.5 isn't installed"; return; fi
-    ask guided.serato "Is Serato DJ Pro 2.5.5 open and playing through the SL 4 right now? Type y or n." \
-        "¿Está Serato DJ Pro 2.5.5 abierto y sonando por la SL 4 ahora mismo? Escribe s o n."
+    local copies c name ver r0 back held
+    # The copy of 2.5.5, by bundle ID (serato_copies), whatever its name; none: say so, with the versions found.
+    copies=$(serato_copies)
+    c=$(serato_pick "$copies" 2.5.5)
+    if [ -z "$c" ]; then
+        record SKIP guided.serato SERATO-01 "no copy of Serato DJ Pro 2.5.5 on this Mac$([ -z "$copies" ] ||
+            printf ' (found: %s)' "$(printf '%s\n' "$copies" | cut -f1 | paste -sd, - | sed 's/,/, /g')")"
+        return
+    fi
+    name=$(basename "$c" .app)
+    # Open the 2.5.5 copy, by its name; another version opened answers nothing for SERATO-01.
+    ask guided.serato "Open $name $(serato_from "$c" en) and play a track through the SL 4. Is it playing? Type y or n." \
+        "Abre $name $(serato_from "$c" es) y pon una pista por la SL 4. ¿Está sonando? Escribe s o n."
     if [ "$ANSWER" != yes ]; then record SKIP guided.serato SERATO-01 "Serato not playing through the SL 4"; return; fi
+    ver=$(serato_running | cut -f1)
+    if [ "$ver" != 2.5.5 ]; then record SKIP guided.serato SERATO-01 "Serato DJ Pro ${ver:-(version not known)} was opened, not 2.5.5"; return; fi
     r0=$(box_rate); t0=$(now)
     act guided.serato.flip "$WAIT_S" change "Move the SAMPLE RATE switch, on the back of the SL 4, to the other side." \
         "Mueve el interruptor SAMPLE RATE, en la parte trasera de la SL 4, al otro lado."
@@ -137,8 +147,8 @@ device_special() {
         record SKIP special.usb_a "USB-01 USB-02" "the box's port isn't known, or the driver is older than $NEEDS"
     fi
     if [ "$(uname -m)" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]; then
-        ask special.intel_panel "Optional, if you have Rane's own SL 4 control panel: open it. Does it show the SL 4, and do its THRU switches work? Type y or n, or just press Enter to skip." \
-            "Opcional, si tienes el panel de control de Rane para la SL 4: ábrelo. ¿Muestra la SL 4, y funcionan sus interruptores THRU? Escribe s o n, o pulsa Enter para saltar."
+        ask special.intel_panel "Optional, if you have Rane's own SL 4 control panel: open it. Does it show the SL 4, and do its THRU switches work? Type y or n, or just press Return to skip." \
+            "Opcional, si tienes el panel de control de Rane para la SL 4: ábrelo. ¿Muestra la SL 4, y funcionan sus interruptores THRU? Escribe s o n, o pulsa Retorno para saltar."
         case "$ANSWER" in yes | no) record DONE special.intel_panel SYS-03 "tester: $ANSWER" ;; *) record SKIP special.intel_panel SYS-03 "no answer" ;; esac
     else
         record SKIP special.intel_panel SYS-03 "not an Intel Mac"
@@ -150,8 +160,9 @@ KIT_VERSION=@VERSION@
 HERE=$(cd "$(dirname "$0")" && pwd)
 # The package stamps its version in; run from a checkout, it is VERSION's.
 case $KIT_VERSION in @*@) KIT_VERSION=$(tr -d '[:space:]' < "$HERE/../../VERSION" 2>/dev/null || echo unknown) ;; esac
-STAMP=$(date '+%Y-%m-%d-%H%M%S')
-START=$(date '+%Y-%m-%d %H:%M:%S')
+KIT_T0=$(date +%s)
+STAMP=$(date -r "$KIT_T0" '+%Y-%m-%d-%H%M%S')
+START=$(date -r "$KIT_T0" '+%Y-%m-%d %H:%M:%S')
 NAME=rane-$BOX_SLUG-results-$STAMP
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/rane-$BOX_SLUG-kit.XXXXXX") || exit 1
 OUT=$WORK/$NAME
@@ -161,14 +172,37 @@ BG=                              # a background stream's pid, stopped on exit
 
 # ---------------------------------------------------------------------------- helpers
 
-# record <DONE|FAIL|SKIP> <step> <question IDs> <detail>: one result, printed and kept.
+# record <DONE|FAIL|SKIP> <step> <question IDs> <detail>: one result, printed and kept, and its time in
+# steps.txt: the step's key, its section, its status (done, failed, not-run) and its seconds, as the Sixty-series
+# kit's results.json names them, then its start and end. Its section is the kit's heading for its key's prefix
+# (auto, phys: the automatic checks; guided: the steps for the tester; special: the special setups), so a step
+# skipped early is in its own. A step began at the result before it. The steps that prompt the tester (act) are
+# the time at the box: from the first response to a prompt (a change seen, an answer) to the last such step's
+# end, so the wait for the tester to start isn't in it; the first prompt's time is kept apart.
+T_MARK=$KIT_T0
+PROMPTED=0
+AT_BOX_P=; AT_BOX_T0=; AT_BOX_T1=
+# responded: the tester has responded to a prompt (a change seen, an answer typed); the first one starts the
+# time at the box.
+responded() { if [ $PROMPTED = 1 ] && [ -z "$AT_BOX_T0" ]; then AT_BOX_T0=$(date +%s); fi; return 0; }
 record() {
     printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >> "$RES"
     printf '%-4s  %s (%s): %s\n' "$1" "$2" "$3" "$4"
+    local t st sec; t=$(date +%s)
+    case $1 in DONE) st=done ;; FAIL) st=failed ;; *) st=not-run ;; esac
+    case $2 in guided.*) sec="Steps for the tester" ;; special.*) sec="Special setups" ;; *) sec="Automatic checks" ;; esac
+    [ -f "$OUT/steps.txt" ] || printf 'key\tsection\tstatus\tseconds\tstart\tend\n' > "$OUT/steps.txt"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$2" "$sec" "$st" $((t - T_MARK)) "$(date -r "$T_MARK" +%H:%M:%S)" "$(date -r "$t" +%H:%M:%S)" >> "$OUT/steps.txt"
+    if [ $PROMPTED = 1 ]; then
+        AT_BOX_T1=$t; PROMPTED=0
+    fi
+    T_MARK=$t
 }
 # act <id> <wait s> <change|answer> <EN> <ES>: a step's prompt, the instruction first, then its wait and id.
 act() {
     local w
+    PROMPTED=1
+    [ -n "${AT_BOX_P:-}" ] || AT_BOX_P=$(date +%s)
     if [ "$UI_LANG" = es ]; then
         if [ "$3" = change ]; then w="espera hasta $2 s el cambio"; else w="espera hasta $2 s tu respuesta"; fi
         printf '>>> %s\n    (%s; %s)\n' "$5" "$w" "$1"
@@ -178,14 +212,14 @@ act() {
     fi
 }
 # ask <id> <EN> <ES>: ANSWER becomes the tester's first word, in lower case: y or n (s, si, sí and no in
-# Spanish), A or B; ANSWER_ALL every word, in lower case. Both empty if they only pressed Enter or nothing
+# Spanish), A or B; ANSWER_ALL every word, in lower case. Both empty if they only pressed Return or nothing
 # came in time.
 ANSWER=
 ANSWER_ALL=
 ask() {
     act "$1" "$WAIT_S" answer "$2" "$3"
     ANSWER=
-    read -r -t "$WAIT_S" ANSWER || ANSWER=
+    if read -r -t "$WAIT_S" ANSWER; then responded; else ANSWER=; fi
     ANSWER_ALL=$(printf '%s' "$ANSWER" | tr '[:upper:]' '[:lower:]' | tr -s ' ' | sed 's/^ //; s/ $//')
     ANSWER=$(printf '%s' "$ANSWER_ALL" | awk '{ print $1 }')
     case "$ANSWER" in y | yes | s | si | sí | sÍ) ANSWER=yes ;; n | no) ANSWER=no ;; esac
@@ -193,15 +227,17 @@ ask() {
 # wait_until <seconds> <command...>: until the command succeeds, checked each second. 0 when it did, 1 when
 # the time ran out, 2 when the tester typed n to skip.
 wait_until() {
-    local s=$1 t=0 k rc
+    local s=$1 t0=$SECONDS r0 k rc
     shift
-    while [ "$t" -lt "$s" ]; do
-        "$@" && return 0
+    # The wait is in seconds gone, not turns of the loop: bash 3.2's read returns 1 both when its second runs
+    # out and at the end of its input, and the check itself can take time.
+    while [ $((SECONDS - t0)) -lt "$s" ]; do
+        "$@" && { responded; return 0; }
+        r0=$SECONDS
         read -r -t 1 k
         rc=$?
-        if [ $rc = 0 ]; then case "$k" in n | N | no | NO) return 2 ;; esac
-        elif [ $rc -le 128 ]; then sleep 1; fi   # no terminal to read: wait the second anyway
-        t=$((t + 1))
+        if [ $rc = 0 ]; then case "$k" in n | N | no | NO) responded; return 2 ;; esac
+        elif [ $SECONDS = "$r0" ]; then sleep 1; fi   # read returned at once (no terminal to read): wait the second anyway
     done
     return 1
 }
@@ -211,6 +247,45 @@ ver_ge() {   # <a> <b>: a is b or later (x.y.z)
 }
 running() { pgrep -x "$1" >/dev/null 2>&1; }
 not_running() { ! running "$1"; }
+# Serato DJ Pro's copies on this Mac, found by its bundle ID, not by name: a copy can be renamed, and several
+# versions can sit side by side. Spotlight finds what it has indexed, and a scan of SERATO_DIRS (an app there, or
+# in a folder there) what it hasn't. serato_copies prints "<version><TAB><path>" for each copy; serato_running the
+# same for the copy running, from its process (1: none). serato_pick chooses a version's copy, and serato_from says
+# where it is, for a prompt. The same in the kit (sl2kit.sh), its diagnostic (sl2diag.sh) and tools/validate.sh.
+SERATO_ID=com.serato.seratodj
+SERATO_EXE="Serato DJ Pro"
+SERATO_DIRS=("/Applications" "$HOME/Applications")
+serato_info() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
+serato_copies() {
+    local a
+    { mdfind "kMDItemCFBundleIdentifier == '$SERATO_ID'" 2>/dev/null
+      find "${SERATO_DIRS[@]}" -maxdepth 2 -name '*.app' -type d -prune 2>/dev/null; } | sort -u |
+    while IFS= read -r a; do
+        [ "$(serato_info "$a" CFBundleIdentifier)" = "$SERATO_ID" ] || continue
+        printf '%s\t%s\n' "$(serato_info "$a" CFBundleShortVersionString)" "$a"
+    done
+    return 0
+}
+serato_running() {
+    local p a
+    for p in $(pgrep -x "$SERATO_EXE" 2>/dev/null); do
+        a=$(ps -o comm= -p "$p" 2>/dev/null); a=${a%%.app/Contents/MacOS/*}.app
+        [ "$(serato_info "$a" CFBundleIdentifier)" = "$SERATO_ID" ] || continue
+        printf '%s\t%s\n' "$(serato_info "$a" CFBundleShortVersionString)" "$a"; return 0
+    done
+    return 1
+}
+serato_pick() {   # <serato_copies' lines> <version>: that version's copy, one in an Applications folder first
+    printf '%s\n' "$1" | awk -F'\t' -v v="$2" -v h="$HOME/Applications/" '$1 == v {
+        if (index($2, "/Applications/") == 1 || index($2, h) == 1) { print $2; f = 1; exit } if (o == "") o = $2 }
+        END { if (!f && o != "") print o }'
+}
+serato_from() {   # <path> <en|es>: "from Applications" (/Applications, ~/Applications), else "from <its folder>"
+    local d; d=$(dirname "$1")
+    case $d in "$HOME"/*) d="~${d#"$HOME"}" ;; esac
+    case $d in /Applications | "~/Applications") if [ "$2" = es ]; then echo "desde Aplicaciones"; else echo "from Applications"; fi ;;
+        *) if [ "$2" = es ]; then echo "desde $d"; else echo "from $d"; fi ;; esac
+}
 # The box on USB with its firmware running, from the USB registry: by bcdDevice > 0, or (USB_FIRMWARE=name)
 # by a USB Product Name; never with bcdDevice USB_BOOT_BCD. Any of USB_ID's vendor and product pairs.
 on_usb() {
@@ -234,7 +309,27 @@ stop_bg() { if [ -n "$BG" ]; then kill -INT "$BG" 2>/dev/null; wait "$BG" 2>/dev
 finish() {
     trap - INT TERM
     stop_bg
-    local done fail skip
+    local done fail skip t1 at
+    # The run's times, for tools/timings.sh and the summary: `key value` lines, a time as HH:MM:SS then
+    # seconds since the run's start.
+    t1=$(date +%s)
+    {
+        echo "# the test kit's timings (tools/timings.sh reads them): a time as HH:MM:SS, then seconds since run_start"
+        echo "run_start $START 0"
+        [ -n "$AT_BOX_P" ] && echo "at_box_prompt_seconds $((AT_BOX_P - KIT_T0))"
+        if [ -n "$AT_BOX_T0" ] && [ -n "$AT_BOX_T1" ]; then
+            echo "at_box_start $(date -r "$AT_BOX_T0" +%H:%M:%S) $((AT_BOX_T0 - KIT_T0))"
+            echo "at_box_end $(date -r "$AT_BOX_T1" +%H:%M:%S) $((AT_BOX_T1 - KIT_T0))"
+            echo "at_box_seconds $((AT_BOX_T1 - AT_BOX_T0))"
+            echo "at_box_wait_seconds $((AT_BOX_T0 - AT_BOX_P))"
+        fi
+        echo "run_end $(date -r "$t1" +%H:%M:%S) $((t1 - KIT_T0))"
+        echo "run_seconds $((t1 - KIT_T0))"
+        echo "config $BOX_NAME, $(device_config); driver ${DRV_VER:-none}, kit $KIT_VERSION; macOS $(sw_vers -productVersion), $(uname -m), $(sysctl -n hw.model 2>/dev/null)"
+    } > "$OUT/timings.txt"
+    # The whole run, and the time with the box from the tester's first change to the last step, in minutes.
+    all=$(awk -v s=$((t1 - KIT_T0)) 'BEGIN { printf "%.1f", s / 60 }')
+    at=$([ -n "$AT_BOX_T0" ] && [ -n "$AT_BOX_T1" ] && awk -v s=$((AT_BOX_T1 - AT_BOX_T0)) 'BEGIN { printf "%.1f", s / 60 }')
     done=$(grep -c '^DONE' "$RES" 2>/dev/null); fail=$(grep -c '^FAIL' "$RES" 2>/dev/null); skip=$(grep -c '^SKIP' "$RES" 2>/dev/null)
     {
         printf '\n== Summary\n'
@@ -242,6 +337,11 @@ finish() {
         if [ "${fail:-0}" != 0 ]; then printf 'Failed:\n'; awk -F'\t' '$1 == "FAIL" { print "  " $2 ": " $4 }' "$RES"; fi
         if [ "${skip:-0}" != 0 ]; then printf 'Skipped:\n'; awk -F'\t' '$1 == "SKIP" { print "  " $2 ": " $4 }' "$RES"; fi
         printf 'Not asked (special setups or unsafe): %s\n' "$NOT_ASKED"
+        if [ -n "$at" ]; then
+            msg "Time: $all min in all; $at min of it with the $BOX_NAME." "Tiempo: $all min en total; $at min de ellos con la $BOX_NAME."
+        else
+            msg "Time: $all min in all." "Tiempo: $all min en total."
+        fi
         printf 'Configuration: %s, %s; driver %s, kit %s; macOS %s (%s), %s, %s\n' "$BOX_NAME" "$(device_config)" \
             "${DRV_VER:-none}" "$KIT_VERSION" "$(sw_vers -productVersion)" "$(sw_vers -buildVersion)" "$(uname -m)" \
             "$(sysctl -n hw.model 2>/dev/null)"
@@ -296,8 +396,8 @@ if ! on_usb; then
     if ! wait_until "$WAIT_S" on_usb; then
         record SKIP phys.connect - "no $BOX_NAME seen on USB within ${WAIT_S} s"
         for s in "${NO_BOX_STEPS[@]}"; do record SKIP "${s%% *}" "${s#* }" "no $BOX_NAME connected"; done
-        ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Enter if you don't remember." \
-            "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Enter si no te acuerdas."
+        ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Return if you don't remember." \
+            "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Retorno si no te acuerdas."
         case "$ANSWER" in yes | no) record DONE guided.installer "$Q_INSTALLER" "tester: $ANSWER" ;; *) record SKIP guided.installer "$Q_INSTALLER" "no answer" ;; esac
         finish
     fi
@@ -339,8 +439,8 @@ fi
 # ---------------------------------------------------------------------------- steps for the tester
 
 echo ""
-msg "== A few steps for you. Each one waits; press Enter without typing anything to skip a question." \
-    "== Unos pasos para ti. Cada uno espera; pulsa Enter sin escribir nada para saltar una pregunta."
+msg "== A few steps for you. Each one waits. Press Return without typing anything to skip a question." \
+    "== Unos pasos para ti. Cada uno espera. Pulsa Retorno sin escribir nada para saltar una pregunta."
 
 tone_step() {   # <step id> <question IDs>
     "$PANEL" stream "$WAIT_S" "$TONE_PAIR" > "$OUT/$1.txt" 2>&1 &
@@ -360,8 +460,8 @@ if [ $NEW = 1 ]; then tone_step guided.tone "$Q_TONE"; else record SKIP guided.t
 
 device_guided
 
-ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Enter if you don't remember." \
-    "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Enter si no te acuerdas."
+ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Return if you don't remember." \
+    "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Retorno si no te acuerdas."
 case "$ANSWER" in yes | no) record DONE guided.installer "$Q_INSTALLER" "tester: $ANSWER" ;; *) record SKIP guided.installer "$Q_INSTALLER" "no answer" ;; esac
 
 # ---------------------------------------------------------------------------- optional: special setups

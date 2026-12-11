@@ -56,7 +56,7 @@ codesign --force --sign - "$FW"
 mkdir -p "$STAGE/Library/Extensions/SL4.10.9.kext/Contents"
 cp -X "$PKGSRC/metadata/SL4-kext-Info.plist" "$STAGE/Library/Extensions/SL4.10.9.kext/Contents/Info.plist"
 
-# The control panel app and the command-line tools.
+# The control panel app and the Terminal tools.
 mkdir -p "$STAGE/Applications" "$STAGE/usr/local/bin"
 ditto --noextattr --noqtn "$WORK/SL 4 Control Panel.app" "$STAGE/Applications/SL 4 Control Panel.app"
 cp -X sl4panel sl4dump sl4flash "$STAGE/usr/local/bin/"

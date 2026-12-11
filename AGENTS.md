@@ -9,7 +9,7 @@ both before changing the driver. The driver shares its engine with the SL 2 and 
 the engine's own bug catalogue; keep the drivers' shared code the same where the hardware allows, so they
 can later share one code base.
 
-**The driver has been tested on one SL 4** (firmware 1.02, on its USB port B only), at 48 and 96 kHz:
+**Tested on one SL 4 so far** (firmware 1.02, on its USB port B only), at 48 and 96 kHz:
 `docs/SL4-AUDIO-ENGINE.md` "Results" gives what was checked, and "Still open" what wasn't;
 `docs/OPEN-QUESTIONS.md` lists every open question, with how a test run answers it. The rest of
 what is known about the box comes from Rane's driver, API and firmware (`docs/SL4-COMMANDS.md`, which
@@ -34,6 +34,7 @@ been checked on a box, and say in the docs when it has.
 | `tools/kit/` | The community test kit and diagnostic, in the download for SL 4 owners (`docs/COMMUNITY-TESTING.md`, built from `docs/OPEN-QUESTIONS.md`) |
 | `tools/sl4apitest.c` | SL4Api checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/install-sl4.sh` | Installs a local build over an installed package and restarts what goes stale |
+| `tools/shared.txt` | The files the four Rane drivers share, with their md5s and the names each device block sets; `make package` (check-package's check 16) fails on a mismatch. The same in all four |
 | `Installer/` | The package builder, its scripts and pages, and the end-user commands and instructions: English at the top, Spanish in `Installer/Español/`, each Spanish command a wrapper that runs its English twin with `UI_LANG=es` (`docs/LOCALISATION.md`; `check-package.sh` checks the copies of the language snippet and the download's layout) |
 
 `make` builds everything; `make plugin` is the release driver and `make plugin DEBUG=1` adds the
@@ -53,7 +54,9 @@ diagnostics and debug commands.
   Rane's sequence; keep its checks in any change to it. It writes only when told to by name
   (`--update`, or the untested `--leave-updater`; with no action it prints its usage and does nothing).
   Never run it, or `sl4dump`, with a box attached, not even to read a version, unless it's a step in an
-  approved run plan: identify a build with `strings` or the build log.
+  approved run plan: identify a build with `strings` or the build log. A script that runs `sl4flash` or
+  `sl4dump` for test sources `tools/firmware/rane-attached.sh` first, which refuses while any Rane device is
+  attached or the USB tree can't be read.
 - **There is no way to read the firmware back**: `0x15` reads only the summary table, and only in the
   updater. Don't write tools that pretend to verify more than that.
 - **Don't add gates the official software doesn't have.** The passthrough forwards these commands as

@@ -7,9 +7,10 @@ the estimated DVS round trip from ~105 ms to 12.2 ms measured at a 128-frame IO 
 at a 64-frame buffer at 48 kHz and 7.2 ms at 96 kHz (see "Expected results"). See `docs/SL4-AUDIO-ENGINE.md`.
 
 The measurement tools work with any CoreAudio device. `dptest.sh`, `restartcheck.sh` and `logq.sh` take
-the device name, the driver's log subsystem and the looped-back channel from environment variables, and
-`restartcheck.sh` the driver's bundle too (the other tools take the device name and channels as
-arguments):
+the device name, the driver's log subsystem and the loopback from environment variables: `SL_LOOP_OUT` and
+`SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets; or `SL_LOOP_CH`, one
+channel for both (default 1). `restartcheck.sh` takes the driver's bundle too (the other tools take the
+device name and channels as arguments):
 
 ```
 SL_DEVICE="SL 4" SL_LOG_SUBSYSTEM=com.rane.sl4 SL_LOOP_CH=1 SL_DRIVER_BUNDLE=SL4Device.driver tools/latency/restartcheck.sh
@@ -22,9 +23,9 @@ adapting for another driver.
 
 - **The rate is chosen on the box**, 48 or 96 kHz, with the SAMPLE RATE switch on its back; the driver publishes whatever
   rate the box is at and refuses any other. So the tools can't switch rates: `setrate` only shows the
-  rate, and the tests run at the rate the box is at. To test the other rate, flip the box's 48/96 kHz
-  control and run them again (`ratetest.sh <device> <seconds>` and `make hwtest` can watch for the
-  change while someone flips it).
+  rate, and the tools run at the rate the box is at. `make hwtest` covers both rates in one run: its steps
+  at the box start by setting the SAMPLE RATE switch to the other rate, and its rate-dependent tests then
+  run again at it (`ratetest.sh <device> <seconds>` can also watch for the change while someone flips it).
 - **The channels**: 1-2, 3-4, 5-6 and 7-8 are decks 1-4 (left, right) and 9-10 Aux, in and out
   (checked on a box with a loopback cable on each jack). The tests default to channel 1 (Deck 1 Out L →
   Deck 1 In L); for another, set `SL_LOOP_CH` for the scripts and `make hwtest`. Aux (`SL_LOOP_CH=9`)
@@ -55,41 +56,48 @@ SKIP summary; the full output goes to a log file it names. It runs them in the o
 fewest physical steps:
 
 1. with only the box attached: the driver's status (including the box's USB port and that it is not in
-   its firmware updater), SL4Api as Serato DJ Pro 2.5.5 calls it (`sl4apitest`, both slices), the
-   device's rate being the box's and a host rate change being refused, the input safety offset setting,
-   and the early capture read working;
+   its firmware updater), that the box runs the firmware `sl4flash` would write (its `--check`, which only
+   reads the box, comparing versions), SL4Api as Serato DJ Pro 2.5.5 calls it (`sl4apitest`, both slices),
+   the device's rate being the box's and a host rate change being refused, the channels CoreAudio publishes
+   and a capture stream delivers (10 in, 10 out), switching decks 1-4 to USB audio and back to thru, the decks held on USB audio across
+   a stream restart, the input safety offset setting, and the early capture read working;
 2. with `ARGS="--loopback"`, which says the loopback cable is in (the tests play clicks and a loud tone
-   into Deck 1 Out L): `restartcheck.sh`, `startcheck` (no stale audio at stream start), `sl4panel
-   stream` as the community test kit runs it (its quiet tone's peak on the looped-back input), a 30 s glitch
-   test (with no 0x37 heartbeat sent), IO buffer sizes, the output volume and mute (it puts your volume
-   and mute back afterwards), the level meters, and with a debug build `dptest.sh`, the capture packet
-   sizes and the `sl4dbg` fault hooks (a USB stall, errored capture packets), all at the box's rate;
-3. steps for someone at the box: the SAMPLE RATE switch, on the back of the SL 4 (the device must follow
-   it, both ways), sleeping and waking the Mac, unplugging and replugging while idle and while a
-   (silent) stream runs, and Deck 2's PHONO / CD switch to PHONO and back (seen on Deck 2's input, while a
-   silent stream keeps the deck off thru, or Enter when done). They all come last, and the loopback cable can stay in. There is no separate
+   into Deck 1 Out L): the loopback's gain (a tone through the cable, read on the driver's meters: no cable,
+   or the deck's PHONO / CD switch on PHONO, fails it), `sl4panel stream` as the community test kit runs it
+   (its quiet tone's peak on the looped-back input); then at the box's rate: `restartcheck.sh`, `startcheck`
+   (no stale audio at stream start), a 30 s glitch test (with no 0x37 heartbeat sent), IO buffer sizes, and
+   with a debug build `dptest.sh`, the capture packet sizes and pad bytes, the early capture read and the
+   `sl4dbg` fault hooks (a USB stall, errored capture packets); then once the output volume and mute (it
+   puts your volume and mute back afterwards) and the level meters. With a debug build, with or without the
+   cable: `stopstress.sh` (streams stopped under stress);
+3. steps for someone at the box: the SAMPLE RATE switch, on the back of the SL 4, set to the other rate
+   (the device must follow it), sleeping and waking the Mac, unplugging and replugging while idle and while a
+   (silent) stream runs (while it's unplugged, `sl4flash --check` must find no SL 4, if no other Rane device
+   is on USB), and Deck 2's PHONO / CD switch to PHONO and back (seen on Deck 2's input, while a
+   silent stream keeps the deck off thru, or Return when done). They all come last, and the loopback cable can stay in. There is no separate
    gate: the first step, the SAMPLE RATE switch, waits up to `HWTEST_GATE_WAIT` (default 900 s) for
    someone to walk to the box, and if nobody flips it, every step at the box is skipped. Each later step
    waits up to `HWTEST_WAIT` (default 300 s) until it sees the change, so nothing needs typing. A step
    nobody does is reported as SKIP with the reason, not as a failure; the unplug and replug are seen in
-   the USB registry, so only what the driver does with them can fail. `ARGS="--no-physical"` skips the
-   steps at the box.
+   the USB registry, so only what the driver does with them can fail. With `--loopback`, the rate-dependent
+   tests then run again at the rate set there, with nobody needed, and the run ends at that rate.
+   `ARGS="--no-physical"` skips the steps at the box.
    Each instruction is two lines: the instruction first, `>>> <text>`, then
    `    (waits up to <n> s for the change; <id>)`. It's the format the SL and Sixty test scripts share, so a
    watcher can grep for `>>>`. Instructions name the box's switch and sockets by the text printed on it
    (SAMPLE RATE, AUX, USB B). The summary at the end gives the counts, each failure with its reason, what
-   wasn't tested and why, and the test configuration (box, firmware, rate, port, link, hubs, build,
+   wasn't tested and why, and the test configuration (box, firmware, rate, link, hubs, build,
    macOS).
-4. last, any report from the box of a type the driver doesn't know, during the PHONO / CD flip and over
-   the whole run (`docs/OPEN-QUESTIONS.md`, BOX-02). It answers a question, so it doesn't fail: PASS with
-   the flip seen, SKIP without it.
+   After Deck 2's PHONO / CD flip, any report from the box of a type the driver doesn't know, during the
+   flip and over the whole run (`docs/OPEN-QUESTIONS.md`, BOX-02). It answers a question, so it doesn't
+   fail: PASS with the flip seen, SKIP without it.
 
 `make validate` (`tools/validate.sh`) runs hwtest as part of a whole validation pass in one window: the
 debug build and the release package installed in turn, the driver's log captured, and one summary.
 
 Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that
-need the debug build's counters and hooks; run it again with a debug build to cover those. To cover both
-rates, run the loopback tests once at each: flip the box's rate control between the runs.
+need the debug build's counters and hooks; run it again with a debug build to cover those. One run with the
+loopback and the steps at the box covers both rates.
 
 ## Tools
 
@@ -109,9 +117,10 @@ second Ctrl-C quits at once. `meters <device> <seconds> <every>` prints a line p
 | `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second | "0 glitches, 0 level drops" |
 | `dptest.sh <seconds>` | `sinetest` idle, then under `memload`, plus the driver's counters from its log (debug build) and the load `memload` applied | prints PASS |
 | `bin/memload [-t threads] [-m MB-per-thread] [-s seconds]` | A memory-bandwidth load: one thread per core, each copying over buffers far larger than the cache, so the memory system is loaded, not only the cores. At most a quarter of the Mac's memory, and 8 GB, so it never swaps. Runs until stopped (or for the seconds given) and prints the load it applied: "memload: N threads x M MB: X GB/s for S s" | — |
-| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them (`SL_DRIVER_BUNDLE`, default `SL4Device.driver`). It reads the rate once, at the start. With no device or no driver host it says "not run" (exit 2) | prints PASS |
+| `stopstress.sh [streams]` | Streams stopped while the early capture read runs: 50 (or the number given) 1 s capture streams, each with a 20 ms USB stall from the debug build's hook just before it ends. The driver's host process must survive them all. Debug build only; "not run" (exit 2) on a release build or with no device. hwtest runs it as "stops under stress" | prints PASS |
+| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them (`SL_DRIVER_BUNDLE`, default `SL4Device.driver`). What each stop left behind must pass `tools/stoplog.sh`, the rule `make validate` uses. It reads the rate once, at the start. With no device or no driver host it says "not run" (exit 2) | prints PASS |
 | `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SL3Device.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid |
-| `bin/startcheck <device> <ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if the channel isn't an input, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback on that channel) | "0 of N" |
+| `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone on output <out-ch>, then a silent one recorded on input <in-ch> through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't one of the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
 | `bin/sl4dbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks (debug commands `0xF3`-`0xF5` through the driver's `sl4h` property, never sent to the box) that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sl4panel safety <ms>`.) | — |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
 | `bin/chrec <device> <seconds> <out.wav>` | Starts IO from cold and records the input, reporting when signal first appears and any dropouts | no dropouts |

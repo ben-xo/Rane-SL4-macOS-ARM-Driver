@@ -101,7 +101,8 @@ A release build logs only connects, disconnects, stream starts and stops, rate c
 the box has more than one rate), retries, refusals and errors. A debug build logs much more.
 
 During a hardware run, stream the log to a file with a periodic sync, so a kernel panic can't take the last
-seconds with it. `make validate` does this itself. For anything else, in one terminal:
+seconds with it. `make validate` and `make hwtest` do this themselves (hwtest names its file when it starts and
+again at the end). For anything else, in one terminal:
 
 ```
 script -q -F sl4.log /usr/bin/log stream --level debug --predicate 'subsystem == "com.rane.sl4"'
@@ -139,10 +140,11 @@ make install DEBUG=1
 make hwtest ARGS="--loopback"
 ```
 
-The automatic tests come first. The steps at the box come last: the SAMPLE RATE switch, sleeping the Mac,
-unplugging and replugging, and Deck 2's PHONO / CD switch. The first step waits up to 900 s for you to reach
-the box; a step nobody does is SKIP, not FAIL. `ARGS="--loopback --no-physical"` leaves the steps at the box
-out. A release build skips the tests that need the debug build. <!-- per-device: the steps at the box -->
+The automatic tests come first, at the box's rate. The steps at the box come last: the SAMPLE RATE switch to
+the other rate, sleeping the Mac, unplugging and replugging, and Deck 2's PHONO / CD switch. The rate-dependent
+tests then run again at the new rate, with nobody needed, and the run ends at it. The first step waits up to
+900 s for you to reach the box; a step nobody does is SKIP, not FAIL. `ARGS="--loopback --no-physical"` leaves
+the steps at the box out. A release build skips the tests that need the debug build. <!-- per-device: the steps at the box -->
 `tools/latency/README.md` has the details and the expected results.
 
 **Once per batch of changes**, before a pull request is marked ready, run a whole validation pass:
@@ -153,12 +155,12 @@ make validate
 
 Before it: the box attached and a released driver installed once (section 3). It starts by listing the
 setup (the loopback, and any switch it needs), says when the steps at the box come and how long the run
-takes, and waits for ENTER. It then asks for administrator approval once, checks the setup (any switch the
+takes, and waits for Return. It then asks for administrator approval once, checks the setup (any switch the
 box reports, then a tone through the loopback), and:
 
 - streams the driver's log to disk, with a periodic sync;
-- builds and installs the debug build, and runs hwtest at the box's rate (and at the other rate, where the Mac
-  can set it) and the device's extra checks, if it has any;
+- builds and installs the debug build, and runs hwtest (which runs its rate-dependent tests at each of the box's
+  rates itself) and the device's extra checks, if it has any;
 - builds this checkout's release package, installs it, measures the round trip, and runs hwtest with the steps
   at the box last;
 - checks the driver's log, and prints one summary to paste into the pull request.
@@ -169,6 +171,12 @@ If anything fails, it prints a command that puts the released driver back.
 
 `ARGS="--no-physical"` leaves out the steps at the box. `ARGS="--serato"` adds a Serato DJ Pro 2.5.5 step,
 where the device has one: open it, play, quit. `ARGS="--package <file>"` tests a given package instead of building one.
+
+Its summary ends with a Timings block: the steps at the box and the whole run against the times the texts
+give. Where one is not yet timed, or off by more than a quarter, it prints the device-block line to paste:
+change it in the same round, naming the run folder it comes from. hwtest's summary lists the seconds of any
+test whose label says "(not yet timed)": write that time into the label the same way.
+`tools/timings.sh <run folder>` gives each time as the texts write it.
 
 `AGENTS.md`, "Testing", says which further checks each kind of change needs: audio, connect and status,
 clients, the flasher.
@@ -182,11 +190,16 @@ if a tester can answer it safely.
 `tools/kit/sl4kit.sh` and `tools/kit/sl4diag.sh` are the SL 2's kit body, byte for byte, with the SL 4's own
 device block between the `# ====` lines. Change the body in the SL 2 first, then copy it. <!-- per-device: the kit's files (the Sixty's kit is its own: tools/kit/, make kit, make kittest) -->
 
+The kit's results hold each step's time and the whole run's, and the diagnostic's report ends with its own.
+When a tester's results time something the texts call "not yet timed", or show a stated time is off by more
+than a quarter, change the texts in the same round, naming the results they come from;
+`tools/timings.sh <results zip>` gives each time as the texts write it.
+
 A test step that needs a person follows `docs/TEST-DESIGN.md`: automatic parts first, no separate gate, and
 each prompt two lines, the instruction first:
 
 ```
->>> Set the SAMPLE RATE switch, on the back of the SL 4, to 96.
+>>> Set the SAMPLE RATE switch (on the back of the SL 4) to 96.
     (waits up to 900 s for the change; phys.rate.flip)
 ```
 <!-- per-device: the example prompt and its control's printed label -->
@@ -246,18 +259,11 @@ The four Rane drivers share their engine and tools:
 [SL 4](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) and
 [Sixty-series](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver).
 
-These files are the same in all four, word for word:
-
-- `docs/TEST-DESIGN.md`
-- `docs/LOCALISATION.md`
-- `docs/PHRASES.md`: the wording every text uses for the same thing (`make package` fails on a retired phrase)
-- `CONTRIBUTING.md`, except the lines marked per-device
-- `tools/restart-audio.sh`
-
-These are the same in all four except a device block between `# ====` lines:
-
-- `tools/validate.sh`
-- `tools/kit/sl4kit.sh` and `tools/kit/sl4diag.sh` (the SL drivers only) <!-- per-device: kit file names -->
+`tools/shared.txt` lists the files that are the same in all four: word for word, or except a device block
+between `# ====` lines (`tools/validate.sh`, `tools/hwtest.sh`, and the SL drivers' kit and diagnostic), each
+with its md5 and the names its device block must set. `make package` fails on a mismatch (check-package's check
+16), so a shared file changes in all four in the same round, with its line in `tools/shared.txt`.
+`CONTRIBUTING.md` is shared too, except the lines marked per-device.
 
 A change to one of them starts in the SL 2's repository, which is the reference, wherever the problem was
 found. The other three then copy it unchanged, apart from their device block, with the same commit message,
