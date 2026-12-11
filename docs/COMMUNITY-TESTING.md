@@ -18,7 +18,7 @@ tones.
 | Is a power supply plugged in, and what does the box report for it? | The box may switch its decks to thru at power-up by it | everyone |
 | Does every box send its audio in the same format? | The driver reads capture early, relying on it | everyone (automatic) |
 | Does Serato DJ Pro 2.5.5 follow the SAMPLE RATE switch every time? | It needs the driver's help to notice | Serato DJ Pro 2.5.5 users |
-| Does USB A work as USB B does? | Only USB B has been tested | anyone who can move the cable |
+| Does USB A work as USB B does? | On USB A the box connects and streams, but nobody has heard its audio there yet | anyone who can move the cable |
 | Does it work on an Intel Mac, with Rane's own control panel? | Only Apple silicon has been tested | Intel Mac owners |
 
 What we don't ask of testers, and why:

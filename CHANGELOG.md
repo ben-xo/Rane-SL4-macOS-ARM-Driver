@@ -71,6 +71,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - The driver logs a report from the box of a type it doesn't know, once per type per connection, so a test can see whether a switch it doesn't follow (PHONO / CD) sends one.
 - GitHub issue forms: "SL 4 test report" (attach the kit's zip) and "Bug report" (attach the diagnostic).
 - `docs/OPEN-QUESTIONS.md`: every open question about the SL 4, one row each, with where it is used and how a test run answers it (automatic, a simple step, a special setup, unsafe, or none).
+- `docs/SL4-COMMANDS.md`: the socket printed USB A is port index 0, now measured, so open question USB-01 is answered; on USB A the box connects and streams (USB-02 still asks about its audio); and with no driver installed the box drops off USB about every 5.4 s until a host selects its configuration, which is expected.
 - `sl4panel watch [seconds]`: the box's reports as they arrive, after a state dump, each with its time, bytes and meaning; a note or report type the SL 4 isn't known to send is marked.
 - `CONTRIBUTING.md`: how to set up, build, install a development build, read the log, test with and without a box, and send a pull request, shared with the other Rane drivers but for its per-device lines. `AGENTS.md` keeps the rules and what's known about the box, and `docs/PHRASES.md` the wording every text shares (`check-package.sh` check 15 fails on a retired phrase). The README points to it.
 
