@@ -140,24 +140,29 @@ loop_describe() {
 # of about +8 dB [inferred: PHONO not measured on the loop itself].
 LOOP_GAIN_RANGE="-3 3"              # the gain through the loopback on CD, in dB: lowest and highest
 # When the person is needed, with --loopback ("" = not yet timed): the minutes of automatic tests before the
-# steps at the box, in a release and a debug build; and how long the steps at the box take. Not yet timed with
-# this body: the SL 4's first validate run on it measures them.
-AT_BOX_AFTER_MIN_RELEASE=""
+# steps at the box, in a release and a debug build; and how long the steps at the box take. Measured in
+# build/validate-20261211-131157 (SL 4, from 96 kHz, 2026-12-11), its hwtest on the release package: 2.4 min of
+# automatic tests, then 115 s from the first change made at the box to the end of the last step. Its debug
+# hwtest ran without the steps at the box, so the debug build's isn't timed.
+AT_BOX_AFTER_MIN_RELEASE=2.4
 AT_BOX_AFTER_MIN_DEBUG=""
-AT_BOX_TAKES=""
+AT_BOX_TAKES="115 s"
 # The progress labels' times, each "<N> s" or "<N> min", "" = not yet timed; those run at each rate are one
-# rate's. Not yet timed with this body: the SL 4's first validate run on it measures them.
-T_RESTARTS=""                       # restarts, at one rate
-T_STALE=""                          # stale audio at stream start, at one rate
-T_DPTEST=""                         # glitch test idle and under memory load, at one rate
-T_IO_SIZES=""                       # IO buffer sizes, 7 sizes, at one rate
-T_VOLUME=""                         # output volume and mute
-T_PEAKS=""                          # input peaks: the panel's stream, 5 s
-T_PACKETS=""                        # capture packet sizes, at one rate
-T_EARLY=""                          # early capture read under a 20 ms stall, at one rate
-T_FAULTS=""                         # fault hooks: a USB stall, errored capture packets, at one rate
-T_STOPS=""                          # streams stopped under stress
-T_READS=""                          # 1000 status reads
+# rate's. Measured in build/validate-20261211-131157's hwtest timings (SL 4, 2026-12-11): its debug pass at
+# 96 kHz and its release pass at both rates. Where both ran a test the larger is taken: T_VOLUME's 29 s and 26 s,
+# the others within a second.
+# T_FWCHECK isn't timed: that run had no firmware images installed, so the flasher's check was a SKIP.
+T_RESTARTS="16 s"                   # restarts, at one rate
+T_STALE="10 s"                      # stale audio at stream start, at one rate
+T_DPTEST="74 s"                     # glitch test idle and under memory load, at one rate
+T_IO_SIZES="29 s"                   # IO buffer sizes, 7 sizes, at one rate
+T_VOLUME="29 s"                     # output volume and mute
+T_PEAKS="5 s"                       # input peaks: the panel's stream, 5 s
+T_PACKETS="5 s"                     # capture packet sizes, at one rate
+T_EARLY="13 s"                      # early capture read under a 20 ms stall, at one rate
+T_FAULTS="26 s"                     # fault hooks: a USB stall, errored capture packets, at one rate
+T_STOPS="78 s"                      # streams stopped under stress
+T_READS="3 min"                     # 1000 status reads
 T_FWCHECK=""                        # the flasher's check of the box's firmware
 T_RATETHRU=""                       # thru across a rate change mid-stream (not run on the SL 4: the box sets its rate)
 
