@@ -67,6 +67,13 @@ kittest:
 mixtest:
 	@T=$$(mktemp -d) && $(CC) -O2 -Wall -Werror -Iplugin tools/test-mix.c -o $$T/test-mix && $$T/test-mix; rc=$$?; rm -rf $$T; exit $$rc
 
+# paneltest: `sl4panel stream` shows a NaN at an input wherever it is in a buffer (hwtest's "input peaks" relies on
+# it), on the panel's own code with CoreAudio's calls replaced: no box needed (tools/test-panel-peaks.m)
+paneltest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-peaks.m tools/SL4Passthrough.m -o build/test-panel-peaks
+	build/test-panel-peaks
+
 # SL 4 Control Panel.app (SwiftUI, universal), in the repository root
 controlpanel:
 	tools/controlpanel/build-app.sh
@@ -109,4 +116,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash flashargstest mixtest controlpanel package apitest latency hwtest validate clean kittest
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash flashargstest mixtest paneltest controlpanel package apitest latency hwtest validate clean kittest
