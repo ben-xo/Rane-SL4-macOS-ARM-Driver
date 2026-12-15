@@ -34,7 +34,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make hwtest`, in step 1, checks that the box runs the firmware `sl4flash` would write ("firmware is the one the flasher would write": `sl4flash --check`, which only reads the box, has nothing to do; it compares versions only, as the SL 4's firmware sections can be read only in its updater; SKIP with no firmware image installed, or when the box runs newer firmware than the image).
 - `make hwtest`'s first result in step 1 is the installed driver's transaction-list check ("transaction lists, the installed driver"), which it ran before any stream, naming the slices it checked.
 - `make hwtest` on a box in its firmware updater says what the panel found and how to put it right: "The SL 4 can't be tested: its status says the box is in its firmware updater, so it has no audio. To put it right: ./sl4flash --update (tools/firmware/README.md)."
-- `make hwtest` has a record for the drivers whose rate the Mac sets, "thru held across a rate change" (decks kept off thru while a stream runs across a rate change); on the SL 4, whose rate the box sets, it is SKIP.
+- `make hwtest` holds a stream open across the SAMPLE RATE change it asks for at the box, and the decks must stay on USB audio through it, with one thru restore after it ("thru held across a rate change", in the steps at the box; it adds no step).
 - `make validate` looks for the box only at its own USB ID, 1CC5:000F, as hwtest does: a box at its alternate, 1CC5:0010 (after command `0x1a`), which the driver doesn't open, is "not run". The test kit and the diagnostic still report a box at 0010.
 
 ### Added

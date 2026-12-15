@@ -71,7 +71,8 @@ fewest physical steps:
    puts your volume and mute back afterwards) and the level meters. With a debug build, with or without the
    cable: `stopstress.sh` (streams stopped under stress);
 3. steps for someone at the box: the SAMPLE RATE switch, on the back of the SL 4, set to the other rate
-   (the device must follow it), sleeping and waking the Mac, unplugging and replugging while idle and while a
+   (the device must follow it, and a stream held open across the change must keep the decks off thru until
+   it ends), sleeping and waking the Mac, unplugging and replugging while idle and while a
    (silent) stream runs (while it's unplugged, `sl4flash --check` must find no SL 4, if no other Rane device
    is on USB), and Deck 2's PHONO / CD switch to PHONO and back (seen on Deck 2's input, while a
    silent stream keeps the deck off thru, or Return when done). They all come last, and the loopback cable can stay in. There is no separate
