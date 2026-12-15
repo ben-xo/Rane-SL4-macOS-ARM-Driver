@@ -104,6 +104,12 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.
 validate: panel apitest latency
 	tools/validate.sh $(ARGS)
 
+# several boxes' validation passes at the same time, for the maintainers (docs/MAINTAINING.md, "Box runs"): this
+# checkout's box, then each of WITH's, all attached to this Mac:
+#   make validate-together WITH="<SL 2 checkout> <SL 3 checkout>"
+validate-together:
+	tools/validate-together.sh "$(CURDIR)" $(WITH) $(ARGS)
+
 # the hardware tests in one run (tools/hwtest.sh), on the installed driver with a box attached
 # (install a debug build first, make install DEBUG=1, to also run the debug-only tests):
 #   make hwtest ARGS="--loopback"   with the loopback cable in (Deck 1 Out L to Deck 1 In L); add
@@ -116,4 +122,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash flashargstest mixtest paneltest controlpanel package apitest latency hwtest validate clean kittest
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash flashargstest mixtest paneltest controlpanel package apitest latency hwtest validate validate-together clean kittest

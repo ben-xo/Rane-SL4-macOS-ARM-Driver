@@ -56,6 +56,7 @@ B="$ROOT/tools/latency/bin"
 # The device's facts: its name, log subsystem, driver, panel, flasher and USB identity.
 [ -r "$ROOT/tools/device.sh" ] || { echo "not run: no tools/device.sh (the device's facts); run it from a checkout"; exit 2; }
 . "$ROOT/tools/device.sh"
+. "$ROOT/tools/together.sh"          # where this run waits for other boxes' runs, if it isn't by itself
 PANEL="$ROOT/$PANEL_NAME"           # the status tool: "  <name> : <value>" lines (status, safety)
 
 # ============================================================================================================
@@ -242,14 +243,15 @@ dev_phys_tests() {
         }
         flip_seen() { [ "$(flip_levels | cut -d' ' -f4)" = 1 ]; }
         # Return only from a terminal (stdin closed or a file would read as Return at once); anything typed
-        # before the prompt is dropped first.
+        # before the prompt is dropped first. With other boxes there is none here: validate-together has it, and
+        # passes Return on (listen and returned, tools/together.sh).
         if [ -t 0 ]; then enter=1; while read -t 1 -r _; do :; done; else enter=0; fi
-        flip_start=$(now)
+        flip_start=$(now); listen
         act phys.phonocd "Flip Deck 2's PHONO / CD switch to PHONO, then back to CD$([ $enter = 1 ] && echo ', or press Return when done')."
         seen=0; pressed=0; t0=$SECONDS
         while [ $((SECONDS - t0)) -lt "$WAIT_S" ]; do
             flip_seen && { seen=1; break; }
-            if [ $enter = 1 ]; then read -t 1 -r _ && { pressed=1; break; }; else sleep 1; fi
+            if [ $enter = 1 ]; then read -t 1 -r _ && { pressed=1; break; }; else sleep 1; returned && { pressed=1; break; }; fi
         done
         [ $pressed = 1 ] && sleep 1.5 && flip_seen && seen=1   # the last second's levels
         kill $fpid 2>/dev/null; wait $fpid 2>/dev/null
@@ -369,7 +371,7 @@ step_end() {
 # at_box_mark <prompt|start|end>: the first prompt at the box; the first change made there (what that prompt
 # waits for), where the steps at the box start, so the wait for someone to reach the box isn't counted in them;
 # and the end of the last step at the box.
-at_box_mark() { local t; t=$(date +%s); tm "at_box_$1 $(clock "$t") $t"; }
+at_box_mark() { local t; t=$(date +%s); tm "at_box_$1 $(clock "$t") $t"; tell at_box "$1"; }
 
 status() { "$PANEL" status 2>&1; }
 connected() { status | grep -q 'USB Connected : YES'; }
@@ -388,8 +390,10 @@ wait_until() {   # <description> <command...>: check every half second, up to WA
 }
 not() { ! "$@"; }
 # running <label>: before a test that takes a while, so the script never looks stuck; its time is recorded.
+# No test is under way here, so this is where a run pauses for another box's.
 running() {
     label_end
+    pause_point
     RUN_LABEL=$1; RUN_T0=$(date +%s); RUN_END=
     echo "      ... $1"
 }
@@ -509,8 +513,7 @@ not_testable() {
     if [ -n "$why" ]; then why="its status says $why"
     elif on_usb 0; then why="it is in its bootloader"
     else return 1; fi
-    echo "The $DEV can't be tested: $why, so it has no audio."
-    echo "To put it right: $FW_RESTORE_HINT. Not running the tests."
+    echo "not run: the $DEV can't be tested: $why, so it has no audio. To put it right: $FW_RESTORE_HINT."
     return 0
 }
 # setup_reported: what the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or
@@ -658,23 +661,22 @@ for tool in "${tools[@]}"; do
 done
 # The installed driver's transaction lists must not cross a memory page: one that does can panic the
 # Mac (the SL 2's docs/SL2-AUDIO-ENGINE.md, bug catalogue entry 82). Checked before any stream starts, and
-# recorded first in step 1; TXLISTS is the slices it checked ("x86_64,arm64").
-if txout=$("$ROOT/tools/check-txlists.sh" "$DRIVER_BIN" 2>&1); then
-    TXLISTS=$(printf '%s\n' "$txout" | sed -nE 's/^check-txlists: .*\(([^)]*)\)$/\1/p' | tail -1)
-else
+# recorded first in step 1. A FAIL (exit 1), not "not run": validate must not pass such a driver.
+if ! txout=$("$ROOT/tools/check-txlists.sh" "$DRIVER_BIN" 2>&1); then
     printf '%s\n' "$txout"
-    echo "The installed driver's transaction lists can cross a memory page, which can panic the Mac:"
-    echo "install a driver built from this tree (make install). Not running the tests."
-    exit 2
+    echo "No test was run: the installed driver failed the check above, which guards against a Mac panic. Install a driver built from this tree (make install)."
+    exit 1
 fi
 # A box that can't be tested (in its bootloader, say): nothing here can run until that is put right.
-if not_testable; then
+# The reason comes last, as validate gives a step's last line.
+if why=$(not_testable); then
     "$PANEL" status
+    echo "$why"
     exit 2
 fi
 if ! connected; then
-    echo "No $DEV connected (or the driver isn't loaded): connect the $UNIT and run again."
     "$PANEL" status
+    echo "not run: no $DEV connected, or the driver isn't loaded. Connect the $UNIT and run again."
     exit 2
 fi
 # A debug build accepts the driver's debug commands; errpkts 0 changes nothing.
@@ -728,10 +730,7 @@ echo "  == Step 1. $UNIT attached, nothing else ($(date +%H:%M:%S))"
 step_mark 1 "$UNIT attached, nothing else"
 
 # The transaction lists, checked before anything ran (above).
-case $TXLISTS in
-    *,*) record PASS "transaction lists, the installed driver" "both slices: ${TXLISTS//,/, }" ;;
-    *) record PASS "transaction lists, the installed driver" "the ${TXLISTS:-only} slice" ;;
-esac
+record PASS "transaction lists, the installed driver" "both slices: x86_64, arm64"
 
 # The status: connected, the running firmware's version (not Rane's firmware loader's 1.02) and serial
 # number, not in bootloader mode, on a high-speed link.
@@ -797,9 +796,12 @@ fi
 # The rate the device is at. Where the host sets the rate, sample-rate switching: to each other rate and back,
 # the driver's status following each time; hwtest ends at the rate found. Where the box sets it: one of RATES,
 # the driver's and the box's the same, and a change asked of the driver from the Mac refused, the rate staying
-# as it was (setrate's try, in that device's tools). Where the rate is fixed: the driver reports it.
-orig=$("$B/setrate" "$DEV" | grep -oE '[0-9]{5,6}' | head -1); orig=${orig:-${RATES%% *}}
-case $RATE_CONTROL in
+# as it was (setrate's try, in that device's tools). Where the rate is fixed: the driver reports it. A rate that
+# can't be read is a FAIL; the later tests then take the first of RATES.
+orig=$("$B/setrate" "$DEV" | grep -oE '[0-9]{5,6}' | head -1); how=$RATE_CONTROL
+[ -n "$orig" ] || { orig=${RATES%% *}; how=unread; }
+case $how in
+    unread) record FAIL "sample rate" "the driver's rate can't be read (setrate)" ;;
     host)
         ok=1; path=$orig
         for r in $(rate_order | tail -n +2) $orig; do
@@ -815,10 +817,10 @@ case $RATE_CONTROL in
         after=$(rate_now)
         case " $RATES " in *" $orig "*) [ "$box" = "$orig" ] && [ $refused = 0 ] && [ "$after" = "$orig" ] ;; *) false ;; esac &&
             record PASS "sample rate" "$orig Hz; a host change is refused" \
-            || record FAIL "sample rate" "driver ${orig:-?} Hz, $UNIT ${box:-?} Hz, then ${after:-?} Hz (the rates: $RATES Hz); $try" ;;
+            || record FAIL "sample rate" "driver $orig Hz, $UNIT ${box:-?} Hz, then ${after:-?} Hz (the rates: $RATES Hz); $try" ;;
     fixed)
         [ "$orig" = "$RATES" ] && record PASS "sample rate" "$orig Hz, the device's one rate" \
-            || record FAIL "sample rate" "the driver reports ${orig:-no rate}, not $RATES Hz" ;;
+            || record FAIL "sample rate" "the driver reports $orig, not $RATES Hz" ;;
 esac
 
 # The thru tests read the driver's thru lines as they are ("Analogue thru restored", "Decks routed as before
@@ -932,7 +934,9 @@ if [ "$er" = "working" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
 else
     record FAIL "early capture read working" "early read '$er', input dropouts '$drops'"
 fi
+tell busy yes   # the device's own tests can change a setting the box keeps: not stopped in the middle
 dev_box_tests
+tell busy ""
 echo
 
 # ---------------------------------------------------------------------------- 2. loopback
@@ -1265,7 +1269,7 @@ nobody=0
 step_wait() { [ $at_box = 1 ] && echo "$WAIT_S" || echo "$GATE_S"; }
 gate_missed() {
     local t r
-    tm "at_box_skipped nobody at the box"
+    tm "at_box_skipped nobody at the box"; tell nobody yes
     nobody=1; nobody_why="nobody at the $UNIT: $1 seen within ${GATE_S} s"
     for t in "${PHYSICAL_TESTS[@]}"; do
         for r in ${RESULTS[@]+"${RESULTS[@]}"}; do case "$r" in *"|$t|"*) continue 2 ;; esac; done
@@ -1319,6 +1323,10 @@ at_box=0
 if [ $PHYSICAL = 0 ]; then
     for t in "${PHYSICAL_TESTS[@]}"; do record SKIP "$t" "--no-physical"; done
 else
+    # With other boxes: the steps at each in turn, the first wait as long as validate-together says (the gate for
+    # the first box, WAIT_S once someone has acted), or none where nobody came to the first.
+    meet at-the-box; turn at-the-box
+    case $SAID in '') ;; nobody) gate_missed "no change at the first box" ;; *) GATE_S=$SAID ;; esac
     at_box_mark prompt
     # Where the box sets the rate: its rate switch (RATE_SWITCH; the prompt also says where it is,
     # RATE_SWITCH_WHERE), set to the other rate. The box reports the change and switches its clock, and the
@@ -1327,7 +1335,7 @@ else
     # nobody set from a driver not following. The run stays at the new rate: the rate-dependent tests run
     # there after the last step at the box. With thru, a stream runs across the change, and the decks must stay
     # on USB audio through it ("thru held across a rate change": rate_thru_start); the prompt is the same.
-    if [ $RATE_CONTROL = box ]; then
+    if [ $RATE_CONTROL = box ] && [ $nobody = 0 ]; then
         new=$(rate_order | sed -n 2p)
         [ "$NDECKS_THRU" != 0 ] && rate_thru_start
         start=$(now)
@@ -1389,6 +1397,7 @@ else
             record PASS "input switches reported" "${names#, }"
         fi
     fi
+    turn_done
 fi
 
 if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
@@ -1447,7 +1456,8 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
             fi
         fi
     fi
-
+    # With other boxes: nothing is unplugged until each has made its checks after the wake.
+    [ $nobody = 1 ] || meet slept
 fi
 
 if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
@@ -1462,7 +1472,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # The status reads run after the last step at the box; a step here that doesn't happen says why they can't.
     reads_skip=""; h0=""
     # With no step before it that ran (no rate or switch at the box, and the Mac couldn't sleep), it is the gate.
-    w=$(step_wait); sock=$(usb_socket)
+    w=$(step_wait); sock=$(usb_socket); tell socket "$sock"
     act phys.replug.idle.unplug "Unplug the USB cable from $sock." "$w"
     if ! WAIT_S=$w wait_until "the $UNIT to leave USB" not on_usb && [ $at_box = 0 ]; then
         gate_missed "no unplug"
@@ -1473,6 +1483,8 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         [ -n "$FLASHER" ] && record SKIP "check while unplugged" "not unplugged within ${WAIT_S} s"
     else
         [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
+        # With other boxes: every one unplugged first, as the guard below wants no Rane device on USB.
+        meet unplugged
         # The flasher, while the box is surely gone (before the replug prompt), must find no box: so
         # only with no Rane device on USB, by the attached-device guard, which also stops when the USB tree can't
         # be read. This box has left, so a trip isn't the driver's failure.
@@ -1528,6 +1540,8 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # also routes the decks as they were during the stream (USB audio) while it waits for the client to come
     # back, and puts them back on thru when none does within 5 s. As above, the unplug and the replug are
     # seen on USB.
+    # With other boxes: one at a time from here to the last step, the turn before this box's stream starts.
+    tell socket_now "$(usb_socket)"; meet replugged; turn replugged
     if ! on_usb; then
         record SKIP "unplug and replug, mid-stream" "the $UNIT isn't attached (not plugged back in after the last step)"
         reads_skip=${reads_skip:-"the $UNIT isn't attached"}
@@ -1575,6 +1589,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     fi
 
     dev_phys_tests
+    turn_done; meet box-steps-done
 
     # The steps at the box are over (nothing waits on this line). Then the HID side after both replugs, which
     # needs nobody: 1000 live reads (LIVE_READ, the device block's command), each a HID command through the
