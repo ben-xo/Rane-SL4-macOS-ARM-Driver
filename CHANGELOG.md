@@ -50,6 +50,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - The download has `tools/device.sh`, the SL 4's details (its names, USB IDs and the driver's files), which the test kit and the diagnostic read; `make validate`, `make hwtest` and `make package` read the same file.
 - `make validate`'s summary gives the home folder as `~`, so it can be pasted without the Mac's user name.
 - `make package`'s checks are now the same script in all four drivers, with a device block.
+- The driver's `Info.plist` names the two USB user clients it opens (`AudioServerPlugIn_IOKitUserClients`). On macOS 27 this changes nothing; on macOS 12 to 26 a driver without it may be refused access to the box (inferred, not measured).
 
 ### Fixed
 - `make hwtest`'s and `make validate`'s configuration line names the box's USB port again ("USB port B"). It had dropped out.
