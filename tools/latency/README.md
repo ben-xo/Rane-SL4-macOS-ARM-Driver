@@ -106,7 +106,7 @@ Each tool takes the device, its channels and its rate once, at the start. `rtlat
 `meters`, `chtone` and `chrec` stop, saying so (exit status 3), if the device goes away (the SL 4 unplugged,
 the driver reloaded) or its rate changes while they run, rather than report what they measured after it:
 run the tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate
-change and stops only if the device goes away. `chrec -` has been seen to run on through a rate change
+change and stops only if the device goes away. `run.h` has this, the same in all four drivers. `chrec -` has been seen to run on through a rate change
 [measured: `validate-20261215-153340`, "thru held across a rate change"]. The stops are built but [inferred]:
 they haven't been seen on an SL 4.
 
@@ -127,7 +127,7 @@ second Ctrl-C quits at once. `meters <device> <seconds> <every>` prints a line p
 | `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone on output <out-ch>, then a silent one recorded on input <in-ch> through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't one of the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
 | `bin/sl4dbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks (debug commands `0xF3`-`0xF5` through the driver's `sl4h` property, never sent to the box) that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sl4panel safety <ms>`.) | — |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
-| `bin/chrec <device> <seconds> <out.wav>` | Starts IO from cold and records the input, reporting when signal first appears and any dropouts; with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
+| `bin/chrec <device> <seconds> <out.wav \| ->` | Starts IO from cold and records the input, reporting when signal first appears and any dropouts; with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
 | `envelope.py <wav>` | Peak level of a `chrec` recording in 100 ms windows | — |
 | `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check | — |
 | `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate, says whether the device is at it, and otherwise refuses (the SL 4's rate is set on the box); `try` asks the driver anyway and passes if the driver refuses | — |
