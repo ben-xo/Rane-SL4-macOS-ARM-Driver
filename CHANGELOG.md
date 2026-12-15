@@ -48,6 +48,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - The test kit's waits for a change (connecting the SL 4, the SAMPLE RATE switch in the Serato step, the USB cable to USB A) took up to twice the time their prompts gave, because bash 3.2's `read` returns the same status when its second runs out as at the end of its input; they now count the seconds gone, as in the SL 2's.
 - The test kit found Serato DJ Pro 2.5.5 only as `/Applications/Serato DJ Pro.app`, so on a Mac where the 2.5.5 copy has another name or sits beside a later version it skipped its Serato step ("isn't installed"). The kit and the diagnostic now find every copy by its bundle ID (`com.serato.seratodj`): the kit names the 2.5.5 copy to open, skips with the versions found when there is none, and skips when another version was opened; the diagnostic lists every copy with its version.
 - `make hwtest`'s "thru switching" waits for the previous test's thru restore, and for every deck on thru, before it switches them to USB audio; that restore could land inside the test, which then passed even if `sl4panel usb` did nothing, or failed though it worked (found in an SL 4 run, and in the SL 3's).
+- `make package VERSION=x.y.z`, and `Installer/build-pkg.sh x.y.z` run by itself, give every part that version: the control panel app, and run by itself the driver, `sl4panel` and SL4Api too, kept the `VERSION` file's. `make package` (check-package, check 2) fails on a package whose parts disagree (reported by pepeleedj on the SL 3).
 
 ## [1.4.2] — 2026-12-08
 

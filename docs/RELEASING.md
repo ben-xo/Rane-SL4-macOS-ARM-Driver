@@ -36,6 +36,9 @@ In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — unreleased`, and 
 make package        # build/RaneSL4-macOS-Universal.pkg and build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip
 ```
 
+For a test package with its own numeric version, pass it without changing `VERSION` (for example,
+`make package VERSION=1.4.3`). The package, driver, tools, control panel and test kit all receive that version.
+
 `build-pkg.sh` builds everything from source (the release driver, no debug code), fills the version into
 the installer's pages, and draws the installer's background. On macOS 27, `pkgbuild` prints "write: Permission
 denied" four times on every build, even for a one-file payload; it exits 0 and the package checks out, so the

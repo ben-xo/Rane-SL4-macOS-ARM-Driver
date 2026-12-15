@@ -6,9 +6,10 @@
 # drivers share (docs/LOCALISATION.md, section 6, for 7-9); 10, the Sixty-series driver's simulated mixer,
 # has no SL 4 counterpart.
 #   1. Its payload, as pkgutil --payload-files lists it, is exactly Installer/package/payload.txt.
-#   2. Its receipt ID is com.pepelee.ranesl4.driver, and the package, the driver and the control panel app
-#      carry the version (default: VERSION); no page is left with @VERSION@; the installer's background
-#      (drawn from the app's icon) is a PNG in its resources.
+#   2. Its receipt ID is com.pepelee.ranesl4.driver, and every part has the version asked for (default:
+#      VERSION): the driver, sl4panel and SL4Api, in both slices; the driver's and the control panel app's
+#      Info.plists; the package, its Distribution and its Welcome pages; and the test kit. No page is left with
+#      @VERSION@; the installer's background (drawn from the app's icon) is a PNG in its resources.
 #   3. Every Mach-O file has an arm64 and an x86_64 slice, each built for macOS 12.0 (the control panel app
 #      too, build-app.sh's -target), and a valid signature; the driver is a release build (no debug log
 #      lines).
@@ -134,19 +135,37 @@ mark=$FAILS
 info_attr() { xmllint --xpath "string(/pkg-info/@$1)" "$COMP/PackageInfo" 2>/dev/null || true; }
 [ "$(info_attr identifier)" = "$PKG_ID" ] && pass "receipt ID $PKG_ID" || fail "receipt ID is '$(info_attr identifier)', not $PKG_ID"
 [ "$(info_attr version)" = "$VERSION" ] && pass "package version $VERSION" || fail "package version is '$(info_attr version)', not $VERSION"
+# same_version <part> <its version>: fails, naming the part, if it isn't the one asked for.
+same_version() { [ "$2" = "$VERSION" ] || fail "$1: version ${2:-unknown}, not $VERSION"; }
+# The version a tool prints or logs, from its binary: SL4_VERSION is a string of its own there.
+for b in "Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/MacOS/SL4Device" usr/local/bin/sl4panel; do
+    for a in arm64 x86_64; do
+        v=$(strings -arch "$a" "$P/$b" 2>/dev/null || true)
+        if grep -qxF -- "$VERSION" <<< "$v"; then v=$VERSION; else v=$(grep -xE '[0-9]+\.[0-9]+\.[0-9]+' <<< "$v" | sort -u | tr '\n' ' ' || true); fi
+        same_version "$b ($a)" "${v% }"
+    done
+done
+b=Library/Frameworks/SL4Api.framework/Versions/A/SL4Api
+for a in arm64 x86_64; do
+    same_version "$b ($a)" "$(otool -arch "$a" -l "$P/$b" 2>/dev/null | awk '/LC_ID_DYLIB/ { p = 1 } p && /current version/ { print $3; p = 0 }')"
+done
 for plist in "Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/Info.plist" \
              "Applications/SL 4 Control Panel.app/Contents/Info.plist"; do
     for key in CFBundleVersion CFBundleShortVersionString; do
         v=$(plutil -extract "$key" raw -o - "$P/$plist" 2>/dev/null || true)
-        [ "$v" = "$VERSION" ] || fail "$plist: $key is '$v', not $VERSION"
+        same_version "$plist, $key" "$v"
     done
 done
-grep -q "version=\"$VERSION\"" "$WORK/x/Distribution" || fail "Distribution doesn't carry version $VERSION"
+same_version "Distribution's package" "$(sed -nE '/<pkg-ref .*version=/s/.* version="([^"]*)".*/\1/p' "$WORK/x/Distribution" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+for f in "$WORK/x/Resources"/*.lproj/Welcome.html; do
+    grep -qF -- "$VERSION" "$f" || fail "${f#"$WORK/x/"}: doesn't say $VERSION"
+done
+[ ! -d "$WORK/zip" ] || same_version "the zip's tools/kit/${SLUG}kit.sh" "$(sed -nE 's/^KIT_VERSION=//p' "$TOP/tools/kit/${SLUG}kit.sh" 2>/dev/null | head -n 1)"
 if grep -rl '@VERSION@' "$WORK/x/Distribution" "$WORK/x/Resources" >/dev/null 2>&1; then
     fail "@VERSION@ left in: $(grep -rl '@VERSION@' "$WORK/x/Distribution" "$WORK/x/Resources" | sed "s#^$WORK/x/##" | tr '\n' ' ')"
 fi
 file -b "$WORK/x/Resources/background.png" 2>/dev/null | grep -q '^PNG image' || fail "no installer background (Resources/background.png)"
-[ "$FAILS" = "$mark" ] && pass "version $VERSION in the package, the driver, the app and the pages; the background is there"
+[ "$FAILS" = "$mark" ] && pass "every part is version $VERSION: the driver, sl4panel, SL4Api, the control panel app, the package and its pages, and the test kit; the background is there"
 
 # 3. Every Mach-O file: both architectures, macOS 12.0, a valid signature.
 mark=$FAILS
