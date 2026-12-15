@@ -12,7 +12,7 @@ the device name, the driver's log subsystem and the loopback from environment va
 channel for both (default 1). `restartcheck.sh` takes the driver's bundle too (the other tools take the
 device name and channels as arguments):
 
-```
+```bash
 SL_DEVICE="SL 4" SL_LOG_SUBSYSTEM=com.rane.sl4 SL_LOOP_CH=1 SL_DRIVER_BUNDLE=SL4Device.driver tools/latency/restartcheck.sh
 ```
 

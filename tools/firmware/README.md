@@ -84,7 +84,7 @@ updater, as before. It never writes a section.
 
 ## Usage
 
-```
+```bash
 tools/firmware/extract-sl4-firmware.py RaneSL4_2.0.1f1.pkg          # into sl4-fw-out/
 sudo tools/firmware/sl4-firmware-install.sh sl4-fw-out/sl4_firmware_1.02.bin
 make flash dump

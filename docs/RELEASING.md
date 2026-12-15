@@ -21,7 +21,7 @@ The Makefile passes it to the driver, `SL4Api` and `sl4panel` (`-DSL4_VERSION`).
 Info.plists they install or package; the repo copies (`plugin/Device-Info.plist`,
 `tools/controlpanel/Info.plist`) hold `0.0.0`. All of them stop if `VERSION` is missing.
 
-```
+```bash
 echo X.Y.Z > VERSION
 git grep -n 'OLD' -- ':!CHANGELOG.md' ':!docs'     # nothing should be left
 ```
@@ -32,7 +32,7 @@ In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — unreleased`, and 
 
 ## 3. Build and check the installers
 
-```
+```bash
 make package STRICT=1   # build/RaneSL4-macOS-Universal.pkg and build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip
 ```
 
@@ -65,7 +65,7 @@ Go on only if the last line `make package` prints is `check-package: PASS`, and 
 
 Before committing the result, check it:
 
-```
+```bash
 pkgutil --expand-full build/RaneSL4-macOS-Universal.pkg /tmp/pkgcheck
 P=/tmp/pkgcheck/RaneSL4-Core.pkg/Payload
 find "$P" -type f                                   # the driver, SL4Api, the kext Info.plist, the app and the tools
@@ -84,7 +84,7 @@ unzip -l build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip   # Rane-SL4-Installer/, w
 The zip takes `tools/firmware` from the files git tracks, so no extracted firmware (Rane's) can get into
 it. Then copy the results over the committed installers and commit them on their own:
 
-```
+```bash
 cp build/RaneSL4-macOS-Universal.pkg Installer/
 cp build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip .
 ```
@@ -122,7 +122,7 @@ Merge it when it is ready.
 After the merge, check the merge commit holds what was tested, then tag it. Tags are annotated and
 signed, like the commits.
 
-```
+```bash
 git fetch upstream
 C=$(gh pr view N -R pepeleedj/Rane-SL4-macOS-ARM-Driver --json mergeCommit -q .mergeCommit.oid)
 git diff --stat $C origin/<release branch>          # nothing: the merge holds the tested tree
@@ -135,7 +135,7 @@ git push origin vX.Y.Z
 The release's files come from the merge commit, so they are exactly what is committed. Its notes are an
 install line, what to do if macOS blocks it, the version's CHANGELOG section and the files' SHA-256:
 
-```
+```bash
 D=$(mktemp -d)
 git show $C:Installer/RaneSL4-macOS-Universal.pkg > $D/RaneSL4-macOS-Universal.pkg
 git show $C:Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip
