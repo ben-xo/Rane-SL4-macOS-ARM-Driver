@@ -34,13 +34,14 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make hwtest`, in step 1, checks that the box runs the firmware `sl4flash` would write ("firmware is the one the flasher would write": `sl4flash --check`, which only reads the box, has nothing to do; it compares versions only, as the SL 4's firmware sections can be read only in its updater; SKIP with no firmware image installed, or when the box runs newer firmware than the image).
 - `make hwtest`'s first result in step 1 is the installed driver's transaction-list check ("transaction lists, the installed driver"), which it ran before any stream, naming the slices it checked.
 - `make hwtest` on a box in its firmware updater says what the panel found and how to put it right: "The SL 4 can't be tested: its status says the box is in its firmware updater, so it has no audio. To put it right: ./sl4flash --update (tools/firmware/README.md)."
-- `make hwtest` has a record for the drivers whose rate the Mac sets, "thru held across a rate change" (decks kept off thru while a stream runs across a rate change); on the SL 4, whose rate the box sets, it is SKIP.
+- `make hwtest` holds a stream open across the SAMPLE RATE change it asks for at the box, and the decks must stay on USB audio through it, with one thru restore after it ("thru held across a rate change", in the steps at the box; it adds no step).
 - `make validate` looks for the box only at its own USB ID, 1CC5:000F, as hwtest does: a box at its alternate, 1CC5:0010 (after command `0x1a`), which the driver doesn't open, is "not run". The test kit and the diagnostic still report a box at 0010.
 
 ### Added
 - `tools/shared.txt` lists the files the four Rane drivers share (the shared texts and scripts, the Spanish wrappers, the language snippet, and validate's, the test kit's and the diagnostic's bodies outside their device blocks) with their md5s, and the names each device block must set; `make package` fails when one doesn't match (check-package's check 16).
 - A script that runs `sl4flash` or `sl4dump` for test first checks that no Rane device is attached (`tools/firmware/rane-attached.sh`, from the SL 3), and stops if it can't tell; `make flashargstest` tests the check against a stand-in `ioreg`.
 - `sl4flash --check` (and `--update` without `--force`), when the box already runs the image's version, prints its verdict last, in one line ("the box already runs 1.02, the image's version: nothing to do"), after the note on the boot program's check: the last line was the note's second half, and hwtest records the last line.
+- `tools/latency/bin/chrec <device> <seconds> -` only holds a stream open: it counts the frames and keeps none, so its memory stays the same however long it runs, and it runs on through a rate change (it still stops if the SL 4 goes away).
 - `make kittest` (`tools/kit/kittest.sh`, shared with the SL 2 and SL 3): the test kit's Serato step, the diagnostic's Serato list, and validate's Serato step and driver-log check, with stand-ins; it needs no box and opens no app.
 
 ### Fixed
