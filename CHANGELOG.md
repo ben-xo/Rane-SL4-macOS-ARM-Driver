@@ -43,6 +43,9 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `sl4flash --check` (and `--update` without `--force`), when the box already runs the image's version, prints its verdict last, in one line ("the box already runs 1.02, the image's version: nothing to do"), after the note on the boot program's check: the last line was the note's second half, and hwtest records the last line.
 - `tools/latency/bin/chrec <device> <seconds> -` only holds a stream open: it counts the frames and keeps none, so its memory stays the same however long it runs, and it runs on through a rate change (it still stops if the SL 4 goes away).
 - `make kittest` (`tools/kit/kittest.sh`, shared with the SL 2 and SL 3): the test kit's Serato step, the diagnostic's Serato list, and validate's Serato step and driver-log check, with stand-ins; it needs no box and opens no app.
+- `docs/MAINTAINING.md`, for the maintainers of the four Rane drivers: how a change to a shared file gets into all four, box runs, and reviewing a pull request. A pull request template asks what changed, what it was tested on, and for `make validate`'s summary.
+- `make package` (check-package, check 16) prints a NOTE, and passes, when a file the four drivers share was changed; it fails in the maintainers' strict mode (`git config rane.maintainer true`, or `make package STRICT=1`).
+- `make validate`'s summary marks its lines about times as for the maintainers, and the test report form takes the summary too.
 
 ### Fixed
 - The test kit's waits for a change (connecting the SL 4, the SAMPLE RATE switch in the Serato step, the USB cable to USB A) took up to twice the time their prompts gave, because bash 3.2's `read` returns the same status when its second runs out as at the end of its input; they now count the seconds gone, as in the SL 2's.
