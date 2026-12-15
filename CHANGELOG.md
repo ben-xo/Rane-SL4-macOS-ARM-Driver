@@ -46,6 +46,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `docs/MAINTAINING.md`, for the maintainers of the four Rane drivers: how a change to a shared file gets into all four, box runs, and reviewing a pull request. A pull request template asks what changed, what it was tested on, and for `make validate`'s summary.
 - `make package` (check-package, check 16) prints a NOTE, and passes, when a file the four drivers share was changed; it fails in the maintainers' strict mode (`git config rane.maintainer true`, or `make package STRICT=1`).
 - `make validate`'s summary marks its lines about times as for the maintainers, and the test report form takes the summary too.
+- `CONTRIBUTING.md` starts with how to test the driver, asks a contributor to change this repository only, and no longer asks for signed commits. The flasher's read-only `sl4flash --check` may run with a box attached (`AGENTS.md`, "Safety first").
 
 ### Fixed
 - The test kit's waits for a change (connecting the SL 4, the SAMPLE RATE switch in the Serato step, the USB cable to USB A) took up to twice the time their prompts gave, because bash 3.2's `read` returns the same status when its second runs out as at the end of its input; they now count the seconds gone, as in the SL 2's.
