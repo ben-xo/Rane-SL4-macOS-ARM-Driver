@@ -50,7 +50,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - The download has `tools/device.sh`, the SL 4's details (its names, USB IDs and the driver's files), which the test kit and the diagnostic read; `make validate`, `make hwtest` and `make package` read the same file.
 - `make validate`'s summary gives the home folder as `~`, so it can be pasted without the Mac's user name.
 - `make package`'s checks are now the same script in all four drivers, with a device block.
-- The driver's `Info.plist` names the two USB user clients it opens (`AudioServerPlugIn_IOKitUserClients`). On macOS 27 this changes nothing; on macOS 12 to 26 a driver without it may be refused access to the box (inferred, not measured).
+- The driver's `Info.plist` names the two USB user clients it opens (`AudioServerPlugIn_IOKitUserClients`), as Apple's `AudioServerPlugIn.h` asks of a driver that opens one, because the process that hosts it is sandboxed. macOS 27.2.1 doesn't enforce this (measured), nor does macOS 26.3 (two other USB audio drivers work there without it); whether macOS 12 to 15 does isn't known, and nobody has reported a failure.
 - The latency tools' code for stopping at a replug or a rate change, and for ending early, is now one file in all four drivers (`tools/latency/run.h`), as `chrec` is. A tool stops at a rate change only if the rate reads differently from its start, and times its run by the clock.
 - `sl4flash` looks for the box before it reads the firmware image, so with no SL 4 attached it says "no SL 4 found" whether or not an image is installed.
 
