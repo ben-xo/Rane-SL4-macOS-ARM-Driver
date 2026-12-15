@@ -151,8 +151,8 @@ AT_BOX_TAKES="115 s"
 # The progress labels' times, each "<N> s" or "<N> min", "" = not yet timed; those run at each rate are one
 # rate's. Measured in build/validate-20261211-131157's hwtest timings (SL 4, 2026-12-11): its debug pass at
 # 96 kHz and its release pass at both rates. Where both ran a test the larger is taken: T_VOLUME's 29 s and 26 s,
-# the others within a second.
-# T_FWCHECK isn't timed: that run had no firmware images installed, so the flasher's check was a SKIP.
+# the others within a second. T_FWCHECK and T_READS are build/validate-20261215-153340's (SL 4, 2026-12-15): the
+# first run had no firmware images installed, and took 198 s for the reads on a Mac busy with other builds.
 T_RESTARTS="16 s"                   # restarts, at one rate
 T_STALE="10 s"                      # stale audio at stream start, at one rate
 T_DPTEST="74 s"                     # glitch test idle and under memory load, at one rate
@@ -163,8 +163,8 @@ T_PACKETS="5 s"                     # capture packet sizes, at one rate
 T_EARLY="13 s"                      # early capture read under a 20 ms stall, at one rate
 T_FAULTS="26 s"                     # fault hooks: a USB stall, errored capture packets, at one rate
 T_STOPS="78 s"                      # streams stopped under stress
-T_READS="3 min"                     # 1000 status reads
-T_FWCHECK=""                        # the flasher's check of the box's firmware
+T_READS="49 s"                      # 1000 status reads
+T_FWCHECK="1 s"                     # the flasher's check of the box's firmware
 T_RATETHRU=""                       # thru across a rate change the Mac sets (the SL 4's box sets it: in the rate step at the box)
 
 # The input switches, numbered 1 to SWITCHES_REPORTED, for the steps at the box:
