@@ -53,16 +53,15 @@
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 B="$ROOT/tools/latency/bin"
+# The device's facts: its name, log subsystem, driver, panel, flasher and USB identity.
+[ -r "$ROOT/tools/device.sh" ] || { echo "not run: no tools/device.sh (the device's facts); run it from a checkout"; exit 2; }
+. "$ROOT/tools/device.sh"
+PANEL="$ROOT/$PANEL_NAME"           # the status tool: "  <name> : <value>" lines (status, safety)
 
 # ============================================================================================================
-# The device: everything here is particular to the SL 4. The rest of this file is the same in the SL 2, SL 3,
-# SL 4 and Sixty-series drivers.
-DEV="SL 4"                          # the CoreAudio device's name, as the latency tools find it; and in the texts
-UNIT=box                            # what the texts call it: box or mixer
+# The device: everything here is particular to the SL 4, with its facts in tools/device.sh. The rest of this file
+# is the same in the SL 2, SL 3, SL 4 and Sixty-series drivers.
 MODEL=""                            # the model, in the configuration line, where the driver serves several; "": one
-TAG=sl4                             # the start of this script's file names: its log, its scratch files
-SUBSYS=com.rane.sl4                 # the driver's os_log subsystem
-LOG_TAG=SL4                         # the driver's log lines start "[<LOG_TAG>] "
 # The driver's log lines the checks look for that aren't the same in every driver, as extended regular
 # expressions; "" where the driver doesn't log one, and its check then says "not checked", never PASS.
 LOG_ASSUMPTION='capture: assumption broken'                    # a capture packet not laid out as the driver assumes
@@ -72,8 +71,6 @@ LOG_WOKE='After the Mac woke'                                  # the driver's ch
 # The SL 4's own: a report from the box of a type the driver doesn't know (BOX-02, dev_phys_tests), with its
 # type after "know: ". The driver logs the first of each type on a connection; a driver older than 1.4.2 doesn't.
 LOG_UNKNOWN_REPORT="a report of a type the driver doesn't know"
-DRIVER_BUNDLE=SL4Device.driver      # its host process is "Core Audio Driver (SL4Device.driver)"
-PANEL="$ROOT/sl4panel"              # the status tool: "  <name> : <value>" lines (status, safety)
 LIVE_READ='"$PANEL" status'         # one live read, a whole command (run with eval, so a path may have spaces):
                                     # its output has PANEL_LIVE when the box answers
 BOX_RATE_FIELD='Box Rate'           # the panel's status field with the box's own rate; "" where it has none
@@ -81,13 +78,7 @@ APITEST="$ROOT/sl4apitest"          # the Api framework, called as Serato DJ Pro
 API_NAMES=SL4Api                    # the Api framework it loads, named in the results' detail; "": none
 API_ARGS=""                         # the arguments APITEST takes, if any
 DBG="$B/sl4dbg"                     # the driver's debug commands: a debug build accepts them, a release refuses
-USB_ID="7365 15"                    # the box's USB vendor and product pairs, decimal (1CC5:000F). Not its alternate,
-                                    # 0010 (after command 0x1a): the driver doesn't open it, so a box that comes back
-                                    # as 0010 hasn't come back for the replug tests
-USB_FIRMWARE=bcdDevice              # how its firmware shows: bcdDevice > 0, or "name" (a USB Product Name)
-USB_BOOT_BCD=39168                  # a bcdDevice meaning no firmware (an updater's), decimal: 0x9900, its updater
 FW_NOT_RUNNING="0.00"               # the version the status gives for no running firmware
-FLASHER=sl4flash                    # the firmware flasher, at the repository's top (make flash); "": none
 FLASH_HINT="no firmware image installed (tools/firmware/sl4-firmware-install.sh)"   # why the flasher can't run without it
 FLASH_NOBOX='no SL 4 found'         # what the flasher's --check prints, in a line, when no box is attached
 FLASH_COMPARES=version              # what its --check compares: image (the box's whole firmware) or version (the
@@ -234,7 +225,7 @@ dev_phys_tests() {
         flip="not asked: the box isn't attached (not plugged back in after the last step)"
         record SKIP "Deck 2 PHONO/CD flip" "$flip"
     else
-        flipout="${TMPDIR:-/tmp}/$TAG-hwtest-flip.txt"
+        flipout="${TMPDIR:-/tmp}/$SLUG-hwtest-flip.txt"
         "$PANEL" stream $((WAIT_S + 10)) > "$flipout" 2>&1 &
         fpid=$!
         sleep 3.5   # Deck 2's input before the flip: the stream's seconds 2 and 3
@@ -292,9 +283,9 @@ LOOP_OUT=${LOOP_OUT:-${SL_LOOP_CH:-$LOOP_CH}}
 LOOP_IN=${LOOP_IN:-$LOOP_OUT}
 case $LOOP_OUT in '' | *[!0-9]*) OTHER="" ;; *) OTHER=$(( LOOP_OUT % 2 ? LOOP_OUT + 1 : LOOP_OUT - 1 )) ;; esac
 LOOP_GAIN_NONE=-40
-# The installed driver's binary, named as its bundle; the status line the panel prints only when the box answers
+# The installed driver's binary; the status line the panel prints only when the box answers
 # a live HID command (the block may name another).
-DRIVER_BIN=/Library/Audio/Plug-Ins/HAL/$DRIVER_BUNDLE/Contents/MacOS/${DRIVER_BUNDLE%.driver}
+DRIVER_BIN=$DRIVER_PATH/Contents/MacOS/$DRIVER
 PANEL_LIVE=${PANEL_LIVE:-Box Rate}
 loop_describe
 LOOP_SWITCH=${LOOP_SWITCH-1}        # the input switch in the loop, where loop_describe didn't set it ("": none)
@@ -303,7 +294,7 @@ LOOP_SWITCH=${LOOP_SWITCH-1}        # the input switch in the loop, where loop_d
 export SL_DEVICE="$DEV" SL_LOG_SUBSYSTEM="$SUBSYS" SL_DRIVER_BUNDLE="$DRIVER_BUNDLE" SL_LOOP_OUT=$LOOP_OUT SL_LOOP_IN=$LOOP_IN
 WAIT_S=${HWTEST_WAIT:-300}          # how long a step at the box (and any other wait) waits for its change
 GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the first step at the box waits: someone has to walk there
-FIRMWARE_DIR=/Library/Audio/Plug-Ins/HAL/${DRIVER_BUNDLE%.driver}.firmware   # the images the flasher writes
+FIRMWARE_DIR=${DRIVER_PATH%.driver}.firmware   # the images the flasher writes
 # What every driver's flasher prints in a line of its --check: the box already runs the image's firmware; the box
 # runs newer firmware than the image, which it won't write.
 FLASH_NOTHING='nothing to do'
@@ -322,7 +313,7 @@ for a in "$@"; do
     esac
 done
 
-LOG="${TMPDIR:-/tmp}"; LOG="${LOG%/}/$TAG-hwtest-$(date +%Y%m%d-%H%M%S).log"
+LOG="${TMPDIR:-/tmp}"; LOG="${LOG%/}/$SLUG-hwtest-$(date +%Y%m%d-%H%M%S).log"
 exec > >(tee "$LOG") 2>&1
 # The timings, for tools/timings.sh: `key value` lines, a time as HH:MM:SS then seconds since 1970. Beside the
 # log, or where validate says (HWTEST_TIMINGS, its run folder, which holds every hwtest run it makes).
@@ -796,7 +787,7 @@ fi
 probe=$("$B/devprobe" "$DEV" 2>/dev/null)
 chans() { echo "$probe" | grep -E "^  StreamConfiguration \\($1\\) *:" | grep -oE '[0-9]+ch' | awk '{ n += $0 } END { if (NR) print n }'; }
 din=$(chans in); dout=$(chans out)
-cap=$("$B/chrec" "$DEV" 1 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" 2>/dev/null | sed -nE 's/^captured [0-9]+ frames, ([0-9]+) channels at .*/\1/p')
+cap=$("$B/chrec" "$DEV" 1 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" 2>/dev/null | sed -nE 's/^captured [0-9]+ frames, ([0-9]+) channels at .*/\1/p')
 if [ "$din" = "$NCH_IN" ] && [ "$dout" = "$NCH_OUT" ] && [ "$cap" = "$NCH_IN" ]; then
     record PASS "channels" "$NCH_IN in, $NCH_OUT out; a capture stream delivers $cap"
 else
@@ -872,14 +863,14 @@ if [ "$NDECKS_THRU" = 0 ]; then
 else
 WAIT_S=3 wait_until "the thru restore after the previous test's stream" restore_done
 start=$(now)
-samples="${TMPDIR:-/tmp}/$TAG-hwtest-routing.txt"; : > "$samples"
-"$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1 &
+samples="${TMPDIR:-/tmp}/$SLUG-hwtest-routing.txt"; : > "$samples"
+"$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1 &
 first=$!
 sleep 1.5   # the first stream running, its decks on USB audio
 ( while :; do thru_count >> "$samples"; sleep 0.02; done ) &
 poll=$!
 wait $first
-"$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1
+"$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1
 kill $poll 2>/dev/null; wait $poll 2>/dev/null
 n=$(grep -c . "$samples"); on_thru=$(grep -vc '^0$' "$samples")
 WAIT_S=5 wait_until "both decks on thru after the wait" both_thru; back=$?
@@ -933,7 +924,7 @@ fi
 # must judge it working, and no input must have dropped out during it (the dropout count runs from
 # when the box connected, so compare before and after).
 drops0=$(field 'Input Dropouts')
-"$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1
+"$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1
 er=$(field 'Early Read'); drops1=$(field 'Input Dropouts')
 drops=$(( ${drops1:-0} - ${drops0:-0} ))
 if [ "$er" = "working" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
@@ -1291,7 +1282,7 @@ read -r SW_A SW_B <<< "$SWITCH_POSITIONS"
 # thru within 5 s.
 rate_thru_start() {
     WAIT_S=3 wait_until "the thru restore after the previous test's stream" restore_done
-    rt_samples="${TMPDIR:-/tmp}/$TAG-hwtest-ratethru.txt"; : > "$rt_samples"
+    rt_samples="${TMPDIR:-/tmp}/$SLUG-hwtest-ratethru.txt"; : > "$rt_samples"
     "$B/chrec" "$DEV" $((GATE_S + 60)) - >/dev/null 2>&1 &
     rt_rec=$!
     sleep 1.5   # the stream running, its decks on USB audio
@@ -1482,9 +1473,9 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         [ -n "$FLASHER" ] && record SKIP "check while unplugged" "not unplugged within ${WAIT_S} s"
     else
         [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
-        # The flasher, while the box is surely gone (before the replug prompt), must find no box. It runs a
-        # flasher (review lens 40), so only with no Rane device on USB, by the attached-device guard, which also
-        # stops when the USB tree can't be read. This box has left, so a trip isn't the driver's failure.
+        # The flasher, while the box is surely gone (before the replug prompt), must find no box: so
+        # only with no Rane device on USB, by the attached-device guard, which also stops when the USB tree can't
+        # be read. This box has left, so a trip isn't the driver's failure.
         if [ -n "$FLASHER" ]; then
             guard=$(g="$ROOT/tools/firmware/rane-attached.sh"
                     [ -f "$g" ] || { echo "guard: there is no attached-device guard (tools/firmware/rane-attached.sh)"; exit 1; }
@@ -1545,7 +1536,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         host=$(host_pid); sock=$(usb_socket)
         start=$(now)
         # The stream lasts as long as the prompt waits, so an unplug at any time within the wait is seen.
-        "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1 &
+        "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1 &
         rec=$!
         sleep 2
         act phys.replug.stream.unplug "A stream is running: unplug the USB cable from $sock."
@@ -1563,7 +1554,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
                 WAIT_S=30 wait_until "the $UNIT to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru
                 back=$?
                 # A new stream after the replug.
-                "$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1
+                "$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1
                 if [ -n "$LOG_DISCONNECT_STOP" ]; then ended=$(driver_log_since "$start" "$LOG_DISCONNECT_STOP" | head -1)
                 else ended="not checked: the $DEV driver doesn't log it"; fi
                 started=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
@@ -1663,7 +1654,7 @@ fi
 # Tests whose progress label is not yet timed: what this run measured, for the device block's T_* key
 # (docs/PHRASES.md, section 2).
 if [ ${#UNTIMED[@]} -gt 0 ]; then
-    echo "Timed in this run (their labels say \"$UNTIMED_LABEL\"):"
+    echo "For the maintainers, timed in this run (their labels say \"$UNTIMED_LABEL\"):"
     for u in "${UNTIMED[@]}"; do printf '  %s: %s s\n' "${u#*|}" "${u%%|*}"; done
 fi
 echo "Configuration: $CONFIG"

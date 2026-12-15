@@ -26,26 +26,20 @@
 # Everything goes to build/validate-<date>-<time>/ too: this run's output, each step's (numbered, for sorting),
 # the driver's log, and timings.txt: each phase, the steps at the box, the Serato step and the whole run (with
 # hwtest's own, hwtest-timings.txt), which the summary's last block sets against the times above
-# (tools/timings.sh --compare), with the lines to paste where they are not yet timed or off by a quarter.
+# (tools/timings.sh --compare), with lines for the maintainers where they are not yet timed or off by
+# a quarter. The summary, which people paste, gives the home folder as ~.
 # Exit status: 0 = nothing failed, 1 = something failed, 2 = not run (the box or the driver isn't there).
 set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# The device's facts: its name, log subsystem, driver, panel, USB identity, repository and package.
+[ -r "$ROOT/tools/device.sh" ] || { echo "not run: no tools/device.sh (the device's facts); run it from a checkout"; exit 2; }
+. "$ROOT/tools/device.sh"
+PANEL=./$PANEL_NAME                          # the status tool (make panel): "Driver Build : release|DEBUG"
 
 # ============================================================================================================
-# The device: everything here is particular to the SL 4. The rest of this file is the same in the SL 2, SL 3,
-# SL 4 and Sixty-series drivers.
-BOX="SL 4"                                   # the CoreAudio device's name, as the latency tools find it
-SUBSYS=com.rane.sl4                          # the driver's os_log subsystem
-DRIVER=SL4Device                             # the driver's binary: it logs "<DRIVER> <version> (release) ..."
-BUNDLE=SL4Device.driver                      # its bundle, in /Library/Audio/Plug-Ins/HAL
-PKG_ID=com.pepelee.ranesl4.driver            # the package's receipt
-PKG_FILE=RaneSL4-macOS-Universal.pkg         # what make package builds into build/
-USB_ID="7365 15"                             # the box's USB vendor and product pairs, decimal (1CC5:000F). Not its
-                                             # alternate, 0010 (after command 0x1a): the driver doesn't open it, so a box
-                                             # at 0010 isn't one the run can test
-USB_FIRMWARE=bcdDevice                       # how its firmware shows: bcdDevice > 0, or "name" (a USB Product Name)
-USB_BOOT_BCD="39168"                         # a bcdDevice meaning no firmware (an updater's), if not 0: 0x9900
+# The device: everything here is particular to the SL 4, with its facts in tools/device.sh. The rest of this file
+# is the same in the SL 2, SL 3, SL 4 and Sixty-series drivers.
 TOOLS="panel apitest latency flash"          # make targets built first, before the pre-checks
-PANEL=./sl4panel                             # the status tool (make panel): "Driver Build : release|DEBUG"
 export SL_LOOP_CH=${SL_LOOP_CH:-1}           # the looped-back channel, for hwtest and the latency scripts: 1 = Deck 1 L
 LOOPBACK="a cable from Deck 1's output L to Deck 1's input L, with Deck 1's PHONO / CD switch on CD"   # for the prologue
 # When the person is needed, in minutes from the run's start. Measured in build/validate-20261215-153340 (SL 4,
@@ -62,7 +56,7 @@ PRE_CHECKS=()                                # commands run first; any failure s
 EXTRA_CHECKS=()                              # commands, after the debug hwtest (none for the SL 4: its chrec check is
                                              # hwtest's "channels")
 SERATO="Serato DJ Pro"                       # the client's process name, for --serato ("" = no Serato step)
-RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/releases/latest/download/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"
+RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/$REPO/releases/latest/download/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"
                                              # printed (never run) if anything fails: puts the released driver back
                                              # (its postinstall, before 1.4.2, restarts coreaudiod but not AirPlayXPCHelper)
 # ============================================================================================================
@@ -78,7 +72,6 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # The driver's log lines the checks look for (LOG_*), as hwtest's device block declares them, so they are declared
 # once; "" where the driver doesn't log one.
 eval "$(sed -n '/^# =====/,/^# =====/p' "$ROOT/tools/hwtest.sh" | grep -E '^LOG_[A-Z_]+=')"
@@ -119,6 +112,16 @@ US=$'\x1f'
 result() {
     RESULTS+=("$1$US$2$US${3:-}")
     printf '%-7s %s%s\n' "$1" "$2" "${3:+  ($3)}" | wrap
+}
+# no_home: standard input with the home folder as ~, for the summary, which people paste: its path holds their name.
+no_home() {
+    awk 'BEGIN { h = ENVIRON["HOME"]; sub(/\/+$/, "", h); n = length(h) }
+         { out = ""; s = $0
+           while (n && (i = index(s, h))) {
+               c = substr(s, i + n, 1)   # only the whole folder: not /Users/ann in /Users/anna
+               out = out substr(s, 1, i - 1) (c ~ /[A-Za-z0-9._-]/ ? h : "~"); s = substr(s, i + n)
+           }
+           print out s }'
 }
 # wrap: standard input's lines, each broken at spaces to at most 120 columns, the rest of it on lines indented 6
 # spaces; a word longer than that stays whole. So a step's detail is printed whole, a path in it included.
@@ -227,7 +230,7 @@ build_id() {
 }
 # The debug install: the installed binary is this build, by build_id, and the panel says DEBUG.
 check_debug_install() {
-    local inst="/Library/Audio/Plug-Ins/HAL/$BUNDLE/Contents/MacOS/$DRIVER" want got b
+    local inst="$DRIVER_PATH/Contents/MacOS/$DRIVER" want got b
     [ -r "$inst" ] || { echo "could not read $inst"; return 1; }
     want=$(build_id "$DRIVER"); got=$(build_id "$inst")
     [ -n "$want" ] || { echo "could not read the build's slices ($DRIVER)"; return 1; }
@@ -260,7 +263,7 @@ check_package_install() {
 }
 # The round trip at one IO buffer: every click found, the mean shown beside the reference.
 check_rtlat() {
-    local out; out=$("$B/rtlat" "$BOX" "${RTLAT_ARGS[@]}" 2>&1); echo "$out" | tail -3
+    local out; out=$("$B/rtlat" "$DEV" "${RTLAT_ARGS[@]}" 2>&1); echo "$out" | tail -3
     echo "$out" | grep -oE '\([0-9]+/[0-9]+ clicks\)' | tail -1 | awk -F'[(/ ]' '{ exit !($2 > 0 && $2 == $3) }' ||
         { echo "not every click found"; return 1; }
     echo "$(echo "$out" | grep -oE 'DVS round trip est\. [0-9.]+ ms' | tail -1) (reference $RTLAT_REF)"
@@ -276,14 +279,14 @@ check_driver_log() {
         [ "$n" = 0 ] || { echo "$n 'assumption broken' line(s)"; return 1; }
         a="no broken assumption"
     else
-        a="broken assumption not checked: the $BOX driver doesn't log it"
+        a="broken assumption not checked: the $DEV driver doesn't log it"
     fi
     stops=$("$ROOT/tools/stoplog.sh" "$L") || { echo "$stops"; return 1; }
     if [ -n "$LOG_ROUTED" ]; then
         r=$(grep -oE "$LOG_ROUTED" "$L" | grep -oE '[0-9]+ ms' | paste -sd' ' -)
         r="replug routing: ${r:-none logged}"
     else
-        r="replug routing not checked: the $BOX driver doesn't log it"
+        r="replug routing not checked: the $DEV driver doesn't log it"
     fi
     echo "$a; $stops; $r"
 }
@@ -362,11 +365,11 @@ check_serato() {
 
 # The box and the installed driver, or nothing to do (no sudo prompt yet).
 if ! on_usb; then
-    echo "not run: no $BOX on USB with its firmware running (connect it; a box in its bootloader needs its firmware first)"
+    echo "not run: no $DEV on USB with its firmware running (connect it; a box in its bootloader needs its firmware first)"
     exit 2
 fi
-if [ ! -d "/Library/Audio/Plug-Ins/HAL/$BUNDLE" ]; then
-    echo "not run: no $BUNDLE installed: install the driver's package once first (make install replaces its binary)"
+if [ ! -d "$DRIVER_PATH" ]; then
+    echo "not run: no $DRIVER_BUNDLE installed: install the driver's package once first (make install replaces its binary)"
     exit 2
 fi
 [ -z "$PACKAGE" ] || [ -f "$PACKAGE" ] || { echo "not run: no package at $PACKAGE"; exit 2; }
@@ -377,7 +380,7 @@ mkdir -p "$RUN"
 exec > >(tee "$RUN/validate.txt") 2>&1
 tm "# validate's timings (tools/timings.sh reads them): a time as HH:MM:SS, then seconds since run_start"
 tm "run_start $(date -r "$RUN_T0" '+%Y-%m-%d %H:%M:%S') 0"
-echo "$BOX validation, $(date); this checkout at $(git rev-parse --short HEAD 2>/dev/null)$(git diff --quiet 2>/dev/null || echo ' (with local changes)'), version $VERSION"
+echo "$DEV validation, $(date); this checkout at $(git rev-parse --short HEAD 2>/dev/null)$(git diff --quiet 2>/dev/null || echo ' (with local changes)'), version $VERSION"
 echo "Run folder: $RUN"
 
 # The prologue: when the person is needed (times from the measured run in the device block), then the setup,
@@ -486,7 +489,7 @@ echo "== validate summary"
 pass=0; fail=0; skip=0
 for r in "${RESULTS[@]}"; do
     IFS=$US read -r s name detail <<< "$r"
-    printf '%-4s  %s%s\n' "$s" "$name" "${detail:+: $detail}" | wrap
+    printf '%-4s  %s%s\n' "$s" "$name" "${detail:+: $detail}" | no_home | wrap
     case $s in PASS) pass=$((pass + 1)) ;; FAIL) fail=$((fail + 1)) ;; *) skip=$((skip + 1)) ;; esac
 done
 echo
@@ -497,7 +500,7 @@ HWTEST_DETAIL='function hwtest_detail(   d, i) { d = $3; for (i = 4; i < NF; i++
 if [ $fail -gt 0 ] || grep -q '^FAIL|' "$H" 2>/dev/null; then
     echo "Failed:"
     { for r in "${RESULTS[@]}"; do IFS=$US read -r s name detail <<< "$r"; [ "$s" = FAIL ] && echo "  $name: $detail"; done
-      [ -f "$H" ] && awk -F'|' "$HWTEST_DETAIL"' $1 == "FAIL" { print "  hwtest (" $NF "), " $2 ": " hwtest_detail() }' "$H"; } | wrap
+      [ -f "$H" ] && awk -F'|' "$HWTEST_DETAIL"' $1 == "FAIL" { print "  hwtest (" $NF "), " $2 ": " hwtest_detail() }' "$H"; } | no_home | wrap
 fi
 # Not tested: steps that didn't run, and hwtest's tests that were skipped in every run that had them.
 nt=$( { for r in "${RESULTS[@]}"; do IFS=$US read -r s name detail <<< "$r"; [ "$s" = SKIP ] && echo "  $name: $detail"; done
@@ -508,12 +511,11 @@ if [ -z "$SERATO" ]; then nt="$nt
   Serato: no Serato step for this device"
 elif [ $SERATO_STEP = 0 ]; then nt="$nt
   $SERATO: no --serato"; fi
-[ -n "$nt" ] && { echo "Not tested:"; echo "$nt" | grep -v '^$' | wrap; }
-cat "$RUN/configuration.txt" 2>/dev/null || echo "Configuration: $BOX (no hwtest ran)"
-# The run's times against the device block's, with the lines to paste where they're not yet timed or off.
+[ -n "$nt" ] && { echo "Not tested:"; echo "$nt" | grep -v '^$' | no_home | wrap; }
+cat "$RUN/configuration.txt" 2>/dev/null || echo "Configuration: $DEV (no hwtest ran)"
+# The run's times against the device block's, with lines for the maintainers where they're not yet timed or off.
 "$ROOT/tools/timings.sh" --compare "$AT_BOX_AFTER_MIN" "$AT_BOX_FOR_MIN" "$RUN_MIN" "${RUN#"$ROOT"/}"
-echo "Driver log: $RUN/driver.log"
-echo "Run folder: $RUN"
+{ echo "Driver log: $RUN/driver.log"; echo "Run folder: $RUN"; } | no_home
 if [ $fail = 0 ] && ! grep -q '^FAIL|' "$H" 2>/dev/null; then echo "PASS"; exit 0; fi
 [ -n "$RESTORE" ] && echo "To put the released driver back: $RESTORE"
 echo "FAIL"; exit 1

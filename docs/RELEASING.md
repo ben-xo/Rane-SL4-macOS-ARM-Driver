@@ -63,24 +63,6 @@ Go on only if the last line `make package` prints is `check-package: PASS`, and 
 `the shared files (strict)`. Never pipe `make package` through
 `grep`, `tee` or `head`: the pipe hides its exit status (`docs/TEST-DESIGN.md`, goal 13).
 
-Before committing the result, check it:
-
-```bash
-pkgutil --expand-full build/RaneSL4-macOS-Universal.pkg /tmp/pkgcheck
-P=/tmp/pkgcheck/RaneSL4-Core.pkg/Payload
-find "$P" -type f                                   # the driver, SL4Api, the kext Info.plist, the app and the tools
-defaults read "$P/Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/Info.plist" CFBundleShortVersionString
-defaults read "$P/Applications/SL 4 Control Panel.app/Contents/Info.plist" CFBundleShortVersionString
-"$P/usr/local/bin/sl4panel" --version
-# Every binary, the app included: both architectures, and the macOS it needs (12.0). A build host's SDK
-# default would show here as a newer minos.
-find "$P" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O || exit 0; printf "%s: %s, minos %s\n" "${1#$2}" \
-    "$(lipo -archs "$1")" "$(vtool -show-build "$1" | awk "/minos/{print \$2}" | sort -u | tr "\n" " ")"' _ {} "$P" \;
-strings "$P/Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/MacOS/SL4Device" | grep -c 'DBG '   # 0: a release build
-grep -h 'class="sub"' /tmp/pkgcheck/Resources/*/Welcome.html                            # X.Y.Z in English and Spanish
-unzip -l build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip   # Rane-SL4-Installer/, with Español/, tools/firmware and tools/kit
-```
-
 The zip takes `tools/firmware` from the files git tracks, so no extracted firmware (Rane's) can get into
 it. Then copy the results over the committed installers and commit them on their own:
 

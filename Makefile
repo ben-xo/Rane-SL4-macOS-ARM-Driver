@@ -8,8 +8,13 @@ CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -DSL4_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics and its debug commands
 # (tools/latency/bin/sl4dbg: test hooks); make install DEBUG=1 also installs it
 PLUGIN_DEFS = $(if $(DEBUG),-DSL4_DEBUG=1)
-# the device's file-name prefix, as in tools/kit/<SLUG>kit.sh (make kittest)
-SLUG = sl4
+# the device's slug (its file names, as tools/kit/<SLUG>kit.sh: make kittest) and its package's file, from
+# tools/device.sh
+SLUG := $(shell . tools/device.sh && echo "$$SLUG")
+PKG_FILE := $(shell . tools/device.sh && echo "$$PKG_FILE")
+ifeq ($(SLUG),)
+$(error no slug: tools/device.sh is missing or sets no SLUG)
+endif
 
 all: plugin api panel dump flash controlpanel
 
@@ -55,7 +60,7 @@ flashargstest:
 # kittest: the shared test-kit code (the Serato step, the diagnostic's Serato list) and validate's Serato step and
 # driver-log check, with stand-ins: no box, no app opened, nothing installed (tools/kit/kittest.sh)
 kittest:
-	tools/kit/kittest.sh $(SLUG)
+	tools/kit/kittest.sh
 
 # mixtest: what the driver does to the clients' mix (plugin/SL4Mix.h: data that isn't audio silenced,
 # the conversion to the box's samples), on the host: no box needed (tools/test-mix.c)
@@ -69,7 +74,7 @@ controlpanel:
 # the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION)
 package:
 	Installer/build-pkg.sh $(VERSION)
-	tools/check-package.sh build/RaneSL4-macOS-Universal.pkg $(VERSION)
+	tools/check-package.sh build/$(PKG_FILE) $(VERSION)
 
 # sl4apitest: checks SL4Api as Serato DJ Pro 2.5.5 uses it (run the x86_64 slice with arch -x86_64)
 apitest:

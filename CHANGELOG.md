@@ -47,6 +47,9 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make package` (check-package, check 16) prints a NOTE, and passes, when a file the four drivers share was changed; it fails in the maintainers' strict mode (`git config rane.maintainer true`, or `make package STRICT=1`).
 - `make validate`'s summary marks its lines about times as for the maintainers, and the test report form takes the summary too.
 - `CONTRIBUTING.md` starts with how to test the driver, asks a contributor to change this repository only, and no longer asks for signed commits. The flasher's read-only `sl4flash --check` may run with a box attached (`AGENTS.md`, "Safety first").
+- The download has `tools/device.sh`, the SL 4's details (its names, USB IDs and the driver's files), which the test kit and the diagnostic read; `make validate`, `make hwtest` and `make package` read the same file.
+- `make validate`'s summary gives the home folder as `~`, so it can be pasted without the Mac's user name.
+- `make package`'s checks are now the same script in all four drivers, with a device block.
 
 ### Fixed
 - `make hwtest`'s and `make validate`'s configuration line names the box's USB port again ("USB port B"). It had dropped out.

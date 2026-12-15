@@ -1,13 +1,15 @@
 #!/bin/bash
-# kittest.sh <slug>: the shared test-kit code and validate's checks, with stand-ins: no box, no app opened, no
-# audio, nothing installed. <slug> is the device's file-name prefix (sl2, sl3, sl4: make kittest passes the
-# Makefile's SLUG). Prints PASS or FAIL per case and "kittest: PASS" or "kittest: FAIL (<n>)"; exit 0 or 1.
+# kittest.sh: the shared test-kit code and validate's checks, with stand-ins: no box, no app opened, no
+# audio, nothing installed. The device's names come from tools/device.sh. Prints PASS or FAIL per case and "kittest: PASS" or "kittest: FAIL (<n>)"; exit 0 or 1.
 #   1. Serato DJ Pro: the kit's, the diagnostic's and validate's copies of the finder are the same; the finder on
 #      fixture app bundles; the kit's Serato step (serato_step) with the box's hook (serato_check, SERATO_FRESH);
 #      the diagnostic's list; validate's Serato step.
 #   2. validate's check of the driver's log (check_driver_log, with tools/stoplog.sh) on made-up logs.
-SLUG=${1:?usage: kittest.sh <slug>, e.g. sl2}
+#   3. The kit and the diagnostic find tools/device.sh in a checkout and in the download's folder, and stop with one
+#      line, in English or Spanish, without it. Only the kit's opening lines run, up to its helpers.
 R=$(cd "$(dirname "$0")/../.." && pwd)
+[ -r "$R/tools/device.sh" ] || { echo "kittest: no tools/device.sh"; exit 1; }
+. "$R/tools/device.sh"
 KIT=$R/tools/kit/${SLUG}kit.sh; DIAG=$R/tools/kit/${SLUG}diag.sh; V=$R/tools/validate.sh; H=$R/tools/hwtest.sh
 for f in "$KIT" "$DIAG" "$V" "$H"; do [ -f "$f" ] || { echo "kittest: no $f"; exit 1; }; done
 # The fixtures live in a .noindex folder, so Spotlight never indexes their bundles (a tester's kit on this Mac
@@ -128,13 +130,11 @@ export HOME=$REAL_HOME
 
 # ---------------------------------------------------------------------------- 2. the driver's log
 
-# validate's check_driver_log, with the device's names from the two device blocks: the CoreAudio name (BOX),
-# and the driver's bundle, log subsystem and log tag for the made-up lines.
+# validate's check_driver_log, with the device's names from tools/device.sh: the CoreAudio name (DEV), and the
+# driver's binary, log subsystem and log tag for the made-up lines.
 eval "$(sed -n '/^check_driver_log() {/,/^}/p' "$V")"
-eval "$(block "$V" | grep -E '^BOX=')"
-eval "$(block "$H" | grep -E '^(DRIVER_BUNDLE|SUBSYS|LOG_TAG)=')"
 ROOT=$R
-P="2026-12-09 10:00:00.000000+0000 0x1 x: (${DRIVER_BUNDLE%.driver}) [$SUBSYS:HAL] [$LOG_TAG]"
+P="2026-12-09 10:00:00.000000+0000 0x1 x: ($DRIVER) [$SUBSYS:HAL] [$LOG_TAG]"
 mk() { mkdir -p "$D/logs/$1"; cat > "$D/logs/$1/driver.log"; }
 case_() {   # <name> <expected exit> <case>: the status and line, and the same through stoplog.sh's standard input
     local out rc out2 rc2
@@ -144,33 +144,33 @@ case_() {   # <name> <expected exit> <case>: the status and line, and the same t
     ok $? "driver log: $1 (exit $rc, standard input exit $rc2): $out"
 }
 mk slow <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P DBG stop: 3 transfer(s) queued and not completed after the second abort
 $P Streaming stopped
 $P DBG stop: the last queued transfer completed 31.5 ms after the release
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 EOF
 mk still <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P DBG stop: 192 transfer(s) queued and not completed after the second abort
 $P Streaming stopped
 $P DBG stop: still 192 transfer(s) queued 55.0 ms after the last release, at this stream's start
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P DBG stop: 0 transfer(s) queued and not completed after the second abort
 $P Streaming stopped
 EOF
 mk abort-attached <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P Stop: the capture pipe's first abort failed: Error Domain=IOUSBHostErrorDomain Code=-536870160 "Unable to abort IO."
 $P Streaming stopped
 EOF
 mk abort-gone <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P DBG stop: 2 transfer(s) queued and not completed after the second abort
 $P DBG stop: the last queued transfer completed at the release
 $P Streaming stopped
-$P Streaming started on Rane $BOX (48000 Hz)
-$P Rane $BOX USB disconnected
+$P Streaming started on Rane $DEV (48000 Hz)
+$P Rane $DEV USB disconnected
 $P Stop: the playback pipe's first abort failed: Error Domain=IOUSBHostErrorDomain Code=-536870160 "Unable to abort IO."
 $P Stop: the playback pipe's second abort failed: Error Domain=IOUSBHostErrorDomain Code=-536870160 "Unable to abort IO."
 $P DBG stop: 64 transfer(s) queued and not completed after the second abort
@@ -178,12 +178,12 @@ $P Streaming stopped (box disconnected)
 EOF
 mk abort-gone-then-attached < "$D/logs/abort-gone/driver.log"
 cat >> "$D/logs/abort-gone-then-attached/driver.log" <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P Stop: the capture pipe's first abort failed: Error Domain=IOUSBHostErrorDomain Code=-536870160 "Unable to abort IO."
 $P Streaming stopped
 EOF
 mk undrained-at-end <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P DBG stop: 1 transfer(s) queued and not completed after the second abort
 $P Streaming stopped
 EOF
@@ -200,7 +200,7 @@ RUN=$D/logs/empty; out=$(check_driver_log); rc=$?
 # empty it is "not checked", never a PASS of the line; the routing times read by LOG_ROUTED, or "not checked"
 # without it.
 mk keys <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P capture: assumption broken: packet 3 has 44 bytes
 $P Decks routed as before the unplug; waiting 5 s for the stream to restart (routed 137 ms after the box appeared)
 $P Decks routed as before the unplug; waiting 5 s for the stream to restart (routed 90 ms after the box appeared)
@@ -213,8 +213,33 @@ keys() {   # <LOG_ASSUMPTION> <LOG_ROUTED> <expected exit> <expected text> <name
 }
 A_RE='capture: assumption broken'; R_RE='routed [0-9]+ ms after the box appeared'
 keys "$A_RE" "$R_RE" 1 "1 'assumption broken' line(s)" "LOG_ASSUMPTION set: the line counted"
-keys "" "$R_RE" 0 "broken assumption not checked: the $BOX driver doesn't log it" "LOG_ASSUMPTION empty: not checked"
+keys "" "$R_RE" 0 "broken assumption not checked: the $DEV driver doesn't log it" "LOG_ASSUMPTION empty: not checked"
 keys "" "$R_RE" 0 "replug routing: 137 ms 90 ms" "LOG_ROUTED: both routing times"
-keys "" "" 0 "replug routing not checked: the $BOX driver doesn't log it" "LOG_ROUTED empty: not checked"
+keys "" "" 0 "replug routing not checked: the $DEV driver doesn't log it" "LOG_ROUTED empty: not checked"
+
+# ---------------------------------------------------------------------------- 3. the device's facts
+
+# facts <folder>: the kit's opening lines and the diagnostic's usage line, from <folder>/tools/kit. The kit is cut
+# where its helpers start, so nothing in it can reach a box.
+facts() {
+    local k="$1/tools/kit"
+    { sed '/^# -*- helpers$/,$d' "$KIT"; echo 'echo "kit: $DEV|$SLUG|$PANEL|$USB_ID_ALL|$NAME"'; } > "$k/${SLUG}kit.sh"
+    cp "$DIAG" "$k/${SLUG}diag.sh"
+    (cd / && TMPDIR=$D /bin/bash "$k/${SLUG}kit.sh" 2>&1; echo "exit $?"; /bin/bash "$k/${SLUG}diag.sh" --no-such-option 2>&1; echo "exit $?")
+}
+grep -q '^# -*- helpers$' "$KIT"; ok $? "kit: its helpers start at a \"helpers\" rule, where the cases below cut it"
+for d in "checkout" "the download/$ZIP_TOP"; do
+    mkdir -p "$D/$d/tools/kit"; cp "$R/tools/device.sh" "$D/$d/tools/"
+    out=$(UI_LANG=en facts "$D/$d")
+    printf '%s\n' "$out" | grep -qF "kit: $DEV|$SLUG|$PANEL_INSTALLED|$USB_ID_ALL|rane-$SLUG-results-" &&
+        printf '%s\n' "$out" | grep -qF "usage: ${SLUG}diag.sh " && ! printf '%s\n' "$out" | grep -qF 'no tools/device.sh'
+    ok $? "tools/device.sh read from ${d%%/*}"
+    rm "$D/$d/tools/device.sh"
+    for l in "en:no tools/device.sh" "es:falta tools/device.sh"; do
+        out=$(UI_LANG=${l%%:*} facts "$D/$d")
+        [ "$out" = "$(printf '%s\n' "$out" | grep -E "^(${SLUG}(kit|diag)\.sh: ${l#*:} |exit 2\$)")" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 4 ]
+        ok $? "no tools/device.sh in ${d%%/*} (${l%%:*}): one line and exit 2 from each"
+    done
+done
 
 [ $fails = 0 ] && echo "kittest: PASS" || { echo "kittest: FAIL ($fails)"; exit 1; }
