@@ -61,7 +61,8 @@
  * section that was written wrongly, or an update interrupted at any point after 0x17 (USB unplugged,
  * power lost), leaves the box in its updater, where it can be reflashed over USB: the boot program
  * and its own USB firmware are below 0x4000, which the updater refuses to write. All of this is
- * according to the analysis of Rane's code, and untested: nobody working on this has had an SL 4.
+ * according to the analysis of Rane's code, and untested: no SL 4 has been updated with this tool. Only
+ * --check has been run on one (build/validate-20261215-153340).
  *
  * Transport. A running box is reached through the HAL driver's 'sl4h' passthrough
  * (tools/SL4Passthrough.h), so the driver must be installed and no other 'sl4h' client (sl4panel,

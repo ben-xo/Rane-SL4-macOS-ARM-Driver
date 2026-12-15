@@ -126,7 +126,7 @@ dispatcher `ARM 0x92d4(port)`; bootloader dispatcher `boot 0x18c0` (bootloader l
 | `0x00` | — | `CODE:0621` | — | — | ping: `[0]=00`, tag not copied |
 | `0x01` | `RH_get_firmware_version` (`SL4Api 0x2202`) | →ARM, 11 bytes (`CODE:073b`) | `0x92d4` | — | `[5]` major, `[6]` minor, `[7..10]` 32-bit BE build stamp. App: `01 02` + `4D 46 F2 AC` (word at `ARM 0x8800` = 2011-01-31; read). Bootloader answers the same layout from its own word |
 | `0x06` | — | `CODE:0629` | — | — | no-op, **no reply** |
-| `0x0a` | `RH_get_port_speed` (`0x1e8a`) | `CODE:062c` | — | — | `[5]` = FX2 IRAM `0x51`, the USB state (0/1/2 = unconfigured/full/high speed, inferred as SL 2/3; `0x51 == 2` drives FX2 P0.7, `CODE:196a`) |
+| `0x0a` | `RH_get_port_speed` (`0x1e8a`) | `CODE:062c` | — | — | `[5]` = FX2 IRAM `0x51`, the USB state (0/1/2 = unconfigured/full/high speed, inferred as SL 2/3, and 2 measured on a box; `0x51 == 2` drives FX2 P0.7, `CODE:196a`) |
 | `0x13` | `RH_is_boot_device` (`0x2e03`); SL4Api `HandleDeviceConnected` | `CODE:072a` | — | — | `[5]` = **0** always in the running FX2 image (read). Boot-mode image presumably answers non-zero (inferred) |
 | ⚠ `0x14` | `WriteFlashIfNecessary` (`0x62ea`) | `CODE:084e`: address `[8]` must be 32-aligned (else `0xFF`); if `[8] == 0xE0` →ARM 41 bytes, read 9; otherwise →ARM 41 bytes, **no reply** | not handled (`0xFF`) | `[5..8]` BE flash address, `[9..40]` 32 data bytes | bootloader only (`boot`): buffers 32 bytes; at block `0xE0` (end of a 256-byte page) programs the page (address ≥ `0x4000`) and replies `[0]=0x14` + `[1..4]` echo; `0xFE` on failure; `0xFD` if the other port owns the update |
 | `0x15` | `ReadFlashBlock` (`0x618c`) | `CODE:088f`: clamps `[9]` ≤ 54, →ARM 10 bytes, read `[9]+10` | not handled (`0xFF`) | `[5..8]` BE address (SL4Api adds `0x4000` to its offset), `[9]` length ≤ 54 | bootloader: `[5..8]` address, `[9]` length, `[10..]` data; only `0x4000 ≤ addr`, `addr+len ≤ 0x5000` (summary-table area), else `0xFE` |
@@ -197,8 +197,8 @@ as 3-byte messages (`ARM 0xa250`; read):
 - Note `0x60` = input P0.20 (On = high), sent on change (`0xaa50` end) and in the state dump. Read-only.
 - **No PHONO/CD report.** The application never sends any note other than `0x5C–0x60` and reads no
   other input that could be a switch (read: all `0xa108`/`0xa1ac` callers). The SL 4's PHONO/CD
-  switches are therefore not visible to software (inferred: purely analogue; on a box, no report of a type
-  the driver passes on follows a flip, open question 5). On the box they are a
+  switches are therefore not visible to software (inferred: purely analogue; on a box, no report of
+  any type follows a flip, open question 5). On the box they are a
   four-way DIP switch on the front panel, PHONO (up) or CD (= line, down) for each deck [measured: photos of one box]. The panel's phono
   sensitivity, MIDI, record and effects controls belong to the Sixty-Eight and are hidden for the SL 4
   (`pane hideControlsForSLx 0x353d`).
@@ -901,13 +901,16 @@ Every open question, with how a test run answers it, is in `docs/OPEN-QUESTIONS.
    reports the driver passes on** [measured, 2026-12-04, firmware 1.02, USB B, direct, 48 kHz, Serato DJ
    Pro 2.5.5 streaming]: the box sends no report the driver passes on when a deck's PHONO/CD switch
    moves (`sl4panel watch`: the state dump, then nothing while all four decks' switches were flipped).
-   Unknown report types are dropped before the queue, so a report of a new type isn't ruled out.
+   **No report of an unknown type either**, on one box [measured: the kit run `kit-20261208-192330`, Deck 1;
+   `validate-20261208-184746`, `validate-20261208-230647`, `validate-20261211-131157` and
+   `validate-20261215-153340`, Deck 2]: since 1.4.2 the driver logs a report of a type it doesn't know, and it
+   logged none through a flip there and back, which showed in the deck's input level in the Deck 2 runs.
 6. Does the box play USB audio with no `0x37` at all (expected: yes) and with `0x36` never sent?
    **Answered in part:** it plays with no `0x37` (the driver never sends it).
 7. Are the `0x40` confirmations really delivered to both computers, and does a thru change by one
    computer override the other's?
-8. Exact `0x0a` values, and whether `0x13` answers 1 in boot mode; what the boot-mode device looks like
-   (bcdDevice `0x9900` expected).
+8. Exact `0x0a` values (2 at high speed [measured: `kit-20261208-192330`]; the others not seen), and whether
+   `0x13` answers 1 in boot mode; what the boot-mode device looks like (bcdDevice `0x9900` expected).
 9. Timing: the FX2's ~3–4 ms holdoff between ARM-bound commands; whether rapid `0x41` bursts lose
    messages (the ARM ring is 256 bytes).
 10. Whether `0x36` is cleared on re-enumeration (FX2 bit `0x06`) so a host must resend it after every

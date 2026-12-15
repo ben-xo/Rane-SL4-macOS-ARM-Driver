@@ -43,11 +43,12 @@ For a test package with its own numeric version, pass it without changing `VERSI
 the installer's pages, and draws the installer's background. On macOS 27, `pkgbuild` prints "write: Permission
 denied" four times on every build, even for a one-file payload; it exits 0 and the package checks out, so the
 lines are harmless. `make package` then runs
-`tools/check-package.sh`, which checks the package and the zip (checks 1-9 and 11-14, in the list the SL
+`tools/check-package.sh`, which checks the package and the zip (checks 1-9 and 11-17, in the list the SL
 2, SL 3, SL 4 and Sixty-series drivers share: the payload against `Installer/package/payload.txt`, the
 versions, every binary's architectures, macOS and signature, the stub kext's version, the scripts, the
-tools and the zip, the installer's languages, `docs/LOCALISATION.md` section 6, hwtest's prompts and the
-one-line CHANGELOG) and prints PASS or FAIL for each. Among the language checks: that the English commands' ui-lang snippet speaks Spanish only when an
+tools and the zip, the installer's languages, `docs/LOCALISATION.md` section 6, hwtest's prompts, the
+one-line CHANGELOG, the retired phrases, the files the four drivers share, and line-number citations) and
+prints PASS or FAIL for each. Among the language checks: that the English commands' ui-lang snippet speaks Spanish only when an
 `Español/` command runs it, that every copy is the same and prints each message in both languages, and that
 `Diagnostic-Capture.command` is English only (check 8); that `README.txt` and `Español/LEEME.txt` each name the
 other and every command in its language (check 9); and that the zip is the download layout exactly (one

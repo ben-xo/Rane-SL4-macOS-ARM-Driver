@@ -375,11 +375,13 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
 16. **A stop can find all 192 transfers still queued after the second abort.** Open: what the driver logs to
    tell the two causes apart.
    - Symptom: a debug build's "DBG stop: 192 transfer(s) queued and not completed after the second abort",
-     every transfer of the stream (64 capture, 128 playback). Not seen on the SL 4: its debug build's 49
-     stops in 1.4.2's validation run each left 0 after the second abort (11 left 1 after the first)
-     [measured: `validate-20261208-230647`'s driver log]. Seen on the SL 3, whose stop path is the same:
-     once, at the end of dptest's loaded stream at 44.1 kHz; 1 of 212 stops in the SL 3's validation run,
-     and 1 of about 1,100 across the SL 2's, SL 3's and SL 4's runs. The SL 4's stop path has been the same
+     every transfer of the stream (64 capture, 128 playback). Seen on the SL 4 once, at the end of
+     dptest's loaded stream at 96 kHz: 192 after both aborts, neither logged as failed, and the last of them
+     completed 0.2 ms after the release; the run's other 99 stops left 0 after the second abort [measured:
+     `validate-20261211-131157`'s driver log, 13:15:06]. None in the 49 stops of `validate-20261208-230647`
+     or the 100 of `validate-20261215-153340` [measured: their driver logs]. Seen on the SL 3, whose stop
+     path is the same: once, at the end of dptest's loaded stream at 44.1 kHz; 1 of 212 stops in the SL 3's validation run,
+     and 1 of about 1,100 across the SL 2's, SL 3's and SL 4's runs before that SL 4 one. The SL 4's stop path has been the same
      since v1.4.2, which took the second abort (entry 15). The next stop counted 0, so the transfers did
      complete, later [measured: the SL 3's driver logs].
    - Cause, not yet known. Two candidates:
@@ -437,7 +439,11 @@ was checked later, at 48 and 96 kHz. Left to check on a box:
 
 1. **Whether the capture pad byte is 0.** **Answered:** yes.
    - [measured] Debug build, a tone on the loopback, firmware 1.02, port B through 2 USB hubs,
-     2026-12-03: 0 non-zero in 1,910,860 samples at 48 kHz and in 3,822,670 at 96 kHz.
+     2026-12-03: 0 non-zero in 1,910,860 samples at 48 kHz and in 3,822,670 at 96 kHz. Since then, 0 in
+     about 950 million more at 96 kHz, over four runs' debug passes: the driver logs of
+     `validate-20261208-184746`, `validate-20261208-230647`, `validate-20261211-131157` and
+     `validate-20261215-153340`. The last two runs' release passes, at both rates, logged no broken
+     assumption (below).
    - [read] The firmware can't show it. The SL 4's image has no DSP section, so the FPGA packs the AK4556
      codecs' samples, and its bitstream isn't decoded.
    - The early read relies on it (§2), and hwtest checks it in the debug build ("capture pad byte is 0").

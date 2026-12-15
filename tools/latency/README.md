@@ -106,7 +106,9 @@ Each tool takes the device, its channels and its rate once, at the start. `rtlat
 `meters`, `chtone` and `chrec` stop, saying so (exit status 3), if the device goes away (the SL 4 unplugged,
 the driver reloaded) or its rate changes while they run, rather than report what they measured after it:
 run the tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate
-change and stops only if the device goes away. This is built but [inferred]: it hasn't been seen on an SL 4.
+change and stops only if the device goes away. `chrec -` has been seen to run on through a rate change
+[measured: `validate-20261215-153340`, "thru held across a rate change"]. The stops are built but [inferred]:
+they haven't been seen on an SL 4.
 
 They also report as they go: their output is line-buffered, so a pipe gets each line as it's printed;
 `sinetest`, `rtlat`, `chrec` and `chtone` say how far they've got on stderr every 10 s in a terminal; and
@@ -143,8 +145,8 @@ Measured on an SL 4 (firmware 1.02, connected directly to an Apple Silicon Mac, 
 Aux), with the debug build:
 
 - `restartcheck.sh`: three streams, each with "(4/4 clicks)", then PASS. `startcheck`: "0 of 10".
-- `dptest.sh 30`: "0 glitches" idle and loaded, then PASS (measured under the earlier every-core load;
-  under `memload` it also prints the GB/s applied, not yet measured on an SL 4).
+- `dptest.sh 30`: "0 glitches" idle and loaded, then PASS (measured under the earlier every-core load,
+  and under `memload`, three times at 96 kHz on 2026-12-11: it applied about 253 GB/s, with 18 threads).
 - `DBG capture packet sizes`: 6 frames per microframe at 48 kHz and 12 at 96 kHz, with about one packet
   in 1200 samples one frame either side (0.4–0.5% of packets at 48 kHz, 0.9–1.1% at 96 kHz), and
   `not live: 0`.
