@@ -18,8 +18,8 @@ msg "   RANE SL4 DRIVER UNINSTALLER                            " \
     "   DESINSTALADOR DRIVER RANE SL4                          "
 echo "=========================================================="
 echo ""
-msg "This removes the SL4Device.driver driver, the installed firmware, SL4Api.framework, the SL 4 Control Panel app and the Terminal tools." \
-    "Se eliminarán el driver SL4Device.driver, el firmware instalado, SL4Api.framework, la app SL 4 Control Panel y las utilidades de Terminal."
+msg "This removes the SL4Device.driver driver, the firmware image on this Mac, SL4Api.framework, the SL 4 Control Panel app and the Terminal tools." \
+    "Se eliminarán el driver SL4Device.driver, la imagen de firmware de este Mac, SL4Api.framework, la app SL 4 Control Panel y las utilidades de Terminal."
 msg "(Approve it when macOS asks: with your Mac's password or Touch ID.)" \
     "(Apruébalo cuando macOS lo pida: con la contraseña de tu Mac o con Touch ID.)"
 echo ""
