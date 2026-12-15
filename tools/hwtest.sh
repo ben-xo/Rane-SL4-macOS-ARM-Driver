@@ -142,10 +142,11 @@ LOOP_GAIN_RANGE="-3 3"              # the gain through the loopback on CD, in dB
 # When the person is needed, with --loopback ("" = not yet timed): the minutes of automatic tests before the
 # steps at the box, in a release and a debug build; and how long the steps at the box take. Measured in
 # build/validate-20261211-131157 (SL 4, from 96 kHz, 2026-12-11), its hwtest on the release package: 2.4 min of
-# automatic tests, then 115 s from the first change made at the box to the end of the last step. Its debug
-# hwtest ran without the steps at the box, so the debug build's isn't timed.
+# automatic tests, then 115 s from the first change made at the box to the end of the last step. The debug
+# build's 5.8 min: the same run's debug hwtest, from its start (13:12:24) to the end of step 2 (13:18:10), the
+# automatic tests before the steps at the box (it ran without them).
 AT_BOX_AFTER_MIN_RELEASE=2.4
-AT_BOX_AFTER_MIN_DEBUG=""
+AT_BOX_AFTER_MIN_DEBUG=5.8
 AT_BOX_TAKES="115 s"
 # The progress labels' times, each "<N> s" or "<N> min", "" = not yet timed; those run at each rate are one
 # rate's. Measured in build/validate-20261211-131157's hwtest timings (SL 4, 2026-12-11): its debug pass at
