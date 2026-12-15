@@ -18,13 +18,14 @@ msg "   RANE SL4 DRIVER UNINSTALLER                            " \
     "   DESINSTALADOR DRIVER RANE SL4                          "
 echo "=========================================================="
 echo ""
-msg "This removes the SL4Device.driver driver, SL4Api.framework, the SL 4 Control Panel app and the Terminal tools." \
-    "Se eliminarán el driver SL4Device.driver, SL4Api.framework, la app SL 4 Control Panel y las utilidades de Terminal."
+msg "This removes the SL4Device.driver driver, the installed firmware, SL4Api.framework, the SL 4 Control Panel app and the Terminal tools." \
+    "Se eliminarán el driver SL4Device.driver, el firmware instalado, SL4Api.framework, la app SL 4 Control Panel y las utilidades de Terminal."
 msg "(Approve it when macOS asks: with your Mac's password or Touch ID.)" \
     "(Apruébalo cuando macOS lo pida: con la contraseña de tu Mac o con Touch ID.)"
 echo ""
 
 sudo rm -rf "/Library/Audio/Plug-Ins/HAL/SL4Device.driver"
+sudo rm -rf "/Library/Audio/Plug-Ins/HAL/SL4Device.firmware"
 sudo rm -rf "/Library/Frameworks/SL4Api.framework"
 sudo rm -rf "/Applications/SL 4 Control Panel.app"
 sudo rm -rf "/Library/PreferencePanes/SL 4 Audio Control Panel.prefPane"   # installed by earlier versions
