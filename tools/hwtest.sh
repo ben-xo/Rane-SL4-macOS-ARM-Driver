@@ -198,7 +198,8 @@ usb_socket() {
 # runs. Step 1 always runs.
 #
 # On the box alone: the USB socket on the box this Mac is on (USB A or USB B, from the box's 0x45 report), part of
-# "status": the status record is amended, or a FAIL "status" recorded if the box doesn't say.
+# "status": the status record is amended, or a FAIL "status" recorded if the box doesn't say. The summary's
+# configuration names it too.
 dev_box_tests() {
     local port i s n d
     port=$(field 'USB Port')
@@ -207,6 +208,7 @@ dev_box_tests() {
             IFS='|' read -r s n d <<< "${RESULTS[$i]}"
             [ "$n" = status ] && RESULTS[$i]="$s|$n|${d:+$d, }port $port"
         done
+        CONFIG=${CONFIG/, USB hubs/, USB port $port, USB hubs}
         echo "      status: this Mac on the SL 4's USB $port"
     else
         record FAIL "status" "the SL 4 doesn't say which of its USB sockets this Mac is on: '$port'"
