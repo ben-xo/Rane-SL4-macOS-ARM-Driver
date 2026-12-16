@@ -189,12 +189,16 @@ as 3-byte messages (`ARM 0xa250`; read):
 - **Power-up and automatic thru (read, `ARM 0xb7cc`, `0xaa50`):** at power-up all four thru are **on** if
   input P0.20 is high, **off** if low. While P0.20 is high and *neither* USB port is active (port state 0
   or 5), all four are forced **on** again (no `0x40` is sent for that). P0.20 is also reported as note
-  `0x60`, and its rising edge reloads the FPGA (`0x8414`). What P0.20 is wired to is unknown; by analogy
-  with the SL 2's note `0x60` (PC7) it is probably "audio/external power present" (inferred).
+  `0x60`, and its rising edge reloads the FPGA (`0x8414`). P0.20 follows the box's DC power supply: the
+  note comes on when a 7.5 V supply goes in (next section).
 
 ### Note `0x60`, PHONO/CD, other notes
 
 - Note `0x60` = input P0.20 (On = high), sent on change (`0xaa50` end) and in the state dump. Read-only.
+  It is the DC power supply: off from USB alone, and on, sent by the box itself, when a 7.5 V supply goes in
+  [measured: one box, `sl4panel watch`, 2026-12-16]. At first it came on for about half a second and dropped,
+  about every 6 s, then stayed on; the cause isn't known. Each time it comes on the box reloads its FPGA
+  [read], so audio may break up until it stays on [inferred].
 - **No PHONO/CD report.** The application never sends any note other than `0x5C–0x60` and reads no
   other input that could be a switch (read: all `0xa108`/`0xa1ac` callers). The SL 4's PHONO/CD
   switches are therefore not visible to software (inferred: purely analogue; on a box, no report of
@@ -890,8 +894,9 @@ Every open question, with how a test run answers it, is in `docs/OPEN-QUESTIONS.
 2. Which USB socket is port index 0 (`thisPort` 1)? **Answered:** the sockets are printed "USB A" and
    "USB B" [measured, Ben, 2026-12-04]; the one printed USB A is index 0 and the one printed USB B index 1
    (`0x45`, measured in each socket).
-3. What is **P0.20** / note `0x60` (external power? audio power?) and does thru really default to on with
-   it high and off with it low? (On a box powered from USB alone, with no DC supply: off.)
+3. What is **P0.20** / note `0x60`? **Answered:** the DC power supply (off from USB alone, on with a 7.5 V
+   supply in). Still open: does thru really default to on with it high and off with it low, and why did the
+   note drop out about every 6 s at first?
 4. Thru polarity on the real box: Note On `0x5C–0x5F` = analog thru (as Rane's panel labels it) and Note
    Off = USB? Which of the box's decks is which note, and which stereo pair of the 10 channels is
    the one without a thru (aux)? Channel order of the 10 channels is not in the code. **Answered:** Note
