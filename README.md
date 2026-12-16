@@ -6,9 +6,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/raw/main/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip"><strong>⬇️ DOWNLOAD INSTALLER (.ZIP)</strong></a>
+  <a href="https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/releases/latest/download/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip"><strong>⬇️ DOWNLOAD INSTALLER (.ZIP)</strong></a>
   &nbsp;|&nbsp;
-  <a href="https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/raw/main/Installer/RaneSL4-macOS-Universal.pkg"><strong>📦 DOWNLOAD .PKG DIRECTLY</strong></a>
+  <a href="https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/releases/latest/download/RaneSL4-macOS-Universal.pkg"><strong>📦 DOWNLOAD .PKG DIRECTLY</strong></a>
+  &nbsp;|&nbsp;
+  <a href="https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/releases"><strong>📋 ALL RELEASES &amp; CHANGES</strong></a>
   &nbsp;|&nbsp;
   <a href="#-español-instrucciones-en-español"><strong>🇪🇸 LEER EN ESPAÑOL</strong></a>
 </p>
@@ -42,7 +44,7 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 
 ### 🚀 Quick Installation (1-Click)
 
-1. [**Download `Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip`**](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/raw/main/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip) and unzip it on your Mac.
+1. [**Download `Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip`**](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/releases/latest/download/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip) and unzip it on your Mac.
 2. Open Terminal and clear macOS Gatekeeper quarantine on the downloaded folder (type `xattr -cr ` with a space at the end, drag the unzipped folder into Terminal, and press **Return**):
    ```bash
    xattr -cr ~/Downloads/Rane-SL4-Installer
@@ -96,7 +98,7 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 
 ### 🚀 Instalación Paso a Paso
 
-1. [**Descarga `Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip`**](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/raw/main/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip) y descomprímelo.
+1. [**Descarga `Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip`**](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/releases/latest/download/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip) y descomprímelo.
 2. Si macOS bloquea los archivos descargados de Internet, abre la app Terminal y escribe: `xattr -cr ` (con un espacio al final), arrastra la carpeta descomprimida dentro de la Terminal y pulsa **Retorno**.
 3. Abre la carpeta **`Español`**, dentro de **`Rane-SL4-Installer`**: `LEEME.txt` dice qué comando ejecutar. Haz doble clic en **`Instalar.command`** (o abre **`RaneSL4-macOS-Universal.pkg`**, en la carpeta de arriba), y apruébalo cuando macOS lo pida (con la contraseña de tu Mac o con Touch ID).
 

@@ -140,8 +140,8 @@ Check that what GitHub serves is what was committed:
     gh release download vX.Y.Z -R pepeleedj/Rane-SL4-macOS-ARM-Driver -D $D/check
     (cd $D/check && shasum -a 256 *)        # the same two lines as the notes'
 
-The README's download links point at the committed installers on `main` (`raw/main/<file>`), so they serve
-the new release as soon as its PR is merged; the file names must stay the same.
+The README's download links use `releases/latest/download/<file>`, so they serve the new release as soon as
+it is published; the file names must stay the same.
 
 ## 6. Install it
 
