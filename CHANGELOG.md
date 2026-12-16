@@ -84,6 +84,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `sl4panel stream` shows a NaN at an input wherever it is in a buffer; an ordinary sample after it, in the buffer or on the pair's other channel, hid it, so `make hwtest`'s "input peaks" could pass with a NaN at an input. `make paneltest` checks it with no box (found by the SL 3).
 - `make package` (check-package, check 2) names an Api framework that is missing from the package, instead of stopping there with no message (found by the SL 3).
 - `Uninstall.command` also removes the firmware image that `tools/firmware/sl4-firmware-install.sh` puts on this Mac (`/Library/Audio/Plug-Ins/HAL/SL4Device.firmware`), and says so, as the SL 2's does; it left them behind.
+- `Uninstall.command` also removes macOS's record that the package is installed.
 
 ## [1.4.2] — 2026-12-08
 
