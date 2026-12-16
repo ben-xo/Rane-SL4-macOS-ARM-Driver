@@ -44,7 +44,7 @@ it plays a loud tone, restarts the Mac's audio and asks you to sleep the Mac. <!
 2. In your own Terminal window, run `make validate` and follow its prompts.
 3. Send the summary: everything from `== validate summary` to the end. Put it in
    [an issue](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues/new/choose) (SL 4 test report), or in the pull request
-   you're testing. Read it first: its paths can show your Mac's user name. <!-- per-device: the link and the form -->
+   you're testing. <!-- per-device: the link and the form -->
 4. The run leaves this checkout's driver installed. To go back to the release, see section 3.
 
 That's all. SKIP is normal, and a time marked "not yet timed" or different from the expected one is for the
