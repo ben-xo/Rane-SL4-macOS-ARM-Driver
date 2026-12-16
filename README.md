@@ -33,7 +33,7 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 **This project brings the Rane SL 4 to Apple Silicon Macs (M1, M2, M3, M4 — Base, Pro, Max, Ultra) and modern macOS (Monterey, Ventura, Sonoma, Sequoia, and newer):**
 
 * ✅ **Designed for Serato DJ Pro 2.5.5.** Serato DJ Pro 2.5.5 is the last official version to support the SL 4. It unlocks 4-deck DVS `ABS` / `REL` / `INT` modes, `THRU` per deck, and the USB A / USB B port status through a replacement `SL4Api.framework`.
-* ✅ **NO SIP Disable Required. No restart needed.** Runs 100% in user space via Apple's `AudioServerPlugIn` (CoreAudio HAL) and `IOUSBHost` frameworks.
+* ✅ **NO SIP Disable Required. No restart needed, except on an Intel Mac that had Rane's original driver loaded.** Runs 100% in user space via Apple's `AudioServerPlugIn` (CoreAudio HAL) and `IOUSBHost` frameworks.
 * ✅ **Includes the SL 4 Control Panel app** (in Applications, macOS 12+) and a terminal control utility (`sl4panel`): **Thru** per deck (decks 1–4), level meters, output volume, the sample rate, which USB port (A or B) the Mac is on and whether a computer is on the other, and the firmware version.
 * ✅ **Works as a 10-In / 10-Out (24-bit) CoreAudio Soundcard** in **Mixxx, Traktor, Ableton Live, Rekordbox, Logic Pro**, and system-wide macOS audio.
 * ✅ **48 kHz or 96 kHz, chosen on the SL 4 itself** (its SAMPLE RATE switch, on the back): the driver follows it (the SL 4 has no 44.1 kHz, and no computer can change its rate). Serato DJ Pro 2.5.5 should follow a change while it runs and show its sample-rate message; if it doesn't, restart it.
@@ -51,7 +51,7 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
    ```
 3. Open the **`Rane-SL4-Installer`** folder: `README.txt` says which command to run. Double-click **`Install.command`** (or **`RaneSL4-macOS-Universal.pkg`**). If macOS blocks it, `README.txt` ("IF MACOS BLOCKS IT") has the steps.
 4. Approve it when macOS asks (with your Mac's password or Touch ID).
-5. **Done!** The audio engine (coreaudiod) restarts by itself. No restart needed. Plug in your Rane SL 4 via USB A or USB B.
+5. **Done!** The audio engine (coreaudiod) restarts by itself. No restart needed, except on an Intel Mac that had Rane's original driver loaded. Plug in your Rane SL 4 via USB A or USB B.
 
 #### Audio channels (10 in / 10 out, 24-bit, 48 / 96 kHz)
 * **Channels 1–2:** Deck 1 · **3–4:** Deck 2 · **5–6:** Deck 3 · **7–8:** Deck 4 · **9–10:** Aux
@@ -87,7 +87,7 @@ Four separate projects, one per family of Rane hardware: install the one for you
 Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los nuevos sistemas macOS, las míticas tarjetas **Rane SL 4** quedaron sin soporte oficial porque el driver original de Rane dependía de una extensión de kernel antigua (`SL4.10.9.kext`) para procesadores Intel.
 
 * ✅ **Compatible con Serato DJ Pro 2.5.5.** Serato DJ Pro 2.5.5 es la última versión oficial compatible con la SL 4. Activa los 4 platos en modo DVS `ABS` / `REL` / `INT`, `THRU` por plato y el estado de los puertos USB A/B, mediante un `SL4Api.framework` de reemplazo.
-* ✅ **SIN desactivar la seguridad del Mac (SIP). No hace falta reiniciar el Mac.** Todo funciona en espacio de usuario (plugin HAL de CoreAudio `SL4Device.driver` sobre `IOUSBHost`).
+* ✅ **SIN desactivar la seguridad del Mac (SIP). No hace falta reiniciar el Mac, salvo en un Mac Intel que tuviera cargado el driver original de Rane.** Todo funciona en espacio de usuario (plugin HAL de CoreAudio `SL4Device.driver` sobre `IOUSBHost`).
 * ✅ **Incluye la app SL 4 Control Panel** (en Aplicaciones, macOS 12+) y la utilidad `sl4panel`: **Thru** por plato (1–4), medidores, volumen de salida, frecuencia de muestreo, puerto USB (A o B) y el estado del otro puerto, y la versión del firmware.
 * ✅ **Tarjeta de sonido de 10 Entradas y 10 Salidas (24-bit)** en **Ableton Live, Traktor, Mixxx, Rekordbox, Logic Pro** y el audio general de macOS.
 * ✅ **48 kHz o 96 kHz, elegido en la propia SL 4** (su interruptor SAMPLE RATE, en la parte trasera): el driver la sigue (la SL 4 no tiene 44.1 kHz y ningún ordenador puede cambiarla). Si Serato DJ Pro 2.5.5 está abierto al cambiarla, debería seguir el cambio y mostrar su aviso de frecuencia de muestreo; si no lo hace, reinícialo.
