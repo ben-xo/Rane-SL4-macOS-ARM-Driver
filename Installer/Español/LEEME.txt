@@ -136,6 +136,8 @@ OPCIÓN B (Con el asistente gráfico RaneSL4-macOS-Universal.pkg):
   (con un espacio al final), arrastra la carpeta Rane-SL4-Installer dentro
   de la Terminal y pulsa Retorno. Luego abre "Instalar.command" o el ".pkg".
 
+Para desinstalarlo: haz doble clic en "Desinstalar.command", en esta carpeta.
+
 
 4. USO CON SERATO DJ PRO 2.5.5
 ------------------------------
