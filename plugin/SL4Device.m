@@ -565,8 +565,8 @@ static void hid_read(void) {
                         ST_LOCK(); g_st.note60 = on; ST_UNLOCK();
                     } else if (!(g_unknown_notes[note >> 5] & 1u << (note & 31))) {
                         g_unknown_notes[note >> 5] |= 1u << (note & 31);
-                        LOG("The box sent a note the driver doesn't know: %02x %02x %02x "
-                            "(passed on to clients; logged once a note)", st, note, b[6 + i + 2]);
+                        LOG("The box sent a note the driver doesn't know: 0x%02x (%02x %02x %02x, "
+                            "passed on to clients; logged once a connection)", note, st, note, b[6 + i + 2]);
                     }
                 }
                 unsol_push(b);
