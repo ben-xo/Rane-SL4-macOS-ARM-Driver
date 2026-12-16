@@ -85,9 +85,8 @@ fewest physical steps:
    (SAMPLE RATE, AUX, USB B). The summary at the end gives the counts, each failure with its reason, what
    wasn't tested and why, and the test configuration (box, firmware, rate, link, hubs, build,
    macOS).
-   After Deck 2's PHONO / CD flip, any report from the box of a type the driver doesn't know, during the
-   flip and over the whole run, fails "no unknown reports from the box" (`docs/OPEN-QUESTIONS.md`, BOX-02): none
-   has been seen, so one is something to look at. Without the flip it's a SKIP.
+   Last, anything the box sent that the driver doesn't know, since the driver started, fails "no unknown reports
+   from the box" (`docs/OPEN-QUESTIONS.md`, BOX-02): none has been seen, so one is something to look at.
 
 `make validate` (`tools/validate.sh`) runs hwtest as part of a whole validation pass in one window: the
 debug build and the release package installed in turn, the driver's log captured, and one summary.

@@ -438,6 +438,17 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - Test: `make plugin` before and after gives the same file, byte for byte. On an SL 4, 280 streams of the stress
      test counted 0 failed of 2,832,576 packets [measured: the same run].
 
+18. **A note from the box that the driver doesn't know left no trace.**
+    - Symptom: none seen, which is the fault. Firmware 1.02 sends only the five notes the driver knows [read], but one
+      from other firmware, or from a fault, would have gone unnoticed.
+    - Cause: `hid_read` logged a report of an unknown type (from 1.4.2), but passed over an unknown note in a `0x40`
+      report, a type it does know.
+    - Fix: each such note is logged once a connection, in every build. Clients still get every note. The code runs only
+      when the box sends a report, so the audio path is as it was: in the release build only `hid_read`'s completion
+      and `usb_open_hid` have different instructions [measured: both slices' disassembly, before and after].
+    - Test: `make reporttest` (`tools/test-reports.m`, the driver's own source on a stand-in for the box). hwtest's "no
+      unknown reports from the box" fails on any since the driver started. Not run on a box.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the

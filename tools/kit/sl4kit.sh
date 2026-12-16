@@ -78,8 +78,8 @@ device_guided() {
             "Baja ese canal del mezclador y mueve el interruptor PHONO / CD del Deck 1 y vuelve a ponerlo. Escribe s cuando lo hayas hecho, o n para saltar."
         if [ "$ANSWER" = yes ]; then
             sleep 1
-            new=$(log_since "$t0" "type the driver doesn't know" | tr '\n' ' ')
-            record DONE guided.phonocd BOX-02 "flipped; reports of an unknown type: ${new:-none}"
+            new=$(log_since "$t0" "the driver doesn't know: " | tr '\n' ' ')
+            record DONE guided.phonocd BOX-02 "flipped; what the box sent that the driver doesn't know: ${new:-none}"
         else
             record SKIP guided.phonocd BOX-02 "not flipped"
         fi

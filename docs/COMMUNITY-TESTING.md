@@ -104,7 +104,8 @@ names, or network details. Read the files before you attach them: they are plain
   the summary, and the question moves to "Answered" there. One tester's answer settles a question about their
   box; "every box" questions (USB-04, FMT-01, FW-01) need several.
 - BOX-02 needs the driver line "The box sent a report of a type the driver doesn't know", which only a driver
-  of 1.4.2 or later logs: check the driver's version in the summary before reading "none" as an answer.
+  of 1.4.2 or later logs: check the driver's version in the summary before reading "none" as an answer. 1.4.2
+  itself doesn't log an unknown note.
 - **macOS blocks the first command a tester opens**, because the download isn't notarized. Unzipping a
   downloaded zip passes its quarantine to every file in it, and Gatekeeper rejects each command ("no usable
   signature") and the pkg [measured: a quarantined copy of the SL 4 zip, `ditto -x -k`, `spctl -a`, macOS 27.0.1].
