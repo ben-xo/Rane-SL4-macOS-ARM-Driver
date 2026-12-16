@@ -7,7 +7,7 @@
 //   'sl4q'  the box's unsolicited reports queued for this app (64 bytes each, oldest first)
 //   'sl4m'  the peak level of each input and output channel since the last read
 //   'sl4i'  the input safety offset setting, in microseconds (set with nothing streaming)
-// and the device's standard output volumes (the master and each of the ten channels).
+// and the device's standard output volume and mute.
 // The SL 4's PHONO/CD switches are not reported to the computer, so the panel doesn't show them.
 // Built by tools/controlpanel/build-app.sh (make controlpanel).
 
@@ -60,9 +60,8 @@ enum SL4Driver {
     static let propInSafety = fourCC("sl4i")
 
     static func address(_ selector: AudioObjectPropertySelector,
-                        _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
-                        _ element: AudioObjectPropertyElement = kAudioObjectPropertyElementMain) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element)
+                        _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
     /// The SL 4's CoreAudio device, listed by the driver while a box is attached.
@@ -179,11 +178,10 @@ enum SL4Driver {
         return peaks
     }
 
-    /// An output volume as a slider position (0...1) and in dB, or nil if there is none: element 0 is the
-    /// master, 1-10 the channels.
-    static func volume(_ dev: AudioObjectID, element: UInt32 = 0) -> (scalar: Float, db: Float)? {
-        var scalarAddr = address(kAudioDevicePropertyVolumeScalar, kAudioObjectPropertyScopeOutput, element)
-        var dbAddr = address(kAudioDevicePropertyVolumeDecibels, kAudioObjectPropertyScopeOutput, element)
+    /// The main output volume as a slider position (0...1) and in dB, or nil if there is none.
+    static func volume(_ dev: AudioObjectID) -> (scalar: Float, db: Float)? {
+        var scalarAddr = address(kAudioDevicePropertyVolumeScalar, kAudioObjectPropertyScopeOutput)
+        var dbAddr = address(kAudioDevicePropertyVolumeDecibels, kAudioObjectPropertyScopeOutput)
         var scalar: Float32 = 0, db: Float32 = 0
         var size = UInt32(MemoryLayout<Float32>.size)
         guard AudioObjectGetPropertyData(dev, &scalarAddr, 0, nil, &size, &scalar) == noErr,
@@ -191,8 +189,8 @@ enum SL4Driver {
         return (scalar, db)
     }
 
-    static func setVolume(_ dev: AudioObjectID, _ scalar: Float, element: UInt32 = 0) {
-        var addr = address(kAudioDevicePropertyVolumeScalar, kAudioObjectPropertyScopeOutput, element)
+    static func setVolume(_ dev: AudioObjectID, _ scalar: Float) {
+        var addr = address(kAudioDevicePropertyVolumeScalar, kAudioObjectPropertyScopeOutput)
         var value = Float32(scalar)
         AudioObjectSetPropertyData(dev, &addr, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
     }
@@ -213,6 +211,9 @@ enum SL4Driver {
 
     /// System Settings' Sound pane, where the SL 4 can be chosen as the input device.
     static let soundSettings = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension")
+
+    /// Audio MIDI Setup, where each output channel's volume is set.
+    static let audioMIDISetup = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.audio.AudioMIDISetup")
 
     /// Set the input safety offset (microseconds). The driver takes it only with nothing streaming,
     /// then has CoreAudio set the device up again with it, which takes about half a second.
@@ -263,7 +264,6 @@ struct BoxState: Equatable {
     var outputLatencyMs: Double
     var inputLatencyMs: Double
     var volume: Volume?      // the master output volume; nil if none
-    var channelVolumes: [Volume?]   // outputs 1-10; nil where there is none
     struct Volume: Equatable {
         let scalar: Float    // as a slider position, 0...1
         let db: Float
@@ -418,9 +418,6 @@ final class PanelModel: ObservableObject {
             outputLatencyMs: Double(SL4Driver.latencyFrames(dev, kAudioObjectPropertyScopeOutput)) * 1000 / rate,
             inputLatencyMs: Double(SL4Driver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,
             volume: volume.map { BoxState.Volume(scalar: $0.scalar, db: $0.db) },
-            channelVolumes: (1...UInt32(SL4Driver.channels)).map { element in
-                SL4Driver.volume(dev, element: element).map { BoxState.Volume(scalar: $0.scalar, db: $0.db) }
-            },
             muted: SL4Driver.muted(dev),
             input: s.in_safety_us == 0 ? nil : BoxState.InputHealth(
                 safetyUs: Int(s.in_safety_us), earlyRead: s.early_read,
@@ -434,13 +431,6 @@ final class PanelModel: ObservableObject {
         guard let dev = device else { return }
         SL4Driver.setVolume(dev, scalar)
         if scalar > 0, muted { SL4Driver.setMuted(dev, false) }
-    }
-
-    /// Set one output channel's volume (channel 1-10), then show it.
-    func setChannelVolume(_ channel: Int, _ scalar: Float) {
-        guard let dev = device else { return }
-        SL4Driver.setVolume(dev, scalar, element: UInt32(channel))
-        refresh()
     }
 
     func setMuted(_ muted: Bool) {
@@ -753,6 +743,16 @@ struct PanelView: View {
         return w
     }
 
+    /// The Outputs footer, with "Audio MIDI Setup" a link that opens it (plain text if it can't be found).
+    private var outputsFooter: AttributedString {
+        var text = AttributedString("The volume applies to everything the SL 4 plays, Serato's decks included, like the volume keys. Set each output channel's own volume in ")
+        var app = AttributedString("Audio MIDI Setup")
+        if let url = SL4Driver.audioMIDISetup { app.link = url }
+        text.append(app)
+        text.append(AttributedString("."))
+        return text
+    }
+
     /// Over the input meters while no app is using the SL 4: there is nothing to measure then (the decks are
     /// on thru and the box sends no audio), so say how to make them move, with "Sound Settings" a link to it.
     private var inputsIdleNote: AttributedString {
@@ -763,7 +763,7 @@ struct PanelView: View {
         return text
     }
 
-    /// The right column: any warnings, the input and output levels, and the output volumes.
+    /// The right column: any warnings, the input and output levels, and the output volume.
     @ViewBuilder
     private func levelSections(_ box: BoxState) -> some View {
         let warnings = (model.notice.map { [$0] } ?? []) + Self.warnings(box)
@@ -816,36 +816,20 @@ struct PanelView: View {
                 Toggle("Mute", isOn: Binding(get: { muted }, set: { model.setMuted($0) }))
             }
             PairMeters(meters: model.meters, first: SL4Driver.channels)
-            if box.channelVolumes.contains(where: { $0 != nil }) {
-                DisclosureGroup("Channel volumes") {
-                    ForEach(0..<SL4Driver.channels, id: \.self) { ch in
-                        if let volume = box.channelVolumes[ch] {
-                            LabeledRow(Self.channelName(ch)) {
-                                HStack {
-                                    Slider(value: Binding(get: { volume.scalar },
-                                                          set: { model.setChannelVolume(ch + 1, $0) }), in: 0...1)
-                                    Text(Self.dbText(volume))
-                                        .monospacedDigit()
-                                        .frame(width: 52, alignment: .trailing)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         } header: {
             Text("Outputs")
         } footer: {
-            Text("The volume applies to everything the SL 4 plays, Serato's decks included, like the volume keys. Each channel's own volume is set under Channel volumes (or in Audio MIDI Setup).")
+            Text(outputsFooter)
                 .foregroundStyle(.secondary)
+                // The link is the app's bundle: launch it (the default handler does nothing with an .app).
+                .environment(\.openURL, OpenURLAction { url in
+                    guard url.pathExtension == "app" else { return .systemAction }
+                    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                    return .handled
+                })
         }
     }
 
-    /// An output channel (0-9) by its pair and side, e.g. "Deck 1 L (1)".
-    static func channelName(_ ch: Int) -> String {
-        let pair = ch / 2 < 4 ? "Deck \(ch / 2 + 1)" : "Aux"
-        return "\(pair) \(ch % 2 == 0 ? "L" : "R") (\(ch + 1))"
-    }
     static func dbText(_ volume: BoxState.Volume) -> String {
         volume.scalar <= 0 ? "Off" : String(format: "%.0f dB", volume.db)
     }
