@@ -188,8 +188,8 @@ and 6. Which tests each kind of change needs:
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
 - Flasher changes: `make flashargstest` (sl4flash's argument rules, on a build that stops after parsing
   them: it reads no image and touches no device, so it's safe with a box attached).
-- Audio changes: a loopback cable from Deck 1 Out L to Deck 1 In L (channel 1), with deck 1's input
-  PHONO/CD switch on CD (PHONO's preamp clips the test
+- Audio changes: a stereo loopback cable from Deck 1's output to Deck 1's input, with Deck 1's
+  PHONO / CD switch on CD (PHONO's preamp clips the test
   tones). Test at both of the box's rates, 48 and 96 kHz (set on the box). Then `tools/latency/dptest.sh` and
   `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have changed. Use the debug
   hooks (`sl4dbg stall`, `sl4dbg errpkts`) to reproduce stalls and errors instead of waiting for them.
