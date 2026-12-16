@@ -67,6 +67,10 @@ kittest:
 mixtest:
 	@T=$$(mktemp -d) && $(CC) -O2 -Wall -Werror -Iplugin tools/test-mix.c -o $$T/test-mix && $$T/test-mix; rc=$$?; rm -rf $$T; exit $$rc
 
+# controlpaneltest: the control panel's "On External Power" row, on a stand-in driver (tools/controlpanel/test-control-panel.sh)
+controlpaneltest:
+	tools/controlpanel/test-control-panel.sh
+
 # paneltest: `sl4panel stream` shows a NaN at an input wherever it is in a buffer (hwtest's "input peaks" relies on
 # it), on the panel's own code with CoreAudio's calls replaced: no box needed (tools/test-panel-peaks.m)
 paneltest:
@@ -122,4 +126,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash flashargstest mixtest paneltest controlpanel package apitest latency hwtest validate validate-together clean kittest
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash flashargstest mixtest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest
