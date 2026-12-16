@@ -600,10 +600,10 @@ struct PanelView: View {
                         text: "Install the Rane SL 4 driver package, then open this app again.")
             case .noBox:
                 Message(symbol: "cable.connector", title: "No SL 4 connected",
-                        text: "Connect the SL 4 by USB, directly or through a single hub.")
+                        text: "Connect the SL 4 by USB.")
             case .bootloader:
-                Message(symbol: "exclamationmark.triangle", title: "The SL 4 is in its firmware updater",
-                        text: "The box started in its firmware updater and passes no audio until its firmware is written again.")
+                Message(symbol: "exclamationmark.triangle", title: "The SL 4's firmware isn't running",
+                        text: "It passes no audio until its firmware is restored.")
             case .connected(let box):
                 connected(box)
             }
@@ -702,13 +702,13 @@ struct PanelView: View {
         }
         Section {
             ForEach(0..<SL4Driver.decks, id: \.self) { deck in
-                Toggle("Deck \(deck + 1) analog thru", isOn: Binding(get: { box.thru[deck] },
+                Toggle("Deck \(deck + 1) analogue thru", isOn: Binding(get: { box.thru[deck] },
                                                                      set: { model.setThru(deck: deck, on: $0) }))
             }
         } header: {
             Text("Decks")
         } footer: {
-            Text("Thru sends a deck's input straight to its outputs. An app playing through the SL 4 switches the decks to USB when it starts, and back to thru when it stops. Aux has no thru. The PHONO / CD switches on the box are not reported to the computer.")
+            Text("Thru sends a deck's input straight to its outputs. An app playing through the SL 4 switches every deck to USB when it starts, and back to thru when it stops. Aux has no thru. The PHONO / CD switches on the box are not reported to the computer.")
                 .foregroundStyle(.secondary)
         }
     }
