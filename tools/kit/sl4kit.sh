@@ -58,11 +58,12 @@ box_rate() { field 'Box Rate' | grep -oE '^[0-9]+'; }
 rate_is_not() { local r; r=$(box_rate); [ -n "$r" ] && [ "$r" != "$1" ]; }
 rate_is() { [ "$(box_rate)" = "$1" ]; }
 port_is() { [ "$(field 'USB Port')" = "$1" ]; }
-# The box's own automatic checks, after auto.usb: its status, its USB port and the state dump's note 0x60.
+# The box's own automatic checks, after auto.usb: its status, its USB port and its power supply (note 0x60).
 device_auto() {
     CFG_FW=$(field 'Firmware Ver'); CFG_PORT=$(field 'USB Port'); CFG_RATE=$(box_rate); CFG_HUBS=$(field 'USB Hubs' | awk '{ print $1 }')
-    N60=$(field 'Note 0x60')
-    record DONE auto.status "FW-01 USB-01 BOX-01" "firmware ${CFG_FW:-not known}, USB port ${CFG_PORT:-not known}, note 0x60 ${N60:-not known}, rate ${CFG_RATE:-not known} Hz"
+    # The panel's "Ext. Power" line; "Note 0x60", on or off, from a panel before it.
+    POWER=$(field 'Ext\. Power'); [ -n "$POWER" ] || case $(field 'Note 0x60') in on) POWER=yes ;; off) POWER=no ;; esac
+    record DONE auto.status "FW-01 USB-01 BOX-01" "firmware ${CFG_FW:-not known}, USB port ${CFG_PORT:-not known}, on external power ${POWER:-not known}, rate ${CFG_RATE:-not known} Hz"
 }
 # The box's own guided steps, after the tone and before the Serato step: a PHONO / CD flip (BOX-02, straight
 # after the tone, whose channel it turns down), the USB socket (USB-01) and the power supply (BOX-01).
@@ -95,7 +96,7 @@ device_guided() {
     if left_out listening; then record SKIP guided.power BOX-01 "left out: validate has its own step for it"; return; fi
     ask guided.power "Is a power supply plugged into the SL 4? Type y or n." \
         "¿Hay una fuente de alimentación enchufada a la SL 4? Escribe s o n."
-    case "$ANSWER" in yes | no) record DONE guided.power BOX-01 "power supply: $ANSWER; note 0x60 ${N60:-not known}" ;;
+    case "$ANSWER" in yes | no) record DONE guided.power BOX-01 "power supply: $ANSWER; the box reports ${POWER:-not known}" ;;
         *) record SKIP guided.power BOX-01 "no answer" ;; esac
 }
 # The Serato step (SERATO-01): the shared step opens Serato DJ Pro 2.5.5; serato_check then asks what this box

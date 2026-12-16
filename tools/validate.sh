@@ -63,10 +63,6 @@ RUN_MIN=12.8
 RTLAT_ARGS=($SL_LOOP_CH $SL_LOOP_CH 20 64)   # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="48000:8.9"                        # the round trip measured before at that buffer, at each rate: "<Hz>:<ms> ..."
                                              # (Deck 1; 96 kHz was measured on AUX only, so it isn't given)
-# What the box reports for its power supply: input P0.20, note 0x60, "on" or "off" (docs/OPEN-QUESTIONS.md, BOX-01).
-# watch asks the box, then prints its reports for a second: "on" if the note was on at any time in it, as it can come
-# on for only about half a second at a time just after the supply goes in. Nothing if the box doesn't say.
-POWER_READ="./sl4panel watch 1 | grep -oE 'note 60 (on|off)' | cut -d' ' -f3 | sort -r | head -1"
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 4)
 EXTRA_CHECKS=()                              # commands, after the debug hwtest (none for the SL 4: its chrec check is
                                              # hwtest's "channels")
@@ -475,11 +471,12 @@ check_kit() {
         sleep 1; w=$((w + 1)); [ $w -ge 1800 ] && { nobody_there && echo "not run: nobody at the $UNIT" || echo "not run: no results on the Desktop within 1800 s"; gone_away; return 2; }
     done
 }
-# What the box reports for its power supply (POWER_READ, the device block's command), without it, with it and
+# What the box reports for its power supply (the panel's status, "Ext. Power : yes" or "no"), without it, with it and
 # without it again. The readings are a measurement, so only a box that doesn't work after a change fails. A
 # reading that never changes is an answer too, but only where the person types y: the supply is in, or out. Return
 # alone leaves the step out, so a supply nobody has can't count as tested.
-power_read() { bash -c "$POWER_READ" 2>/dev/null | tail -1; }
+# 1 and 0 are yes and no from an SL 3's older panel. Nothing where the panel has no such line, or the box didn't say.
+power_read() { panel_field 'Ext\. Power' | sed -nE 's/^(yes|1)$/yes/p; s/^(no|0)$/no/p'; }
 # power_change <id> <instruction> <reading before> [<reading without the supply>]: 0 done, 2 left out or not seen.
 # CHANGED is the reading that ended it ("" where y did), LATE one that came only now; LEFT_USB=1 if the box went. With
 # the fourth, the supply is being unplugged: only its return to that reading says so. Another one is the supply's going
@@ -501,14 +498,14 @@ power_change() {
             return 0
         fi
         [ "$1" = power.plug ] && { typed "" || skipped; } && return 2
-        sleep 1
+        sleep 0.2      # a supply that comes and goes can be on for only half a second
     done
     return 2
 }
 box_streams() { "$B/chrec" "$DEV" 2 - 2>/dev/null | grep -qE '^captured [1-9][0-9]* frames'; }
 check_power() {
     local r0 r1 r2 said bad="" LEFT_USB=0 CHANGED LATE
-    [ -n "${POWER_READ:-}" ] || { echo "not run: the device block sets no POWER_READ"; return 2; }
+    "$PANEL" status 2>/dev/null | grep -q '^  Ext\. Power ' || { echo "not run: ${PANEL#./} has no line for a power supply"; return 2; }
     without power && { echo "not run: no power supply"; return 2; }
     nobody_there && { echo "not run: nobody at the $UNIT"; return 2; }
     r0=$(power_read); r0=${r0:-nothing}
