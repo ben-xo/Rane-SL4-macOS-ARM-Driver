@@ -519,6 +519,8 @@ static IOReturn g_hid_read_err;   /* the last HID read error logged, so a repeat
    is logged once (docs/OPEN-QUESTIONS.md, BOX-02). Set in hid_read's completions; cleared by usb_open_hid
    before it queues the new pipe's first read. */
 static uint32_t g_unknown_reports[8];
+/* The same for the notes it doesn't know in a SL4_REPORT_HIDI report, a type it does know. */
+static uint32_t g_unknown_notes[8];
 /* Queue the next read after ms, if the pipe is still the one it was for (not closed or replaced). */
 static void hid_read_later(IOUSBHostPipe *pipe, int ms) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)ms * NSEC_PER_MSEC), g_q, ^{
@@ -561,6 +563,10 @@ static void hid_read(void) {
                         atomic_fetch_add(&g_thru_reports, 1);
                     } else if (note == SL4_NOTE_P020) {
                         ST_LOCK(); g_st.note60 = on; ST_UNLOCK();
+                    } else if (!(g_unknown_notes[note >> 5] & 1u << (note & 31))) {
+                        g_unknown_notes[note >> 5] |= 1u << (note & 31);
+                        LOG("The box sent a note the driver doesn't know: %02x %02x %02x "
+                            "(passed on to clients; logged once a note)", st, note, b[6 + i + 2]);
                     }
                 }
                 unsol_push(b);
@@ -2027,6 +2033,7 @@ static bool usb_open_hid(bool idle_routing, bool *routed) {
     g_hbuf_out = out;
     pthread_mutex_unlock(&g_hout_mtx);
     memset(g_unknown_reports, 0, sizeof g_unknown_reports);   /* no read is queued on the new pipe yet */
+    memset(g_unknown_notes, 0, sizeof g_unknown_notes);
     hid_read();
     if (idle_routing) {
         set_idle_routing();
