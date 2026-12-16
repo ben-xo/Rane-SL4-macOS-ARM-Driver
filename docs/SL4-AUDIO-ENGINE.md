@@ -13,8 +13,8 @@ SL 4's protocol is in `docs/SL4-COMMANDS.md`.
 
 > **Fixing a playback or capture bug? Start here.**
 > 1. Build and install a debug driver: `make install DEBUG=1`, and the test tools: `make latency`.
-> 2. Connect a loopback cable from Deck 1 Out L to Deck 1 In L (channel 1), with deck 1's input switch on
->    LINE (`tools/latency/README.md`).
+> 2. Connect a stereo loopback cable from Deck 1's output to Deck 1's input, with Deck 1's PHONO / CD switch on
+>    CD (`tools/latency/README.md`).
 > 3. Run `tools/latency/restartcheck.sh` and `tools/latency/dptest.sh 60`. Both print PASS or FAIL.
 > 4. Reproduce stalls and errors on demand with `tools/latency/bin/sl4dbg` (stall the USB queue, error capture
 >    packets), and read the driver's log with `tools/latency/logq.sh`.

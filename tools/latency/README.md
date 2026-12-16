@@ -34,8 +34,9 @@ adapting for another driver.
 ## Setup
 
 1. Build the tools: `make latency` (into `tools/latency/bin/`).
-2. Connect a **loopback cable** from Deck 1 Out L to Deck 1 In L: channel 1. Use nothing else on that
-   output: the tools send clicks and a loud tone into it.
+2. Connect a **stereo loopback cable** (a red and white pair) from Deck 1's output to Deck 1's input, L to L and R to R.
+   Use nothing else on that output: the tools send clicks and loud tones into it. One channel is enough for every tool
+   but `chancheck`, which hwtest runs once to check both.
 3. Set Deck 1's PHONO/CD switch, on the front of the SL 4, to **CD**. A line-level signal into the phono
    preamp clips, and the glitch test then reports a glitch at its first analysed sample. The SL 4 does
    not report its PHONO/CD switches, so no tool can check this: look at the switch. (Aux has no such
@@ -62,8 +63,9 @@ fewest physical steps:
    and a capture stream delivers (10 in, 10 out), switching decks 1-4 to USB audio and back to thru, the decks held on USB audio across
    a stream restart, the input safety offset setting, and the early capture read working;
 2. with `ARGS="--loopback"`, which says the loopback cable is in (the tests play clicks and a loud tone
-   into Deck 1 Out L): the loopback's gain (a tone through the cable, read on the driver's meters: no cable,
-   or the deck's PHONO / CD switch on PHONO, fails it), `sl4panel stream` as the community test kit runs it
+   into Deck 1's output): the loopback's gain (a tone through the cable, read on the driver's meters: no cable,
+   or the deck's PHONO / CD switch on PHONO, fails it), its two channels (a different tone on each at the same time:
+   each must come back on its own input and no other), `sl4panel stream` as the community test kit runs it
    (its quiet tone's peak on the looped-back input); then at the box's rate: `restartcheck.sh`, `startcheck`
    (no stale audio at stream start), a 30 s glitch test (with no 0x37 heartbeat sent), IO buffer sizes, and
    with a debug build `dptest.sh`, the capture packet sizes and pad bytes, the early capture read and the
@@ -82,7 +84,8 @@ fewest physical steps:
    nobody does is reported as SKIP with the reason, not as a failure; the unplug and replug are seen in
    the USB registry, so only what the driver does with them can fail. With `--loopback`, the rate-dependent
    tests then run again at the rate set there, with nobody needed, and the run ends at that rate.
-   `ARGS="--no-physical"` skips the steps at the box.
+   `ARGS="--no-physical"` leaves out the steps at the box, and `--only-<section>` or `--no-<section>` any part of
+   the run (`docs/TEST-DESIGN.md`, "Sections").
    Each instruction is two lines: the instruction first, `>>> <text>`, then
    `    (waits up to <n> s for the change; <id>)`. It's the format the SL and Sixty test scripts share, so a
    watcher can grep for `>>>`. Instructions name the box's switch and sockets by the text printed on it
@@ -90,8 +93,8 @@ fewest physical steps:
    wasn't tested and why, and the test configuration (box, firmware, rate, link, hubs, build,
    macOS).
    After Deck 2's PHONO / CD flip, any report from the box of a type the driver doesn't know, during the
-   flip and over the whole run (`docs/OPEN-QUESTIONS.md`, BOX-02). It answers a question, so it doesn't
-   fail: PASS with the flip seen, SKIP without it.
+   flip and over the whole run, fails "no unknown reports from the box" (`docs/OPEN-QUESTIONS.md`, BOX-02): none
+   has been seen, so one is something to look at. Without the flip it's a SKIP.
 
 `make validate` (`tools/validate.sh`) runs hwtest as part of a whole validation pass in one window: the
 debug build and the release package installed in turn, the driver's log captured, and one summary.
@@ -118,10 +121,11 @@ second Ctrl-C quits at once. `meters <device> <seconds> <every>` prints a line p
 | Tool | What it does | Pass |
 |---|---|---|
 | `bin/rtlat <device> <out-ch> <in-ch> [clicks] [buffer]` | Round-trip latency. Plays clicks, finds them in the input, and reports the latency the HAL's timestamps don't account for ("hidden") and the estimated DVS round trip | every click found; hidden latency close to the driver's reported total |
-| `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second | "0 glitches, 0 level drops" |
-| `dptest.sh <seconds>` | `sinetest` idle, then under `memload`, plus the driver's counters from its log (debug build) and the load `memload` applied | prints PASS |
+| `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer] [samples-file]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second. Each glitch is given with the Mac's time, a "FOUND:" line sums them up, and `[samples-file]` gets the samples around each of the first 10 | "0 glitches, 0 level drops" |
+| `bin/chancheck <device> <out-L> <out-R> <in-count>` | Which input each of two looped-back outputs comes back on: a different tone on each for 2 s, then each one's level in every input, in dB against what was played. The output volume has to be at 0 dB. hwtest judges it ("loopback channels"): a silent, swapped or misplaced channel | about 0 on its own input, -80 or lower elsewhere |
+| `dptest.sh <seconds> [keep]` | `sinetest` idle, then under `memload`, plus the driver's counters from its log (debug build) and the load `memload` applied. Its last line says what each half found, and when; with `[keep]`, the samples around each glitch go to `<keep>-idle-samples.txt` and `<keep>-loaded-samples.txt` | prints PASS |
 | `bin/memload [-t threads] [-m MB-per-thread] [-s seconds]` | A memory-bandwidth load: one thread per core, each copying over buffers far larger than the cache, so the memory system is loaded, not only the cores. At most a quarter of the Mac's memory, and 8 GB, so it never swaps. Runs until stopped (or for the seconds given) and prints the load it applied: "memload: N threads x M MB: X GB/s for S s" | — |
-| `stopstress.sh [streams]` | Streams stopped while the early capture read runs: 50 (or the number given) 1 s capture streams, each with a 20 ms USB stall from the debug build's hook just before it ends. The driver's host process must survive them all. Debug build only; "not run" (exit 2) on a release build or with no device. hwtest runs it as "stops under stress" | prints PASS |
+| `stopstress.sh [streams]` | Streams stopped while the early capture read runs: 50 (or the number given) 1 s capture streams, each with a 20 ms USB stall from the debug build's hook just before it ends. Every stream must record, and the driver's host process must survive them all. Debug build only; "not run" (exit 2) on a release build or with no device. hwtest runs it as "stops under stress" | prints PASS |
 | `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them (`SL_DRIVER_BUNDLE`, default `SL4Device.driver`). What each stop left behind must pass `tools/stoplog.sh`, the rule `make validate` uses. It reads the rate once, at the start. With no device or no driver host it says "not run" (exit 2) | prints PASS |
 | `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SL3Device.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid |
 | `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone on output <out-ch>, then a silent one recorded on input <in-ch> through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't one of the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |

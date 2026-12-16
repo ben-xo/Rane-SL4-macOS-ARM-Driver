@@ -88,7 +88,7 @@ apitest:
 	$(CC) $(ARCH) -O2 tools/sl4apitest.c -o sl4apitest
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
-LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sl4dbg volctl meters startcheck memload
+LATENCY_TOOLS = rtlat sinetest chancheck chtone chrec devprobe setrate sl4dbg volctl meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h
@@ -98,9 +98,9 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.
 # a whole validation pass in one window (tools/validate.sh, docs/TEST-DESIGN.md goal 1a): it installs the
 # debug build and then the release package itself (it asks for administrator approval once), captures the driver's log,
 # runs every automatic check, the steps at the box last, and prints one summary. It opens with the setup (Deck 1's
-# output L to Deck 1's input L by default; SL_LOOP_CH=9 for AUX) and when you're needed (measured times), and
-# checks the setup before the long automatic part; the package installed once before. ARGS="--package <pkg>" tests a given package, "--serato" adds a Serato DJ Pro 2.5.5
-# step, "--no-physical" leaves out the steps at the box.
+# output to Deck 1's input by default; SL_LOOP_CH=9 for AUX) and when you're needed (measured times), and
+# checks the setup before the long automatic part; the package installed once before. ARGS="--package <pkg>" tests a given package.
+# "--only-<section>" or "--no-<section>" runs a part of it, which then isn't a full validation; "--help" lists the sections.
 validate: panel apitest latency
 	tools/validate.sh $(ARGS)
 
@@ -112,8 +112,8 @@ validate-together:
 
 # the hardware tests in one run (tools/hwtest.sh), on the installed driver with a box attached
 # (install a debug build first, make install DEBUG=1, to also run the debug-only tests):
-#   make hwtest ARGS="--loopback"   with the loopback cable in (Deck 1 Out L to Deck 1 In L); add
-#                                   --no-physical to skip the steps that need someone at the box
+#   make hwtest ARGS="--loopback"   with the loopback cable in (Deck 1's output to its input); add
+#                                   --no-physical to leave out the steps that need someone at the box
 #                                   (the SAMPLE RATE switch, sleep, unplug and replug)
 hwtest: panel apitest latency flash
 	tools/hwtest.sh $(ARGS)

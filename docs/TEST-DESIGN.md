@@ -64,8 +64,41 @@ word for word, in all four drivers.
 7d. **One box's trouble stays its own.** A run that fails, ends or hangs doesn't hold up the others. An hwtest that failed
     beside other boxes runs again by itself, to tell the driver from the company; the first failure still counts, and
     the summary shows both.
-7e. **Say who is waited for.** Each stage's line says whether the person is needed and what is still to come, and it rings
-    when they are, unless the Mac's sound goes to a box under test.
+7e. **Say when the person is needed.** The opening gives each time they are, with how long it takes, and each stage's
+    line when the next one is. Where they're needed at the boxes, the Mac says so out loud, once at the start of each
+    such part, not at each step. It never speaks through a box under test: it takes the Mac's own speakers then, or says
+    on screen that it can't. What somebody may not have, such as the boxes' power supplies, is asked at the start, so
+    those steps can be left out at once.
+
+## Sections
+
+7f. **Any part can be run by itself, or left out.** `tools/hwtest.sh`, `tools/validate.sh` and
+    `tools/validate-together.sh` take the same options, each for the sections it has: `--only-<section>` or
+    `--no-<section>`, as often as needed, but not both kinds together. `--no-physical` leaves out every section that
+    needs somebody. The list is in `tools/sections.sh`, which prints this table; `make package` (check 16) fails if they
+    differ.
+
+<!-- sections -->
+| Section | What it runs | Needs somebody | In |
+|---|---|---|---|
+| `debug` | The debug build: installed, then its automatic tests, with its counters and faults | no | `validate`, `validate-together` |
+| `basics` | The automatic tests that need no loopback | no | `hwtest`, `validate`, `validate-together` |
+| `audio` | The automatic tests through the loopback | no | `hwtest`, `validate`, `validate-together` |
+| `switches` | The switches, and the device's own steps | yes | `hwtest`, `validate`, `validate-together` |
+| `sleep` | The Mac's sleep | yes | `hwtest`, `validate`, `validate-together` |
+| `replug` | Unplugging and plugging back in, idle and with a stream running | yes | `hwtest`, `validate`, `validate-together` |
+| `serato` | Serato DJ Pro 2.5.5, opened and quit | yes | `validate`, `validate-together` |
+| `kit` | The test kit | yes | `validate-together` |
+| `power` | The device's own power supply | yes | `validate-together` |
+| `flash` | The flashers' tests on stand-ins, with every Rane device unplugged | yes | `validate-together` |
+<!-- /sections -->
+
+7g. **A narrowed run doesn't pass for a whole one.** Its verdict names what ran, or what was left out, and says "not a
+    full validation", so it can't stand for the whole run before a merge or a release. What was left out is listed as
+    "Not asked for", apart from "Not tested": a test that should have run and didn't is still a FAIL.
+7h. **Nothing is installed or asked for that the sections chosen don't need.** The package is installed only if what is
+    installed differs, so there may be no administrator approval to give, and no cable is asked for without `audio` or
+    `debug`. A run that installs the debug build always ends with the package installed.
 
 ## Output
 

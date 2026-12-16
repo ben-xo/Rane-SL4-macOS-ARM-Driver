@@ -75,7 +75,7 @@ cp build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip .
 
 Test the package you committed in step 3 with one validation run (`tools/validate.sh`; `docs/TEST-DESIGN.md`,
 goal 1a). Before it: the box attached and a released package installed once. It starts by listing the setup
-(the loopback cable, Deck 1's output L to Deck 1's input L, with Deck 1's PHONO / CD switch on CD), says when
+(the stereo loopback cable, Deck 1's output to Deck 1's input, with Deck 1's PHONO / CD switch on CD), says when
 the steps at the box come and how long the run takes, and waits for Return; it then asks for administrator
 approval once and checks the setup.
 
@@ -83,9 +83,9 @@ approval once and checks the setup.
 
 It installs the debug build and runs hwtest at the box's rate, then installs the package and runs hwtest again
 with the steps at the box last: the SAMPLE RATE switch set there to the other rate, the rate-dependent tests run
-again at it, so the run covers both rates. It checks the driver's log, and prints one summary. It must end in `PASS`. When the release changes
-the audio, rate or thru path, add Serato DJ Pro 2.5.5: `ARGS="--package Installer/RaneSL4-macOS-Universal.pkg
---serato"`. Paste the summary into the PR description: it gives the test configuration and what wasn't
+again at it, so the run covers both rates. It then asks for Serato DJ Pro 2.5.5, checks the driver's log, and
+prints one summary. It must end in a plain `PASS`: "PASS, only …" and "PASS, all but …" are parts of a run, and
+don't count. Paste the summary into the PR description: it gives the test configuration and what wasn't
 tested. The run's output and the driver's log stay in `build/validate-<date>-<time>/`.
 
 Then run the test kit once from the zip, as a tester would:
