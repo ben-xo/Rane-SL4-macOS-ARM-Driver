@@ -88,6 +88,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make package` (check-package, check 2) names an Api framework that is missing from the package, instead of stopping there with no message (found by the SL 3).
 - `Uninstall.command` also removes the firmware image that `tools/firmware/sl4-firmware-install.sh` puts on this Mac (`/Library/Audio/Plug-Ins/HAL/SL4Device.firmware`), and says so, as the SL 2's does; it left them behind.
 - `Uninstall.command` also removes macOS's record that the package is installed.
+- `tools/latency/bin/sinetest` stops if it can't read the device's sample rate. It assumed 48000 Hz, and would have reported glitches that weren't there.
 
 ## [1.4.2] — 2026-12-08
 
