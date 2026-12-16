@@ -13,8 +13,8 @@ SL 4's protocol is in `docs/SL4-COMMANDS.md`.
 
 > **Fixing a playback or capture bug? Start here.**
 > 1. Build and install a debug driver: `make install DEBUG=1`, and the test tools: `make latency`.
-> 2. Connect a loopback cable from Deck 1 Out L to Deck 1 In L (channel 1), with deck 1's input switch on
->    LINE (`tools/latency/README.md`).
+> 2. Connect a stereo loopback cable from Deck 1's output to Deck 1's input, with Deck 1's PHONO / CD switch on
+>    CD (`tools/latency/README.md`).
 > 3. Run `tools/latency/restartcheck.sh` and `tools/latency/dptest.sh 60`. Both print PASS or FAIL.
 > 4. Reproduce stalls and errors on demand with `tools/latency/bin/sl4dbg` (stall the USB queue, error capture
 >    packets), and read the driver's log with `tools/latency/logq.sh`.
@@ -375,11 +375,13 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
 16. **A stop can find all 192 transfers still queued after the second abort.** Open: what the driver logs to
    tell the two causes apart.
    - Symptom: a debug build's "DBG stop: 192 transfer(s) queued and not completed after the second abort",
-     every transfer of the stream (64 capture, 128 playback). Not seen on the SL 4: its debug build's 49
-     stops in 1.4.2's validation run each left 0 after the second abort (11 left 1 after the first)
-     [measured: `validate-20261208-230647`'s driver log]. Seen on the SL 3, whose stop path is the same:
-     once, at the end of dptest's loaded stream at 44.1 kHz; 1 of 212 stops in the SL 3's validation run,
-     and 1 of about 1,100 across the SL 2's, SL 3's and SL 4's runs. The SL 4's stop path has been the same
+     every transfer of the stream (64 capture, 128 playback). Seen on the SL 4 once, at the end of
+     dptest's loaded stream at 96 kHz: 192 after both aborts, neither logged as failed, and the last of them
+     completed 0.2 ms after the release; the run's other 99 stops left 0 after the second abort [measured:
+     `validate-20261211-131157`'s driver log, 13:15:06]. None in the 49 stops of `validate-20261208-230647`
+     or the 100 of `validate-20261215-153340` [measured: their driver logs]. Seen on the SL 3, whose stop
+     path is the same: once, at the end of dptest's loaded stream at 44.1 kHz; 1 of 212 stops in the SL 3's validation run,
+     and 1 of about 1,100 across the SL 2's, SL 3's and SL 4's runs before that SL 4 one. The SL 4's stop path has been the same
      since v1.4.2, which took the second abort (entry 15). The next stop counted 0, so the transfers did
      complete, later [measured: the SL 3's driver logs].
    - Cause, not yet known. Two candidates:
@@ -414,12 +416,34 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
      completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
    - Commit `18da0a5`.
+17. **The audio slips by one sample while another Rane box is being stress-tested on the same Mac.** Open: the cause.
+   Seen on the SL 2, not on the SL 4.
+   - Symptom: seen on the SL 2, on a debug build at 48 kHz, with an SL 3 and an SL 4 being tested on the same Mac:
+     hwtest's 30 s glitch test had 1 glitch, and `dptest.sh` failed straight after it. Both passed when they ran again
+     with the other boxes idle (the SL 2's `docs/SL2-AUDIO-ENGINE.md`, bug catalogue entry 87). The SL 4's own glitch tests in
+     that run passed [measured: `validate-20261216-092355`].
+   - What brings it on: the SL 4's stress test (`tools/latency/stopstress.sh`: streams started and stopped, each with a
+     20 ms stall of its own USB queue). Of the SL 2's 30 s glitch tests at 48 kHz, 8 of 10 beside it had one glitch,
+     and 0 of 10 without it, turn about. Each came 1 to 4 s into the SL 2's stream, though the stress test ran
+     throughout. USB reported no failed playback packet on the SL 2, and the SL 4's driver logged nothing unusual at
+     those moments [measured: `glitch-pairs-20261216-170421`].
+   - What it is: the sound carries on at the same level, exactly one sample later [measured: the same entry].
+   - Cause: not known; the SL 2's entry gives a candidate. Whether another box's streams do the same to the SL 4
+     hasn't been tested.
+   - Diagnostics, debug builds only, no change to behaviour (the SL 2's): the playback completion counts the packets
+     whose status isn't success (`dbg_dp_count`), which nothing in the driver looked at. The result line at stream stop
+     ends "playback packets failed on USB N of M", and the first 8 in a stream are logged with their status and time.
+     A count of 0 means the Mac sent every packet. It can't show one damaged on the way: isochronous packets aren't
+     acknowledged.
+   - Test: `make plugin` before and after gives the same file, byte for byte. On an SL 4, 280 streams of the stress
+     test counted 0 failed of 2,832,576 packets [measured: the same run].
 
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
 loopback on channel 1, the rate tests at whatever rate the box is set to (and, as a physical step, after
-flipping it), thru on decks 1–4, and the port status.
+flipping it), thru on decks 1–4, and the port status. In a debug build's log, a clean stream's result line
+says `playback packets failed on USB 0` of those completed (entry 17).
 
 In a test with Serato DJ Pro 2.5.5, name each channel by the SL 4's own deck number (Deck 1–4, Aux) and
 the mixer channel it feeds by its position and label (for example, "the leftmost channel"), never by a
@@ -437,7 +461,11 @@ was checked later, at 48 and 96 kHz. Left to check on a box:
 
 1. **Whether the capture pad byte is 0.** **Answered:** yes.
    - [measured] Debug build, a tone on the loopback, firmware 1.02, port B through 2 USB hubs,
-     2026-12-03: 0 non-zero in 1,910,860 samples at 48 kHz and in 3,822,670 at 96 kHz.
+     2026-12-03: 0 non-zero in 1,910,860 samples at 48 kHz and in 3,822,670 at 96 kHz. Since then, 0 in
+     about 950 million more at 96 kHz, over four runs' debug passes: the driver logs of
+     `validate-20261208-184746`, `validate-20261208-230647`, `validate-20261211-131157` and
+     `validate-20261215-153340`. The last two runs' release passes, at both rates, logged no broken
+     assumption (below).
    - [read] The firmware can't show it. The SL 4's image has no DSP section, so the FPGA packs the AK4556
      codecs' samples, and its bitstream isn't decoded.
    - The early read relies on it (§2), and hwtest checks it in the debug build ("capture pad byte is 0").

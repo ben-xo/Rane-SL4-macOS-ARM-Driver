@@ -6,8 +6,9 @@ How to set up, build, install, test and send a pull request is in `CONTRIBUTING.
 history are in `docs/SL4-AUDIO-ENGINE.md`; the box's command protocol is in `docs/SL4-COMMANDS.md`. Read
 both before changing the driver. The driver shares its engine with the SL 2 and SL 3 drivers
 (pepeleedj/Rane-SL2-Macos-ARM-Driver and Rane-SL3-Macos-ARM-Driver), whose `docs/SL2-AUDIO-ENGINE.md` holds
-the engine's own bug catalogue; keep the drivers' shared code the same where the hardware allows, so they
-can later share one code base.
+the engine's own bug catalogue. `docs/MAINTAINING.md` applies only when the person you're working for says
+they're a maintainer of these drivers. Otherwise work in this repository alone, and don't copy changes to
+another one or suggest it.
 
 **Tested on one SL 4 so far** (firmware 1.02, on its USB port B only), at 48 and 96 kHz:
 `docs/SL4-AUDIO-ENGINE.md` "Results" gives what was checked, and "Still open" what wasn't;
@@ -34,7 +35,7 @@ been checked on a box, and say in the docs when it has.
 | `tools/kit/` | The community test kit and diagnostic, in the download for SL 4 owners (`docs/COMMUNITY-TESTING.md`, built from `docs/OPEN-QUESTIONS.md`) |
 | `tools/sl4apitest.c` | SL4Api checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/install-sl4.sh` | Installs a local build over an installed package and restarts what goes stale |
-| `tools/shared.txt` | The files the four Rane drivers share, with their md5s and the names each device block sets; `make package` (check-package's check 16) fails on a mismatch. The same in all four |
+| `tools/shared.txt` | The files other Rane drivers use too. Change one like any other file and leave this list alone (`CONTRIBUTING.md`, section 10) |
 | `Installer/` | The package builder, its scripts and pages, and the end-user commands and instructions: English at the top, Spanish in `Installer/Español/`, each Spanish command a wrapper that runs its English twin with `UI_LANG=es` (`docs/LOCALISATION.md`; `check-package.sh` checks the copies of the language snippet and the download's layout) |
 
 `make` builds everything; `make plugin` is the release driver and `make plugin DEBUG=1` adds the
@@ -53,10 +54,11 @@ diagnostics and debug commands.
   the updater, where `sl4flash` can write it again. This has not been tried on a box. `sl4flash` keeps
   Rane's sequence; keep its checks in any change to it. It writes only when told to by name
   (`--update`, or the untested `--leave-updater`; with no action it prints its usage and does nothing).
-  Never run it, or `sl4dump`, with a box attached, not even to read a version, unless it's a step in an
-  approved run plan: identify a build with `strings` or the build log. A script that runs `sl4flash` or
-  `sl4dump` for test sources `tools/firmware/rane-attached.sh` first, which refuses while any Rane device is
-  attached or the USB tree can't be read.
+- **A read-only flasher action (`--check`, with `--wait`) may run with a box attached or not.** Anything that
+  can write (`--update`, `--force`, `--leave-updater`) runs only as a step in an approved run plan, and never
+  as a test on a working box. `sl4dump` runs with a box attached only as such a step too. Scripts that
+  exercise the flasher's other paths, or `sl4dump`, still source `tools/firmware/rane-attached.sh` and refuse
+  while a box is attached.
 - **There is no way to read the firmware back**: `0x15` reads only the summary table, and only in the
   updater. Don't write tools that pretend to verify more than that.
 - **Don't add gates the official software doesn't have.** The passthrough forwards these commands as
@@ -161,8 +163,7 @@ the design:
 
 **Docs**
 - `docs/SL4-AUDIO-ENGINE.md` is the design record. A fix to the audio engine, connect/status handling or
-  the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit). A fix to
-  the engine the SL 2 and SL 3 drivers share belongs in those drivers too.
+  the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit).
 - When moving content between documents, move it verbatim and check nothing was lost.
 - A reference to another file, in a doc or a comment, names the file and a marker in it that a search finds (a
   heading, a bug catalogue entry, a function or key name, a quoted string), never a line number, which goes
@@ -187,8 +188,8 @@ and 6. Which tests each kind of change needs:
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
 - Flasher changes: `make flashargstest` (sl4flash's argument rules, on a build that stops after parsing
   them: it reads no image and touches no device, so it's safe with a box attached).
-- Audio changes: a loopback cable from Deck 1 Out L to Deck 1 In L (channel 1), with deck 1's input
-  PHONO/CD switch on CD (PHONO's preamp clips the test
+- Audio changes: a stereo loopback cable from Deck 1's output to Deck 1's input, with Deck 1's
+  PHONO / CD switch on CD (PHONO's preamp clips the test
   tones). Test at both of the box's rates, 48 and 96 kHz (set on the box). Then `tools/latency/dptest.sh` and
   `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have changed. Use the debug
   hooks (`sl4dbg stall`, `sl4dbg errpkts`) to reproduce stalls and errors instead of waiting for them.
@@ -199,9 +200,8 @@ and 6. Which tests each kind of change needs:
 - The community test kit (`tools/kit/`) is for testers, not a gate. It asks only the auto and guided rows of
   `docs/OPEN-QUESTIONS.md`, never writes firmware or names a firmware tool (check-package's check 6), and
   each step names its question IDs. A new question takes a row there first, then a kit step if a tester can
-  answer it safely. `sl4kit.sh` and `sl4diag.sh` are the SL 2's shared kit body (`tools/kit/sl2kit.sh` and
-  `sl2diag.sh` there) byte for byte: only the device block between the `# ====` lines, its values and hooks,
-  is the SL 4's. Change the body in the SL 2 first, then copy it.
+  answer it safely. In `sl4kit.sh` and `sl4diag.sh`, what's particular to the SL 4 is in the device block
+  between the `# ====` lines.
 - **Name channels so a reader can find them.**
   - Name a channel by the SL 4's own deck number (Deck 1–4, Aux).
   - Name a mixer channel by its position and its label ("the leftmost channel"), not "strip", and never

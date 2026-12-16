@@ -92,6 +92,7 @@ GitHub issues: https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues
 - tools/kit                    -> The test kit and the diagnostic that
                                   Test-Kit.command and
                                   Diagnostic-Capture.command run.
+- tools/device.sh              -> The SL4's details, which they read.
 
 
 3. HOW TO INSTALL IT ON ANY MAC

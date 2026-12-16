@@ -53,6 +53,8 @@
  * box streams audio or has a second computer on its other USB port, a backup of the box's table,
  * a read-back of the written table before 0x16, and the check of the result (Rane checks none).
  *
+ * The box is looked for first, then the image is checked, before any command that can change the box.
+ *
  * What can be verified, and what can't. The protocol has no way to read the flash back outside the
  * table sector, so sl4flash cannot compare what it wrote with the image, except the table. Each
  * written page is acknowledged by the box only as programmed. The final check is the box's own: at
@@ -61,7 +63,8 @@
  * section that was written wrongly, or an update interrupted at any point after 0x17 (USB unplugged,
  * power lost), leaves the box in its updater, where it can be reflashed over USB: the boot program
  * and its own USB firmware are below 0x4000, which the updater refuses to write. All of this is
- * according to the analysis of Rane's code, and untested: nobody working on this has had an SL 4.
+ * according to the analysis of Rane's code, and untested: no SL 4 has been updated with this tool. Only
+ * --check has been run on one (build/validate-20261215-153340).
  *
  * Transport. A running box is reached through the HAL driver's 'sl4h' passthrough
  * (tools/SL4Passthrough.h), so the driver must be installed and no other 'sl4h' client (sl4panel,
@@ -805,15 +808,6 @@ int main(int argc, char **argv) {
     return 0;
 #endif
 
-    /* The image (--leave-updater writes none, but compares with one if there is one). */
-    image_t im = {0};
-    bool have_image = load_image(fw, &im);
-    if (!have_image && !leave) return 1;
-    if (have_image && !im.known && !force && !leave && !check) {
-        printf("not writing an image that isn't Rane's known build without --force\n");
-        return 1;
-    }
-
     /* Find the box: exactly one SL 4, running its firmware (reached through the driver) or in its
        updater (opened directly). */
     box_t b[4];
@@ -845,6 +839,17 @@ int main(int argc, char **argv) {
     io_service_t updater_svc = IO_OBJECT_NULL;
     if (was_updater) { updater_svc = b[0].svc; IOObjectRetain(updater_svc); }
     release_boxes(b, n);
+
+    /* The image, once there is a box to check it against, and before any command that can change the box
+       (--leave-updater writes none, but compares with one if there is one). */
+    image_t im = {0};
+    bool have_image = load_image(fw, &im);
+    if (!have_image && !leave) { if (updater_svc) IOObjectRelease(updater_svc); return 1; }
+    if (have_image && !im.known && !force && !leave && !check) {
+        printf("not writing an image that isn't Rane's known build without --force\n");
+        if (updater_svc) IOObjectRelease(updater_svc);
+        return 1;
+    }
 
     if (!was_updater) {
         /* A running box: what it runs, and whether anything stands in the way. */

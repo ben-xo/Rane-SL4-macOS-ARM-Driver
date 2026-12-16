@@ -30,8 +30,8 @@ int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: meters <device> [seconds] [every]\n"); return 2; }
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "no device matching \"%s\"\n", argv[1]); return 1; }
-    stop_if_device_changes(d, "meters");   // a replug or a rate change stops it (common.h)
-    report_as_you_go();                    // line-buffered, and Ctrl-C ends the run early (common.h)
+    stop_if_device_changes(d, "meters");   // a replug or a rate change stops it (run.h)
+    report_as_you_go();                    // line-buffered, and Ctrl-C ends the run early (run.h)
     double secs = argc > 2 ? atof(argv[2]) : 1.0;
     int every = argc > 3 ? (int)lround(atof(argv[3]) * 10) : 0;   // reads per printed line; 0 = one line at the end
 

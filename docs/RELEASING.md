@@ -21,7 +21,7 @@ The Makefile passes it to the driver, `SL4Api` and `sl4panel` (`-DSL4_VERSION`).
 Info.plists they install or package; the repo copies (`plugin/Device-Info.plist`,
 `tools/controlpanel/Info.plist`) hold `0.0.0`. All of them stop if `VERSION` is missing.
 
-```
+```bash
 echo X.Y.Z > VERSION
 git grep -n 'OLD' -- ':!CHANGELOG.md' ':!docs'     # nothing should be left
 ```
@@ -32,19 +32,23 @@ In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — unreleased`, and 
 
 ## 3. Build and check the installers
 
+```bash
+make package STRICT=1   # build/RaneSL4-macOS-Universal.pkg and build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip
 ```
-make package        # build/RaneSL4-macOS-Universal.pkg and build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip
-```
+
+For a test package with its own numeric version, pass it without changing `VERSION` (for example,
+`make package VERSION=1.4.3`). The package, driver, tools, control panel and test kit all receive that version.
 
 `build-pkg.sh` builds everything from source (the release driver, no debug code), fills the version into
 the installer's pages, and draws the installer's background. On macOS 27, `pkgbuild` prints "write: Permission
 denied" four times on every build, even for a one-file payload; it exits 0 and the package checks out, so the
 lines are harmless. `make package` then runs
-`tools/check-package.sh`, which checks the package and the zip (checks 1-9 and 11-14, in the list the SL
+`tools/check-package.sh`, which checks the package and the zip (checks 1-9 and 11-17, in the list the SL
 2, SL 3, SL 4 and Sixty-series drivers share: the payload against `Installer/package/payload.txt`, the
 versions, every binary's architectures, macOS and signature, the stub kext's version, the scripts, the
-tools and the zip, the installer's languages, `docs/LOCALISATION.md` section 6, hwtest's prompts and the
-one-line CHANGELOG) and prints PASS or FAIL for each. Among the language checks: that the English commands' ui-lang snippet speaks Spanish only when an
+tools and the zip, the installer's languages, `docs/LOCALISATION.md` section 6, hwtest's prompts, the
+one-line CHANGELOG, the retired phrases, the files the four drivers share, and line-number citations) and
+prints PASS or FAIL for each. Among the language checks: that the English commands' ui-lang snippet speaks Spanish only when an
 `Español/` command runs it, that every copy is the same and prints each message in both languages, and that
 `Diagnostic-Capture.command` is English only (check 8); that `README.txt` and `Español/LEEME.txt` each name the
 other and every command in its language (check 9); and that the zip is the download layout exactly (one
@@ -52,31 +56,17 @@ folder, `Rane-SL4-Installer`), with each `Español/` command only setting the la
 twin (check 14). If the payload changes on purpose, update
 `payload.txt` in the same commit.
 
-Go on only if the last line `make package` prints is `check-package: PASS`. Never pipe `make package` through
+`STRICT=1` makes the shared-file check fail on a difference, whatever this Mac's setting
+(`docs/MAINTAINING.md`, section 1).
+
+Go on only if the last line `make package` prints is `check-package: PASS`, and its check 16 line says
+`the shared files (strict)`. Never pipe `make package` through
 `grep`, `tee` or `head`: the pipe hides its exit status (`docs/TEST-DESIGN.md`, goal 13).
-
-Before committing the result, check it:
-
-```
-pkgutil --expand-full build/RaneSL4-macOS-Universal.pkg /tmp/pkgcheck
-P=/tmp/pkgcheck/RaneSL4-Core.pkg/Payload
-find "$P" -type f                                   # the driver, SL4Api, the kext Info.plist, the app and the tools
-defaults read "$P/Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/Info.plist" CFBundleShortVersionString
-defaults read "$P/Applications/SL 4 Control Panel.app/Contents/Info.plist" CFBundleShortVersionString
-"$P/usr/local/bin/sl4panel" --version
-# Every binary, the app included: both architectures, and the macOS it needs (12.0). A build host's SDK
-# default would show here as a newer minos.
-find "$P" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O || exit 0; printf "%s: %s, minos %s\n" "${1#$2}" \
-    "$(lipo -archs "$1")" "$(vtool -show-build "$1" | awk "/minos/{print \$2}" | sort -u | tr "\n" " ")"' _ {} "$P" \;
-strings "$P/Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/MacOS/SL4Device" | grep -c 'DBG '   # 0: a release build
-grep -h 'class="sub"' /tmp/pkgcheck/Resources/*/Welcome.html                            # X.Y.Z in English and Spanish
-unzip -l build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip   # Rane-SL4-Installer/, with Español/, tools/firmware and tools/kit
-```
 
 The zip takes `tools/firmware` from the files git tracks, so no extracted firmware (Rane's) can get into
 it. Then copy the results over the committed installers and commit them on their own:
 
-```
+```bash
 cp build/RaneSL4-macOS-Universal.pkg Installer/
 cp build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip .
 ```
@@ -85,7 +75,7 @@ cp build/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip .
 
 Test the package you committed in step 3 with one validation run (`tools/validate.sh`; `docs/TEST-DESIGN.md`,
 goal 1a). Before it: the box attached and a released package installed once. It starts by listing the setup
-(the loopback cable, Deck 1's output L to Deck 1's input L, with Deck 1's PHONO / CD switch on CD), says when
+(the stereo loopback cable, Deck 1's output to Deck 1's input, with Deck 1's PHONO / CD switch on CD), says when
 the steps at the box come and how long the run takes, and waits for Return; it then asks for administrator
 approval once and checks the setup.
 
@@ -93,9 +83,10 @@ approval once and checks the setup.
 
 It installs the debug build and runs hwtest at the box's rate, then installs the package and runs hwtest again
 with the steps at the box last: the SAMPLE RATE switch set there to the other rate, the rate-dependent tests run
-again at it, so the run covers both rates. It checks the driver's log, and prints one summary. It must end in `PASS`. When the release changes
-the audio, rate or thru path, add Serato DJ Pro 2.5.5: `ARGS="--package Installer/RaneSL4-macOS-Universal.pkg
---serato"`. Paste the summary into the PR description: it gives the test configuration and what wasn't
+again at it, so the run covers both rates. It then asks for Serato DJ Pro 2.5.5, checks the driver's log, and
+prints one summary. A plain `PASS` means everything ran. Otherwise the last line names each section that was left
+out or wasn't done, such as "PASS, but power wasn't done (not a full validation)": whether a missing one matters for
+this release is for you to judge. Paste the summary into the PR description: it gives the test configuration and what wasn't
 tested. The run's output and the driver's log stay in `build/validate-<date>-<time>/`.
 
 Then run the test kit once from the zip, as a tester would:
@@ -114,7 +105,7 @@ Merge it when it is ready.
 After the merge, check the merge commit holds what was tested, then tag it. Tags are annotated and
 signed, like the commits.
 
-```
+```bash
 git fetch upstream
 C=$(gh pr view N -R pepeleedj/Rane-SL4-macOS-ARM-Driver --json mergeCommit -q .mergeCommit.oid)
 git diff --stat $C origin/<release branch>          # nothing: the merge holds the tested tree
@@ -127,7 +118,7 @@ git push origin vX.Y.Z
 The release's files come from the merge commit, so they are exactly what is committed. Its notes are an
 install line, what to do if macOS blocks it, the version's CHANGELOG section and the files' SHA-256:
 
-```
+```bash
 D=$(mktemp -d)
 git show $C:Installer/RaneSL4-macOS-Universal.pkg > $D/RaneSL4-macOS-Universal.pkg
 git show $C:Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-SL4-Installer-Mac-M1-M2-M3-M4.zip

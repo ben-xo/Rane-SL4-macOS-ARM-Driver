@@ -25,20 +25,18 @@ msg() {
 }
 # <<< ui-lang
 
+HERE=$(cd "$(dirname "$0")" && pwd)
+# The device's facts, one folder up, in the download and in a checkout: its name, driver, panel, USB identity.
+[ -r "$HERE/../device.sh" ] || {
+    msg "${0##*/}: no tools/device.sh (the device's facts): run it from the download's folder, or from a checkout." \
+        "${0##*/}: falta tools/device.sh (los datos del dispositivo): ejecútalo desde la carpeta de la descarga o desde un checkout."
+    exit 2
+}
+. "$HERE/../device.sh"
+PANEL=$PANEL_INSTALLED
+
 # ============================================================================================================
-# The device: everything here is particular to the SL 4.
-BOX_NAME="SL 4"                              # as printed on the box, and in its issue form's name
-BOX_SLUG=sl4                                 # in file names: rane-sl4-results-<date>.zip
-REPO=pepeleedj/Rane-SL4-macOS-ARM-Driver
-PANEL=/usr/local/bin/sl4panel
-DRIVER_PLIST=/Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/Info.plist
-SUBSYS=com.rane.sl4                          # the driver's log
-LOG_TAG=SL4                                  # its lines' "[SL4] "
-HOST_BUNDLE='SL4Device\.driver'              # its host process, "Core Audio Driver (SL4Device.driver)"
-USB_ID="7365 15 7365 16"                     # USB vendor and product pairs, decimal (1CC5:000F, 1CC5:0010); any one
-USB_FIRMWARE=bcdDevice                       # firmware shows as bcdDevice > 0, or "name" (a USB Product Name)
-USB_BOOT_BCD="39168"                         # a bcdDevice meaning no firmware (an updater's), if not 0: 0x9900
-SERIAL_ALL=RH.01.00                          # the serial every box has; any other is recorded only as "other"
+# The device: everything here is particular to the SL 4, with its facts in tools/device.sh.
 NEEDS=1.4.2                                  # the driver and panel with `stream`, and the log line for BOX-02
 WAIT_S=${SL4KIT_WAIT_S:-300}
 # The questions the shared steps answer (docs/OPEN-QUESTIONS.md).
@@ -68,8 +66,12 @@ device_auto() {
 }
 # The box's own guided steps, after the tone and before the Serato step: a PHONO / CD flip (BOX-02, straight
 # after the tone, whose channel it turns down), the USB socket (USB-01) and the power supply (BOX-01).
+# In a run with the loopback cable in (left_out listening) there is no mixer, and validate asks for the power supply
+# itself, so those two are left out.
 device_guided() {
-    if [ $NEW = 1 ]; then
+    if left_out listening; then
+        record SKIP guided.phonocd BOX-02 "left out: hwtest has its own step for it"
+    elif [ $NEW = 1 ]; then
         t0=$(now)
         ask guided.phonocd "Turn that mixer channel down, then flip Deck 1's PHONO / CD switch and back. Type y when you have, or n to skip." \
             "Baja ese canal del mezclador y mueve el interruptor PHONO / CD del Deck 1 y vuelve a ponerlo. Escribe s cuando lo hayas hecho, o n para saltar."
@@ -90,6 +92,7 @@ device_guided() {
         record DONE guided.socket USB-01 "tester: socket printed USB $SOCKET; the box reports port ${CFG_PORT:-not known}" ;;
         *) SOCKET=; record SKIP guided.socket USB-01 "no answer" ;; esac
 
+    if left_out listening; then record SKIP guided.power BOX-01 "left out: validate has its own step for it"; return; fi
     ask guided.power "Is a power supply plugged into the SL 4? Type y or n." \
         "¿Hay una fuente de alimentación enchufada a la SL 4? Escribe s o n."
     case "$ANSWER" in yes | no) record DONE guided.power BOX-01 "power supply: $ANSWER; note 0x60 ${N60:-not known}" ;;
@@ -97,12 +100,18 @@ device_guided() {
 }
 # The Serato step (SERATO-01): the shared step opens Serato DJ Pro 2.5.5; serato_check then asks what this box
 # checks with it open, and records guided.serato. The SL 4's: a track playing through it across the SAMPLE RATE
-# switch, which needs no launch, so a copy already open is used (SERATO_FRESH=no).
+# switch, which needs no launch, so a copy already open is used (SERATO_FRESH=no). With the loopback cable in there's
+# nothing to hear, so the track is judged on screen.
 SERATO_FRESH=no
 serato_check() {
     local r0 back held
-    ask guided.serato "Play a track in Serato through the SL 4. Is it playing? Type y or n." \
-        "Pon una pista en Serato por la SL 4. ¿Está sonando? Escribe s o n."
+    if left_out listening; then
+        ask guided.serato "In Serato, play any track on a deck in INT. Is it moving on screen? Type y or n." \
+            "En Serato, pon cualquier pista en un plato en INT. ¿Se mueve en la pantalla? Escribe s o n."
+    else
+        ask guided.serato "Play a track in Serato through the SL 4. Is it playing? Type y or n." \
+            "Pon una pista en Serato por la SL 4. ¿Está sonando? Escribe s o n."
+    fi
     if [ "$ANSWER" != yes ]; then record SKIP guided.serato SERATO-01 "Serato not playing through the SL 4"; return; fi
     r0=$(box_rate); t0=$(now)
     act guided.serato.flip "$WAIT_S" change "Move the SAMPLE RATE switch, on the back of the SL 4, to the other side." \
@@ -113,8 +122,13 @@ serato_check() {
     act guided.serato.back "$WAIT_S" change "Wait 10 seconds, then move the SAMPLE RATE switch back." \
         "Espera 10 segundos y vuelve a poner el interruptor SAMPLE RATE como estaba."
     back=moved; wait_until "$WAIT_S" rate_is "$r0" || back="not moved back"
-    ask guided.serato.seen "Did Serato show its sample-rate message each time, and carry on playing cleanly? Type y or n." \
-        "¿Mostró Serato su mensaje de frecuencia de muestreo cada vez, y siguió sonando bien? Escribe s o n."
+    if left_out listening; then
+        ask guided.serato.seen "Did Serato show its sample-rate message each time, and did the track keep moving? Type y or n." \
+            "¿Mostró Serato su mensaje de frecuencia de muestreo cada vez, y siguió moviéndose la pista? Escribe s o n."
+    else
+        ask guided.serato.seen "Did Serato show its sample-rate message each time, and carry on playing cleanly? Type y or n." \
+            "¿Mostró Serato su mensaje de frecuencia de muestreo cada vez, y siguió sonando bien? Escribe s o n."
+    fi
     held=$(log_since "$t0" 'Stream start held' | wc -l | tr -d ' ')
     case "$ANSWER" in yes | no) record DONE guided.serato SERATO-01 "from $r0 Hz and $back; Serato followed each time: $ANSWER; driver held the restart $held times" ;;
         *) record SKIP guided.serato SERATO-01 "no answer (switch $back; driver held the restart $held times)" ;; esac
@@ -122,7 +136,9 @@ serato_check() {
 # The box's optional special steps: the socket printed USB A (USB-01, USB-02), and Rane's own control panel
 # on an Intel Mac (SYS-03).
 device_special() {
-    if [ "${CFG_PORT:-}" = B ] && [ $NEW = 1 ]; then
+    if left_out listening; then
+        record SKIP special.usb_a "USB-01 USB-02" "left out: the loopback cable is in, so its tone can't be heard"
+    elif [ "${CFG_PORT:-}" = B ] && [ $NEW = 1 ]; then
         act special.usb_a "$WAIT_S" change "Optional: move the USB cable from USB B to USB A. Or type n to skip." \
             "Opcional: pasa el cable USB de USB B a USB A. O escribe n para saltar."
         wait_until "$WAIT_S" port_is A
@@ -148,15 +164,20 @@ device_special() {
 }
 # ============================================================================================================
 
+# What validate leaves out when it opens the kit in a run with the loopback cable in (tools/validate.sh writes the
+# file; a tester's download has none, so a tester is asked everything): "listening", what needs the box on a
+# mixer, and "serato", the Serato step. left_out <name>: whether it is.
+LEAVE_OUT=" $(cat "$HERE/leave-out" 2>/dev/null | tr '\n' ' ') "
+left_out() { case $LEAVE_OUT in *" $1 "*) return 0 ;; esac; return 1; }
+
 KIT_VERSION=@VERSION@
-HERE=$(cd "$(dirname "$0")" && pwd)
 # The package stamps its version in; run from a checkout, it is VERSION's.
 case $KIT_VERSION in @*@) KIT_VERSION=$(tr -d '[:space:]' < "$HERE/../../VERSION" 2>/dev/null || echo unknown) ;; esac
 KIT_T0=$(date +%s)
 STAMP=$(date -r "$KIT_T0" '+%Y-%m-%d-%H%M%S')
 START=$(date -r "$KIT_T0" '+%Y-%m-%d %H:%M:%S')
-NAME=rane-$BOX_SLUG-results-$STAMP
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/rane-$BOX_SLUG-kit.XXXXXX") || exit 1
+NAME=rane-$SLUG-results-$STAMP
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/rane-$SLUG-kit.XXXXXX") || exit 1
 OUT=$WORK/$NAME
 mkdir -p "$OUT"
 RES=$OUT/results.txt
@@ -279,9 +300,9 @@ serato_from() {   # <path> <en|es>: "from Applications" (/Applications, ~/Applic
         *) if [ "$2" = es ]; then echo "desde $d"; else echo "from $d"; fi ;; esac
 }
 # The box on USB with its firmware running, from the USB registry: by bcdDevice > 0, or (USB_FIRMWARE=name)
-# by a USB Product Name; never with bcdDevice USB_BOOT_BCD. Any of USB_ID's vendor and product pairs.
+# by a USB Product Name; never with bcdDevice USB_BOOT_BCD. Any of USB_ID_ALL's vendor and product pairs.
 on_usb() {
-    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID" -v fw="$USB_FIRMWARE" -v boot="$USB_BOOT_BCD" '
+    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID_ALL" -v fw="$USB_FIRMWARE" -v boot="$USB_BOOT_BCD" '
         BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
         /\+-o /{ v = 0; p = 0; b = -1; n = 0 }
         /"idVendor" = /{ v = $NF } /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF } /"USB Product Name" = /{ n = 1 }
@@ -317,7 +338,7 @@ finish() {
         fi
         echo "run_end $(date -r "$t1" +%H:%M:%S) $((t1 - KIT_T0))"
         echo "run_seconds $((t1 - KIT_T0))"
-        echo "config $BOX_NAME, $(device_config); driver ${DRV_VER:-none}, kit $KIT_VERSION; macOS $(sw_vers -productVersion), $(uname -m), $(sysctl -n hw.model 2>/dev/null)"
+        echo "config $DEV, $(device_config); driver ${DRV_VER:-none}, kit $KIT_VERSION; macOS $(sw_vers -productVersion), $(uname -m), $(sysctl -n hw.model 2>/dev/null)"
     } > "$OUT/timings.txt"
     # The whole run, and the time with the box from the tester's first change to the last step, in minutes.
     all=$(awk -v s=$((t1 - KIT_T0)) 'BEGIN { printf "%.1f", s / 60 }')
@@ -330,22 +351,22 @@ finish() {
         if [ "${skip:-0}" != 0 ]; then printf 'Skipped:\n'; awk -F'\t' '$1 == "SKIP" { print "  " $2 ": " $4 }' "$RES"; fi
         printf 'Not asked (special setups or unsafe): %s\n' "$NOT_ASKED"
         if [ -n "$at" ]; then
-            msg "Time: $all min in all; $at min of it with the $BOX_NAME." "Tiempo: $all min en total; $at min de ellos con la $BOX_NAME."
+            msg "Time: $all min in all; $at min of it with the $DEV." "Tiempo: $all min en total; $at min de ellos con la $DEV."
         else
             msg "Time: $all min in all." "Tiempo: $all min en total."
         fi
-        printf 'Configuration: %s, %s; driver %s, kit %s; macOS %s (%s), %s, %s\n' "$BOX_NAME" "$(device_config)" \
+        printf 'Configuration: %s, %s; driver %s, kit %s; macOS %s (%s), %s, %s\n' "$DEV" "$(device_config)" \
             "${DRV_VER:-none}" "$KIT_VERSION" "$(sw_vers -productVersion)" "$(sw_vers -buildVersion)" "$(uname -m)" \
             "$(sysctl -n hw.model 2>/dev/null)"
     } | tee -a "$RES"
     echo ""
     msg "Collecting the diagnostic for the results..." "Recogiendo el diagnóstico para los resultados..."
-    /bin/bash "$HERE/${BOX_SLUG}diag.sh" --out "$OUT" --since "$START" > /dev/null
+    /bin/bash "$HERE/${SLUG}diag.sh" --out "$OUT" --since "$START" > /dev/null
     local zip="$HOME/Desktop/$NAME.zip"
     if (cd "$WORK" && zip -qr "$zip" "$NAME"); then
         msg "Your results: $zip" "Tus resultados: $zip"
-        msg "Attach that zip to a new issue (the \"$BOX_NAME test report\" form):" \
-            "Adjunta ese zip a un issue nuevo (el formulario \"$BOX_NAME test report\"):"
+        msg "Attach that zip to a new issue (the \"$DEV test report\" form):" \
+            "Adjunta ese zip a un issue nuevo (el formulario \"$DEV test report\"):"
         msg "  https://github.com/$REPO/issues/new/choose" "  https://github.com/$REPO/issues/new/choose"
         rm -rf "${WORK:?}"
         # A Finder window on the Desktop with the zip selected, said before it opens, so the tester sees which
@@ -386,8 +407,8 @@ if ! on_usb; then
     echo ""
     act phys.connect "$WAIT_S" change "$CONNECT_EN" "$CONNECT_ES"
     if ! wait_until "$WAIT_S" on_usb; then
-        record SKIP phys.connect - "no $BOX_NAME seen on USB within ${WAIT_S} s"
-        for s in "${NO_BOX_STEPS[@]}"; do record SKIP "${s%% *}" "${s#* }" "no $BOX_NAME connected"; done
+        record SKIP phys.connect - "no $DEV seen on USB within ${WAIT_S} s"
+        for s in "${NO_BOX_STEPS[@]}"; do record SKIP "${s%% *}" "${s#* }" "no $DEV connected"; done
         ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Return if you don't remember." \
             "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Retorno si no te acuerdas."
         case "$ANSWER" in yes | no) record DONE guided.installer "$Q_INSTALLER" "tester: $ANSWER" ;; *) record SKIP guided.installer "$Q_INSTALLER" "no answer" ;; esac
@@ -397,7 +418,7 @@ if ! on_usb; then
 fi
 
 # The box's USB identity and link, from the registry; the serial only as SERIAL_ALL or other.
-ID=$(ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID" -v all="$SERIAL_ALL" '
+ID=$(ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID_ALL" -v all="$SERIAL_ALL" '
     BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
     /\+-o / { if ((v " " p) in want) { found = 1; exit } v = 0; p = 0; b = ""; prod = ""; ser = ""; sp = "" }
     /"idVendor" = / { v = $NF } /"idProduct" = / { p = $NF } /"bcdDevice" = / { b = $NF }
@@ -448,7 +469,8 @@ tone_step() {   # <step id> <question IDs>
         record SKIP "$1" "$2" "no answer"
     fi
 }
-if [ $NEW = 1 ]; then tone_step guided.tone "$Q_TONE"; else record SKIP guided.tone "$Q_TONE" "the installed driver is older than $NEEDS"; fi
+if left_out listening; then record SKIP guided.tone "$Q_TONE" "left out: the loopback cable is in, so there is nothing to hear"
+elif [ $NEW = 1 ]; then tone_step guided.tone "$Q_TONE"; else record SKIP guided.tone "$Q_TONE" "the installed driver is older than $NEEDS"; fi
 
 device_guided
 
@@ -481,7 +503,7 @@ serato_step() {
     if [ "$ver" != 2.5.5 ]; then record SKIP guided.serato SERATO-01 "Serato DJ Pro ${ver:-(version not known)} was opened, not 2.5.5"; return; fi
     serato_check
 }
-serato_step
+if left_out serato; then record SKIP guided.serato SERATO-01 "left out of this run"; else serato_step; fi
 
 ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Return if you don't remember." \
     "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Retorno si no te acuerdas."
