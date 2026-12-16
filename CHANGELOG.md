@@ -54,6 +54,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make validate-together WITH="<checkout> <checkout>"`, for the maintainers: the validation passes of several drivers at the same time, each on its own box, in one window with one administrator approval and one set of steps at the boxes (`docs/TEST-DESIGN.md`, "Several boxes at once"). It also opens each driver's test kit and reads what each box reports for its power supply. A `make validate` by itself runs as before.
 - The latency tools' code for stopping at a replug or a rate change, and for ending early, is now one file in all four drivers (`tools/latency/run.h`), as `chrec` is. A tool stops at a rate change only if the rate reads differently from its start, and times its run by the clock.
 - `sl4flash` looks for the box before it reads the firmware image, so with no SL 4 attached it says "no SL 4 found" whether or not an image is installed.
+- The debug build counts the playback packets that USB reports as failed: the result line at stream stop gives the count, and the first 8 in a stream are logged with their status and time. The release build is unchanged.
 
 ### Fixed
 - `make hwtest`'s and `make validate`'s configuration line names the box's USB port again ("USB port B"). It had dropped out.
