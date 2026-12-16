@@ -260,6 +260,7 @@ struct BoxState: Equatable {
     var thru: [Bool]         // decks 1-4: true = analog thru
     var port: Int            // this Mac's USB port on the box: 1 = A, 2 = B, 0 = not known
     var otherPort: Int       // the other port: 1 = A, 2 = B, 0 = no computer there
+    var externalPower: Bool? // whether the power supply is in (the box's note 0x60); nil if the box hasn't said
     var fullSpeed: Bool      // connected at USB full speed, which carries no audio
     var outputLatencyMs: Double
     var inputLatencyMs: Double
@@ -414,6 +415,7 @@ final class PanelModel: ObservableObject {
             thru: thru.map { $0 != 0 },
             port: Int(s.port_a),
             otherPort: Int(s.port_b),
+            externalPower: s.note60 == 1 ? true : s.note60 == 0 ? false : nil,
             fullSpeed: s.usb_link == 1,
             outputLatencyMs: Double(SL4Driver.latencyFrames(dev, kAudioObjectPropertyScopeOutput)) * 1000 / rate,
             inputLatencyMs: Double(SL4Driver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,
@@ -661,6 +663,7 @@ struct PanelView: View {
                 LabeledRow("USB", value: input.hubs == 0 ? "Connected directly" :
                                              input.hubs == 1 ? "Through 1 hub" : "Through \(input.hubs) hubs")
             }
+            LabeledRow("On External Power", value: box.externalPower.map { $0 ? "Yes" : "No" } ?? "—")
         }
         Section {
             LabeledRow("This Mac", value: box.port == 0 ? "—" : "Port \(portName(box.port))")
@@ -705,7 +708,7 @@ struct PanelView: View {
         } header: {
             Text("Decks")
         } footer: {
-            Text("Thru sends a deck's input straight to its outputs. An app playing through the SL 4 switches the decks to USB when it starts, and back to thru when it stops. Aux has no thru. The LINE / PHONO switches on the box are not reported to the computer.")
+            Text("Thru sends a deck's input straight to its outputs. An app playing through the SL 4 switches the decks to USB when it starts, and back to thru when it stops. Aux has no thru. The PHONO / CD switches on the box are not reported to the computer.")
                 .foregroundStyle(.secondary)
         }
     }
