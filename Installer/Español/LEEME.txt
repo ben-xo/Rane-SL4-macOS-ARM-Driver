@@ -61,7 +61,8 @@ Issues en GitHub: https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues
 - Arquitectura: Driver CoreAudio en espacio de usuario (HAL Plug-In sobre
   IOUSBHost) + puente nativo SL4Api.framework. NO utiliza extensiones de
   kernel (.kext) activas, por lo que NO requiere desactivar la seguridad
-  del Mac (SIP / Reduced Security). No hace falta reiniciar el Mac.
+  del Mac (SIP / Reduced Security). No hace falta reiniciar el Mac, salvo
+  en un Mac Intel que tuviera cargado el driver original de Rane.
 - Si el driver original de Rane está instalado, el instalador lo quita:
   este driver lo sustituye. Quita su kext, el panel "SL 4 Audio Control
   Panel" y el servicio SL4SettingsService.
@@ -107,7 +108,8 @@ En la carpeta de arriba:
 3. CÓMO INSTALARLO EN CUALQUIER MAC
 -----------------------------------
 Tienes dos formas de instalarlo, y ambas instalan exactamente lo mismo.
-No hace falta reiniciar el Mac.
+No hace falta reiniciar el Mac, salvo en un Mac Intel que tuviera
+cargado el driver original de Rane.
 
 OPCIÓN A (Recomendada y más rápida):
 1. Haz doble clic en "Instalar.command". La primera vez macOS lo
@@ -136,7 +138,7 @@ OPCIÓN B (Con el asistente gráfico RaneSL4-macOS-Universal.pkg):
   (con un espacio al final), arrastra la carpeta Rane-SL4-Installer dentro
   de la Terminal y pulsa Retorno. Luego abre "Instalar.command" o el ".pkg".
 
-Para desinstalarlo: haz doble clic en "Desinstalar.command", en esta carpeta.
+Para desinstalar, haz doble clic en "Desinstalar.command", en esta carpeta.
 
 
 4. USO CON SERATO DJ PRO 2.5.5

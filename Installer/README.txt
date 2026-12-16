@@ -54,7 +54,8 @@ GitHub issues: https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues
 - Architecture: a user-space CoreAudio driver (a HAL plug-in on IOUSBHost)
   plus a native SL4Api.framework bridge. It uses NO active kernel
   extensions (.kext), so it does NOT need the Mac's security lowered (SIP /
-  Reduced Security). No restart needed.
+  Reduced Security). No restart needed, except on an Intel Mac that had
+  Rane's original driver loaded.
 - If Rane's original driver is installed, the installer removes it: this
   driver replaces it. It removes its kext, the "SL 4 Audio Control Panel"
   pane and the SL4SettingsService service.
@@ -97,8 +98,9 @@ GitHub issues: https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues
 
 3. HOW TO INSTALL IT ON ANY MAC
 -------------------------------
-There are two ways to install it, and both install exactly the same. No
-restart needed.
+There are two ways to install it, and both install exactly the same.
+No restart needed, except on an Intel Mac that had Rane's original
+driver loaded.
 
 OPTION A (recommended, and quicker):
 1. Double-click "Install.command". The first time, macOS blocks it,
