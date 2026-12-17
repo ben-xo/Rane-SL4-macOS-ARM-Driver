@@ -166,6 +166,63 @@ device_special() {
     else
         record SKIP special.intel_panel SYS-03 "not an Intel Mac"
     fi
+    changeover_step
+}
+# Optional: a DJ changeover in Serato DJ Pro 2.5.5, with a second Mac on the box's other USB port (PORT-04). Each question
+# takes y, n or x, and x skips the rest. While it runs, the driver's and SL4Api's log is kept, with the packets the two
+# Seratos send each other: they say only which decks are in use. CO_LOG: a stand-in for /usr/bin/log, for kittest.
+co_ask() {   # <id> <English> <Spanish>: false if the tester skips the rest
+    ask "special.changeover.$1" "$2 Type y or n, or x to skip the rest." "$3 Escribe s o n, o x para saltar el resto."
+    case "$ANSWER" in
+        yes | no) CO_DONE="$CO_DONE $1: $ANSWER;"; record DONE "special.changeover.$1" PORT-04 "tester: $ANSWER"; return 0 ;;
+        x) record SKIP special.changeover PORT-04 "skipped at $1: $(co_said)"; return 1 ;;
+        *) CO_DONE="$CO_DONE $1: no answer;"; record SKIP "special.changeover.$1" PORT-04 "no answer"; return 0 ;;
+    esac
+}
+co_said() {   # the answers so far
+    local s=${CO_DONE# }
+    s=${s%;}
+    printf '%s' "${s:-nothing asked before}"
+}
+changeover_step() {
+    local a b a_es b_es menu CO_DONE=""
+    if left_out listening; then record SKIP special.changeover PORT-04 "left out: it needs the box on a mixer, and a second Mac"; return; fi
+    # The sockets by their printed names, where the box has said which this Mac is on.
+    case "${CFG_PORT:-}" in
+        A) a="USB A"; b="USB B"; a_es="USB A"; b_es="USB B" ;;
+        B) a="USB B"; b="USB A"; a_es="USB B"; b_es="USB A" ;;
+        *) a="the USB socket it was on"; b="the SL 4's other USB socket"; a_es="la toma USB en la que estaba"; b_es="la otra toma USB de la SL 4" ;;
+    esac
+    ask special.changeover.ready "Optional: test a DJ changeover. You need an SL 4 with both USB ports working, and a second Mac with this driver and Serato DJ Pro 2.5.5. Keep the volume low. Are you ready? Type y, or x to skip it." \
+        "Opcional: prueba un cambio de DJ. Necesitas una SL 4 con los dos puertos USB en buen estado y un segundo Mac con este driver y Serato DJ Pro 2.5.5. Mantén el volumen bajo. ¿Lo tienes todo listo? Escribe s, o x para saltarlo."
+    [ "$ANSWER" = yes ] || { record SKIP special.changeover PORT-04 "not ready, or skipped"; return; }
+    "${CO_LOG:-/usr/bin/log}" stream --level debug --style compact --predicate 'subsystem == "com.rane.sl4" OR subsystem == "com.rane.sl4api"' \
+        > "$OUT/changeover-log.txt" 2>&1 < /dev/null &
+    BG=$!
+    co_ask playing "Open Serato on this Mac. Set Deck 1 to INT and play a track on it. Do you hear it?" \
+        "Abre Serato en este Mac. Pon el Deck 1 en INT y reproduce una pista. ¿La oyes?" || { stop_bg; return; }
+    if [ "$ANSWER" != yes ]; then stop_bg; record SKIP special.changeover PORT-04 "the first track didn't play: $(co_said)"; return; fi
+    co_ask plugged "Connect the second Mac to $b. Don't open Serato on it yet. Does the track keep playing, with no click or gap?" \
+        "Conecta el segundo Mac a $b_es. No abras Serato en él todavía. ¿Sigue sonando la pista, sin clics ni cortes?" || { stop_bg; return; }
+    co_ask opened "Open Serato on the second Mac. Does the track still play, with no click or gap?" \
+        "Abre Serato en el segundo Mac. ¿Sigue sonando la pista, sin clics ni cortes?" || { stop_bg; return; }
+    co_ask menu "On this Mac, open the menu on Deck 2 where you choose ABS, REL or INT. Is there a choice called \"OFF (Changeover)\"?" \
+        "En este Mac, abre el menú del Deck 2 donde se elige ABS, REL o INT. ¿Aparece la opción \"OFF (Changeover)\"?" || { stop_bg; return; }
+    menu=$ANSWER
+    if [ "$menu" = no ]; then
+        co_ask both "On the second Mac, set Deck 2 to INT and play a track on it. Not Deck 1: that would take it from this Mac. Do you hear both tracks?" \
+            "En el segundo Mac, pon el Deck 2 en INT y reproduce una pista. No uses el Deck 1: se lo quitarías a este Mac. ¿Oyes las dos pistas?" || { stop_bg; return; }
+    else
+        co_ask both "Choose \"OFF (Changeover)\" there. Then on the second Mac, set Deck 2 to INT and play a track on it. Not Deck 1: that would take it from this Mac. Do you hear both tracks?" \
+            "Elige \"OFF (Changeover)\" ahí. Después, en el segundo Mac, pon el Deck 2 en INT y reproduce una pista. No uses el Deck 1: se lo quitarías a este Mac. ¿Oyes las dos pistas?" || { stop_bg; return; }
+    fi
+    co_ask handover "Fade out Deck 1, and unplug this Mac's USB cable from the SL 4. Does the second Mac's track keep playing, with no click or gap?" \
+        "Baja el Deck 1 y desconecta de la SL 4 el cable USB de este Mac. ¿Sigue sonando la pista del segundo Mac, sin clics ni cortes?" || { stop_bg; return; }
+    act special.changeover.back "$WAIT_S" answer "Quit Serato on both Macs. Then plug this Mac back in, to $a, and press Return." \
+        "Cierra Serato en los dos Macs. Después vuelve a conectar este Mac a $a_es y pulsa Retorno."
+    read -r -t "$WAIT_S" _ && responded
+    sleep 2; stop_bg
+    record DONE special.changeover PORT-04 "$(co_said); the driver's and SL4Api's log: changeover-log.txt"
 }
 # ============================================================================================================
 

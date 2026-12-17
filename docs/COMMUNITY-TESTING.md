@@ -62,6 +62,7 @@ If you close the window or press Control-C, the kit stops and still writes the z
 | The installer | Type **y** or **n**: was the installer's window in your Mac's language? | Yes |
 | USB A (optional, if you're on USB B) | Move the USB cable from USB B to USB A, then answer the tone question again. Type **n** to skip | The tone plays on USB A as on USB B |
 | Rane's control panel (Intel Macs only, optional) | If you have Rane's own SL 4 control panel, open it: does it show the SL 4, and do its THRU switches work? | Yes |
+| A DJ changeover (optional: an SL 4 with both USB ports working, and a second Mac with this driver and Serato DJ Pro 2.5.5) | Play a track on Deck 1 in Serato on this Mac. Connect the second Mac to the SL 4's other USB socket and open Serato there. Give it Deck 2 ("OFF (Changeover)" on this Mac), play a track on it there, then fade out Deck 1 and unplug this Mac. Answer **y** or **n** at each step, or **x** to stop. The kit keeps the driver's log meanwhile, with the packets the two Seratos send each other: they say only which decks are in use | Both tracks play with no click or gap, and the second Mac's keeps playing after this one is unplugged |
 
 ## 5. Sending the results
 

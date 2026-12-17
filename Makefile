@@ -76,6 +76,7 @@ flashargstest:
 # driver-log check, with stand-ins: no box, no app opened, nothing installed (tools/kit/kittest.sh)
 kittest:
 	tools/kit/kittest.sh
+	tools/kit/test-changeover.sh
 
 # mixtest: what the driver does to the clients' mix (plugin/SL4Mix.h: data that isn't audio silenced,
 # the conversion to the box's samples), on the host: no box needed (tools/test-mix.c)

@@ -1,0 +1,44 @@
+#!/bin/bash
+# test-changeover.sh: the SL 4 kit's optional DJ changeover (changeover_step, in its device block), on its own code with typed
+# answers: the prompts in order, x skipping the rest, a "no" to the menu question, the records, and the log kept and stopped.
+# No box, no Serato, no log stream: a stand-in takes /usr/bin/log's place. Run by make kittest. Exit: 0 PASS, 1 not.
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd); KIT=$HERE/sl4kit.sh
+fails=0
+ok() { if [ "$1" = 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; fails=$((fails + 1)); fi; }
+T=$(mktemp -d "${TMPDIR:-/tmp}/sl4-changeover-test.XXXXXX") || exit 1
+trap 'rm -rf "$T"' EXIT
+# The stand-in stops on SIGINT, as log stream does: a background job starts with it ignored, which only a program can undo.
+printf '#!/bin/bash\nexec perl -e '"'"'$| = 1; $SIG{INT} = sub { exit 0 }; print "stand-in log @ARGV\\n"; sleep 30'"'"' -- "$@"\n' > "$T/log"; chmod +x "$T/log"
+fn() { sed -n "/^$1() {/,/^}/p" "$KIT"; }
+# run <port> <answers, one a line>: the step's prompts and records, and whether the stand-in log was left running.
+run() {
+    ( eval "$(fn ask)"; eval "$(fn act)"; eval "$(fn co_ask)"; eval "$(fn co_said)"; eval "$(fn changeover_step)"; eval "$(fn stop_bg)"
+      responded() { :; }; left_out() { return 1; }; record() { echo "RECORD $1 $2 $3 | $4"; }; sleep() { :; }
+      UI_LANG=en WAIT_S=5 PROMPTED=0 BG= OUT=$T CO_LOG=$T/log CFG_PORT=$1
+      changeover_step < <(printf '%s\n' "${@:2}")
+      [ -z "$BG" ] && echo "LOG STOPPED" ) 2>&1
+}
+out=$(run B y y y y y y y "")
+echo "$out" | grep -q '^>>> Connect the second Mac to USB A. ' && echo "$out" | grep -q 'plug this Mac back in, to USB B, and press Return'
+ok $? "on USB B: the second Mac goes to USB A, and this one back to USB B"
+[ "$(echo "$out" | grep -c '^RECORD DONE special.changeover\.')" = 6 ] && echo "$out" | grep -q '^RECORD DONE special.changeover PORT-04 | playing: yes; plugged: yes; opened: yes; menu: yes; both: yes; handover: yes; the driver'
+ok $? "every answer is recorded, then the whole"
+echo "$out" | grep -q '^LOG STOPPED' && grep -q 'stand-in log stream --level debug' "$T/changeover-log.txt"
+ok $? "the log is kept while it runs, and stopped at its end"
+echo "$out" | grep -q 'Choose "OFF (Changeover)" there.'
+ok $? "the menu has it: choose it, then the second Mac"
+out=$(run A y y y y n y y "")
+echo "$out" | grep -q '^>>> On the second Mac, set Deck 2 to INT' && ! echo "$out" | grep -q 'Choose "OFF (Changeover)"'
+ok $? "no OFF (Changeover) in the menu: straight to the second Mac"
+out=$(run B y y x)
+echo "$out" | grep -qx 'RECORD SKIP special.changeover PORT-04 | skipped at plugged: playing: yes' && echo "$out" | grep -q '^LOG STOPPED' && ! echo "$out" | grep -q 'Open Serato on the second Mac'
+ok $? "x skips the rest, and the log stops"
+out=$(run B n)
+echo "$out" | grep -q '^RECORD SKIP special.changeover PORT-04 | not ready, or skipped' && [ ! -s "$T/none" ] && ! echo "$out" | grep -q 'Open Serato on this Mac'
+ok $? "not ready: nothing more is asked"
+out=$(run "" y y y y y y y "")
+echo "$out" | grep -q "Connect the second Mac to the SL 4's other USB socket." && echo "$out" | grep -q 'to the USB socket it was on, and press Return'
+ok $? "the port not known: the sockets are named for what they are"
+[ $fails = 0 ] && echo "test-changeover: PASS" || echo "test-changeover: FAIL ($fails)"
+[ $fails = 0 ]
