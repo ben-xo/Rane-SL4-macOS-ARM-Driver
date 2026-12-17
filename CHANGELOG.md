@@ -89,6 +89,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `Uninstall.command` also removes the firmware image that `tools/firmware/sl4-firmware-install.sh` puts on this Mac (`/Library/Audio/Plug-Ins/HAL/SL4Device.firmware`), and says so, as the SL 2's does; it left them behind.
 - `Uninstall.command` also removes macOS's record that the package is installed.
 - `tools/latency/bin/sinetest` stops if it can't read the device's sample rate. It assumed 48000 Hz, and would have reported glitches that weren't there.
+- `make hwtest`'s "no unknown reports from the box" passed without reading the system log: it gave `log show` arguments that it refuses. A log that can't be read is now a FAIL there, and the test kit, the diagnostic and `restartcheck.sh` say so instead of showing nothing.
 
 ## [1.4.2] — 2026-12-08
 
