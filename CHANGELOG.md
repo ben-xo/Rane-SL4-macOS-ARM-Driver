@@ -86,6 +86,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make validate-together`'s power supply step asks for a 7.5 V power supply, as one fits all three SL boxes. It reads the box again after a stream, so a supply that the box reports late isn't taken for one being unplugged, and it says so if the reading comes and goes.
 
 ### Fixed
+- The SL 4 Control Panel on macOS 12 draws each section in a box under its heading, with its notes below, and the thru switches and Mute as switches, as on later macOS; it had no boxes, headings against the rows, and checkboxes.
 - The SL 4 Control Panel marks the input safety offset that the driver chose for this Mac as the default: 6 ms on an older Mac's USB controller, where it marked 1.5 ms.
 - The check 2 s after the SL 4 connects (4 s after a wake) switches its reports on again even while something streams. If the first try was lost, the Mac heard nothing from the box until it connected again: not the SAMPLE RATE switch, the decks, the other computer, nor Serato DJ Pro 2.5.5's changeover packets.
 - `make latency` and `make apitest` build hwtest's tools for Intel and Apple silicon from macOS 12, and check their calls, so hwtest runs on an Intel Mac and on macOS 12 to 26.
