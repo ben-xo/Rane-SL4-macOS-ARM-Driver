@@ -2,7 +2,7 @@
 
 Tested on one SL 4 so far, on one Mac. Much of what the driver relies on was worked out from Rane's
 old driver and the SL 4's firmware, not seen on a box. If you have an SL 4, the test kit in the download
-checks the driver on yours in about 80 s, and asks you a few short questions. You send back one zip
+checks the driver on yours, and asks you a few short questions. You send back one zip
 file. Every answer settles a question in `docs/OPEN-QUESTIONS.md`.
 
 **Never test before a gig.** Keep the mixer's master, booth and headphone levels low. The kit plays quiet
@@ -125,7 +125,8 @@ names, or network details. Read the files before you attach them: they are plain
 - Timings, from real runs only. The whole kit took 82 s on an SL 4 (the 1.4.2 kit run from the download's
   zip, 8 Dec 2026, 96 kHz: started 19:28:31, first step at the box 29 s in, results zip written 82 s in), with
   a tester who knew the steps and ended the tone step after 6 s; a first-time tester, reading each prompt,
-  will take longer. The texts say "about 80 s". The diagnostic alone took 9.5 s
+  will take longer. That was the 1.4.2 kit: 1.5.0's asks more about Serato, so the texts say "not yet timed on this
+  model" until it is timed. The diagnostic alone took 9.5 s
   with no SL 4 attached and a day of test runs in the log (16 Dec 2026). The
   kit's own fixed parts: the silent stream is 10 s, as `sl4panel stream` is told.
 - The kit's design is `docs/TEST-DESIGN.md`'s: automatic checks first, prompts that lead with the instruction,
