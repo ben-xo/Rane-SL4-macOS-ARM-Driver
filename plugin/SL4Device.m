@@ -110,7 +110,7 @@ enum {
     SL4_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as errored */
     SL4_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
     SL4_CMD_DBG_OLDCLOCK   = 0xF6,   /* [5] 1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this macOS has it */
-    SL4_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep what is sent n samples ahead of what the box captured (normally 0) */
+    SL4_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep n samples more (or fewer) in the box's playback reserve than DP_RESERVE */
     SL4_CMD_DBG_OTHER      = 0xFA,   /* [5] 1: pretend a computer is on the other USB port; 0: it goes (dbg_other) */
     SL4_CMD_DBG_PACKET     = 0xFB,   /* [5..63]: a bridge packet from that computer */
 };
@@ -186,8 +186,7 @@ static _Atomic uint32_t dbg_err_pkts;      /* 0xF4: treat this many more capture
 static _Atomic bool     dbg_other;
 static _Atomic bool     dbg_no_early;      /* 0xF5: the early reader places nothing, as where it can't work */
 static _Atomic bool     dbg_old_clock;     /* 0xF6: the USB clock from frame numbers, whatever this macOS has */
-static _Atomic int      dbg_reserve;       /* 0xF8: samples the box holds in reserve, more (or fewer) than it would; from the next stream */
-static int              dbg_reserve_now, dbg_reserve_left;   /* this stream's, and how many its first packets still have to carry */
+static _Atomic int      dbg_reserve;       /* 0xF8: samples more (or fewer) than DP_RESERVE in the box's playback reserve; from the next stream */
 static uint32_t dbg_fn_edges, dbg_fn_wide, dbg_fn_missed;   /* frame starts used; thrown away (interrupted); not found when looked for */
 static double   dbg_fn_width_max, dbg_fn_diff_max;          /* ms: the widest used; the furthest from currentMicroframeWithTime:, where there is one */
 
@@ -363,8 +362,16 @@ static UInt32 in_safety_frames(void) {
 static UInt32 out_safety_frames(void) {
     return (UInt32)(DP_OUT_SAFETY_MS * g_sr / 1000.0 + 0.5);
 }
+/* The box's playback reserve, in samples: what is sent is kept this far ahead of what the box captured (dp_packet_frames).
+   With none, the SL 2's playback ran dry by one sample in a stream's first seconds, and played a sample of silence, when
+   another box streamed on the same USB bus: its packets go first, so the SL 2's arrive later. Beside an SL 4 at 48 kHz that
+   was 13 streams of 15 with none, and 0 of 30 with two [measured with the SL 2: 2026-12-17]. The SL 4 hasn't shown it,
+   but its playback is balanced the same way (entry 17). Its endpoint holds two packets of up to 25 frames, so two samples
+   more fit with room to spare [read: docs/SL4-COMMANDS.md, "Endpoint setup in the FX2"]. Each sample plays this much
+   later, so it is in the latency reported. */
+#define DP_RESERVE 2
 static UInt32 out_latency_frames(void) {
-    return (UInt32)(DP_OUT_LATENCY_MS * g_sr / 1000.0 + 0.5);
+    return (UInt32)(DP_OUT_LATENCY_MS * g_sr / 1000.0 + 0.5) + DP_RESERVE;
 }
 /* The rest of the round trip, in the box (codecs, FPGA, FX2), reported so that a client's total (device
    and stream latency, both ways) matches the round trip measured through a loopback cable (rtlat),
@@ -1091,6 +1098,7 @@ static TxList   g_dp_tx[DP_SLOTS];            /* each slot's transaction list (T
 static bool     g_dp_started;
 static uint64_t g_dp_next_frame, g_dp_next_pos, g_dp_sent_cum, g_dp_in_cum;
 static double   g_dp_acc, g_dp_err;
+static int      g_dp_reserve, g_dp_reserve_left;   /* this stream's reserve (DP_RESERVE), and how much of it its first packets still carry */
 
 /* The USB frame clock: microframe g_dp_ref_uframe is associated with host time g_dp_ref_time.
    Written by dp_ref_refresh (g_q, or usb_open_all before streaming), read on any thread through
@@ -1261,19 +1269,17 @@ static int dp_packet_frames(void) {
     uint64_t h; double s, tpf;
     clk_get(&h, &s, &tpf);
     double rate = (ticks_per_ms() / 8.0) / tpf;   /* frames per 125 us microframe */
-    /* Steer: remove the sent-vs-captured difference over DP_CORR_S (8000 microframes a second). */
-    rate -= g_dp_err / (8000.0 * DP_CORR_S);
-    DBG_DO(rate += dbg_reserve_now / (8000.0 * DP_CORR_S));
+    /* Steer: bring the sent-vs-captured difference to the reserve over DP_CORR_S (8000 microframes a second). */
+    rate -= (g_dp_err - g_dp_reserve) / (8000.0 * DP_CORR_S);
     /* Whole frames this packet, carrying the fraction to the next; within what a packet can hold. */
     g_dp_acc += rate;
     int n = (int)g_dp_acc;
     g_dp_acc -= n;
     if (n < 4) n = 4;
     if (n > PKT_MAX / FRAME_BYTES) n = PKT_MAX / FRAME_BYTES;
-#if SL4_DEBUG   /* the reserve (0xF8) goes into the stream's first packets, a sample each */
-    if (dbg_reserve_left > 0 && n < PKT_MAX / FRAME_BYTES) { n++; dbg_reserve_left--; }
-    if (dbg_reserve_left < 0 && n > 4) { n--; dbg_reserve_left++; }
-#endif
+    /* The reserve goes into the stream's first packets, a sample each. */
+    if (g_dp_reserve_left > 0 && n < PKT_MAX / FRAME_BYTES) { n++; g_dp_reserve_left--; }
+    if (g_dp_reserve_left < 0 && n > 4) { n--; g_dp_reserve_left++; }
     return n;
 }
 
@@ -1283,8 +1289,10 @@ static void dp_anchor(uint64_t F) {
     double x0 = clk_sample_at(usb_frame_time((double)F)) - DP_OUT_LATENCY_MS * g_sr / 1000.0;
     g_dp_next_frame = F;
     g_dp_next_pos = x0 > 0 ? (uint64_t)x0 : 0;
-    g_dp_sent_cum = 0; g_dp_in_cum = 0; g_dp_err = 0; g_dp_acc = 0;
-    DBG_DO(g_dp_err = dbg_reserve_left = dbg_reserve_now = atomic_load(&dbg_reserve));
+    g_dp_sent_cum = 0; g_dp_in_cum = 0; g_dp_acc = 0;
+    g_dp_reserve = DP_RESERVE;
+    DBG_DO(g_dp_reserve += atomic_load(&dbg_reserve));
+    g_dp_err = g_dp_reserve_left = g_dp_reserve;
     atomic_store(&g_dp_x0, g_dp_next_pos);
     atomic_store(&g_dp_F0, F);
 }
@@ -3949,7 +3957,7 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
             return 0;
         case SL4_CMD_DBG_RESERVE:
             atomic_store(&dbg_reserve, (int8_t)c[5]);
-            DBG_LOG("DBG playback reserve %+d samples, from the next stream", (int8_t)c[5]);
+            DBG_LOG("DBG playback reserve %+d samples beside the driver's own %d, from the next stream", (int8_t)c[5], DP_RESERVE);
             return 0;
         case SL4_CMD_DBG_OTHER: {
             bool there = c[5] != 0;

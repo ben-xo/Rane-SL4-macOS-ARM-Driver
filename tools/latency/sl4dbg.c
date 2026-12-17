@@ -8,8 +8,8 @@
 //                             log say so)
 //   sl4dbg oldclock 1|0       1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this
 //                             macOS has it. Set it with nothing streaming
-//   sl4dbg reserve <n>        keep what is sent n samples ahead of what the box captured, from the next
-//                             stream (-6 to 12; normally 0): how near the box's playback is to running dry
+//   sl4dbg reserve <n>        keep n samples more (or fewer) in the box's playback reserve than the driver
+//                             does, from the next stream (-6 to 12; normally 0): how near it is to running dry
 //   sl4dbg other 1|0          1: pretend a second computer is on the SL 4's other USB port; 0: it goes.
 //                             Serato DJ Pro 2.5.5 then does its changeover with it
 //   sl4dbg packet <hex> ...   a bridge packet from that computer, its first bytes (docs/SL4-COMMANDS.md,

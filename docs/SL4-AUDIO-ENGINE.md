@@ -475,6 +475,12 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      acknowledged.
    - Test: `make plugin` before and after gives the same file, byte for byte. On an SL 4, 280 streams of the stress
      test counted 0 failed of 2,832,576 packets [measured: the same run].
+   - Since: the SL 2's cause was its playback running dry by one sample, and two samples more in reserve cured it beside
+     an SL 4 (13 streams of 15 slipped with none, 0 of 30 with two; its entry 87). The SL 4 keeps the same two (`DP_RESERVE`):
+     its playback is balanced the same way, and its endpoint holds two packets of up to 25 frames, so there is room. Each
+     sample plays 0.02 ms later at 48 kHz, and the latency reported includes them. `sl4dbg reserve <n>` *(hook)* sets more or
+     fewer. Test: `make faulttest` checks the first packets and the latency reported. On an SL 4 beside another box: not
+     yet run.
 
 18. **A note from the box that the driver doesn't know left no trace.**
     - Symptom: none seen, which is the fault. Firmware 1.02 sends only the five notes the driver knows [read], but one
