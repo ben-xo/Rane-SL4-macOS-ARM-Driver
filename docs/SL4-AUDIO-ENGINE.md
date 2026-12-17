@@ -96,6 +96,12 @@ latency is unchanged. Throughout a stream, a packet that isn't whole frames with
 Rane's kext keeps to (5–7 or 11–13 frames); the early reader leaves such a packet to the completion. Entry
 9 below.
 
+**On a USB 2 (EHCI) controller the driver chooses a 6 ms input safety offset by itself, with the early read off**
+(`g_late_input`), as the SL 2's does. Only older Macs have one; every other Mac keeps 1.5 ms. It is decided when the box is
+opened, before the device is listed, so no app sees it change; a setting somebody chose comes first. The 6 ms was measured
+with the SL 2, on a 2010 MacBook Air with macOS 12.7.6 (`docs/SL2-AUDIO-ENGINE.md` there); with an SL 4 on such a Mac, not
+yet.
+
 ### 3. Playback: deep schedule with late writes (`dp_*`)
 
 As the SL 2's. Packet sizes are predicted from the box's clock and steered to match capture, as the

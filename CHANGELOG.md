@@ -46,6 +46,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make validate` looks for the box only at its own USB ID, 1CC5:000F, as hwtest does: a box at its alternate, 1CC5:0010 (after command `0x1a`), which the driver doesn't open, is "not run". The test kit and the diagnostic still report a box at 0010.
 
 ### Added
+- On an older Mac whose USB controller is USB 2 only, the driver chooses a 6 ms input safety offset by itself, as the early input read doesn't work there. Every other Mac keeps 1.5 ms.
 - The builds fail on a system call that isn't known to be on macOS 12 (`tools/check-macos-calls.sh`, `tools/macos12-calls.txt`; `make macos-calls` builds the program that looks them up on such a Mac).
 - `make faulttest`: the driver against a stand-in box whose USB calls throw, and its USB clock on macOS 12 to 15.
 - `sl4dbg other 1` and `sl4dbg packet` (debug build) pretend a second computer is on the SL 4's other USB port, to see Serato DJ Pro 2.5.5's side of a changeover with one Mac.
