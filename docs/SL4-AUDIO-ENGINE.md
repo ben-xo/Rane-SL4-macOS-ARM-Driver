@@ -315,7 +315,9 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      - A box that has just powered up passes thru until the host routes it [measured: the THRU lamps
        flash on at a replug; read: the box forces thru while its input P0.20 is high and no USB port is
        active]. The driver routed it only after its status queries: 72 ms after it appeared, or 272 ms
-       when the first open was refused [measured].
+       when the first open was refused [measured]. macOS refused it at 5 of 36 replugs and 1 of 39 other
+       connects, and the second try always worked [measured: one box, the driver logs kept from 2026-12-03 to
+       2026-12-17]; what holds the box isn't known.
    - Fix: thru at a stop waits 1 s (`STOP_WAIT_MS`, `thru_restore_later`), and a stream starting or an
      unplug cancels it. At connect the routing goes as soon as the HID pipes are open, before the status
      queries (`usb_open_hid`). The time before the box enumerates can't be shortened from the Mac.
@@ -416,20 +418,32 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
      completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
    - Commit `18da0a5`.
-17. **The audio slips by one sample while another Rane box is being stress-tested on the same Mac.** Open: the cause.
-   Seen on the SL 2, not on the SL 4.
-   - Symptom: seen on the SL 2, on a debug build at 48 kHz, with an SL 3 and an SL 4 being tested on the same Mac:
-     hwtest's 30 s glitch test had 1 glitch, and `dptest.sh` failed straight after it. Both passed when they ran again
-     with the other boxes idle (the SL 2's `docs/SL2-AUDIO-ENGINE.md`, bug catalogue entry 87). The SL 4's own glitch tests in
-     that run passed [measured: `validate-20261216-092355`].
-   - What brings it on: the SL 4's stress test (`tools/latency/stopstress.sh`: streams started and stopped, each with a
-     20 ms stall of its own USB queue). Of the SL 2's 30 s glitch tests at 48 kHz, 8 of 10 beside it had one glitch,
-     and 0 of 10 without it, turn about. Each came 1 to 4 s into the SL 2's stream, though the stress test ran
-     throughout. USB reported no failed playback packet on the SL 2, and the SL 4's driver logged nothing unusual at
-     those moments [measured: `glitch-pairs-20261216-170421`].
+17. **The audio slips by one sample while another Rane box streams on the same USB bus.** Open: the cause. Seen on the
+   SL 2, not on the SL 4.
+   - Symptom: on the SL 2, hwtest's 30 s glitch test at 48 kHz had 1 glitch, and `dptest.sh` failed straight after it,
+     with an SL 3 and an SL 4 being tested on the same Mac. Both passed when they ran again with the other boxes idle (the
+     SL 2's `docs/SL2-AUDIO-ENGINE.md`, bug catalogue entry 87). The SL 4's own glitch tests in that run passed
+     [measured: `validate-20261216-092355`], and again beside both boxes' tests on 2026-12-17 [measured:
+     `validate-20261217-083351`].
+   - What brings it on: a second box streaming, on the same USB bus, with the SL 2 at 48 kHz. An SL 4 that only streams does
+     it as often as one in its stress test (`tools/latency/stopstress.sh`). Streams of the SL 2 with a glitch, of 15 each
+     [measured: `glitch-conditions-20261217-091622`]:
+
+     | Beside the SL 2 | SL 2 at | With a glitch |
+     |---|---|---|
+     | Nothing, before and after the rest | 48 kHz | 0 of 15, 0 of 15 |
+     | The SL 4's stress test | 48 kHz | 10 of 15 |
+     | The SL 4 streaming without a break | 48 kHz | 10 of 15 |
+     | The SL 3's stress test | 48 kHz | 1 of 15 |
+     | The SL 4's stress test | 44.1 kHz | 0 of 15 |
+     | The SL 4's stress test, the SL 2 on another USB bus of the Mac | 48 kHz | 0 of 15 |
+     | The SL 4's stress test, the SL 2 on its released driver, 1.4.6 | 48 kHz | 11 of 15 |
+
+   - USB reported no failed playback packet on the SL 4 in any of its streams there, and its driver logged nothing unusual
+     [measured: the same run].
    - What it is: the sound carries on at the same level, exactly one sample later [measured: the same entry].
-   - Cause: not known; the SL 2's entry gives a candidate. Whether another box's streams do the same to the SL 4
-     hasn't been tested.
+   - Cause: not known. Whether another box's streams can do the same to the SL 4 isn't known either: its tests beside
+     the others passed, but it hasn't had a run like the SL 2's.
    - Diagnostics, debug builds only, no change to behaviour (the SL 2's): the playback completion counts the packets
      whose status isn't success (`dbg_dp_count`), which nothing in the driver looked at. The result line at stream stop
      ends "playback packets failed on USB N of M", and the first 8 in a stream are logged with their status and time.
