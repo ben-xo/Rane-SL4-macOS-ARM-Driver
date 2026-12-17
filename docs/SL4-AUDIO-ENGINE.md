@@ -163,8 +163,11 @@ As the SL 2's, with:
   routing from a state dump is put back if the box lost it (the box itself forces every deck to thru
   while its input P0.20 is high and no USB port is active); the rate as above.
 - **The routing across a replug mid-stream** is kept for all four decks, as on the SL 2 (entry 53 there).
-- **Thru at stream stop** waits 1 s (`STOP_WAIT_MS`), and a stream starting within it cancels it, as a
-  replug mid-stream waits 5 s for the stream to restart (`RESUME_WAIT_MS`): entry 12.
+- **The decks' thru is set at two moments only** (`g_decks_set`), as on the SL 2. The first stream to start takes the
+  decks off thru: to USB audio or, for Serato, to how it left them (entry 25). 1 s after the last one stops
+  (`STOP_WAIT_MS`) they go back on thru. Nothing in between changes them: a second client, one of two stopping, a stop
+  shorter than that second, a rate change or a replug (which waits 5 s for the stream to restart, `RESUME_WAIT_MS`:
+  entry 12). What the DJ or an app sets meanwhile stays. Neither moment sends anything with a computer on each port.
 - **Two computers**: each of the box's USB ports is a separate USB device, both `1CC5:000F` with the same
   serial. The driver opens the first one it finds; a Mac connected to both ports gets one SL 4 device.
   The other computer's coming and going reaches clients as `0x46`/`0x49` reports and updates `port_b`
@@ -565,14 +568,29 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       stream starts, and with the SL 4 asks again 135 to 215 ms after it [measured: SL4Api's trace]. By then every deck was
       off thru, and that answer is the one it goes by.
     - Fix: the SL 2's. SL4Api, inside Serato, first asks the driver for the decks as Serato left them (`kSL4PropAppDecks`,
-      `ask_for_decks`). The driver puts them back, leaves them alone when the stream starts, and notes them when it stops
-      (`g_app_live`). They go on thru after that, as for any app, or if no stream starts within 5 s. SL4Api knows Serato
-      by its identifier, `com.serato.seratodj`, so a control panel asking the same leaves the turntables on thru. With a
-      computer on each port nothing is put back (entry 19). For every other app nothing changes.
-    - Known limit: what Serato left is kept in the driver's memory. After the Mac restarts, the decks first open off thru.
+      `ask_for_decks`). The driver puts them back (`app_decks`), leaves them alone when the stream starts, and notes them
+      when it stops, in the plug-in's storage, so over a restart of the Mac too (`app_thru_note`). They go on thru after
+      that, as for any app, or if no stream starts within 5 s. SL4Api knows Serato by its identifier,
+      `com.serato.seratodj`, so a control panel asking the same leaves the turntables on thru. With another app streaming
+      already, the decks are in use and stay as they are. With a computer on each port nothing is put back (entry 19).
+    - Known limit: the decks are noted as the stream stops. A Mac that loses power or crashes in mid-stream opens them as
+      they were at the stop before.
     - Test: `make faulttest`, "The decks", and the recorded openings: for each of the four ways the recorded run left the decks, the
       opening's question, stream start and second round of questions, with every deck as it was left and nothing sent as the
       stream starts. Without the fix all four fail. With Serato and an SL 4: not yet run.
+
+26. **A short stop of an app's audio took a deck off thru.**
+    - Symptom: seen with the SL 2 (its entry 95), by reading: with a deck put on thru by hand while an app streams, the app
+      stopping and starting again within a second put the deck on USB audio, and what played through it went silent.
+    - Cause: every stream's start sent the decks to USB audio, also while the thru of the last stop was still waiting, with
+      the decks as the DJ had them.
+    - Fix: the SL 2's. The decks are on thru or in use (`g_decks_set`), and only a start that finds them on thru sets them.
+      A wait for thru (`decks_back_after`) is ended by a stream's start, an unplug or Serato's asking. With a computer on
+      each port, a stream's start sends nothing but counts the decks as in use, so the other computer leaving in mid-stream
+      changes nothing until the last stop.
+    - Test: `make faulttest`, "The decks": a brief stop, a second app, a rate change and a replug each leave a deck on thru;
+      what Serato left is kept, read at start-up, and a value that makes no sense left out. `make thrutest`, "Serato, with
+      a computer on each port": its asking and its stream send nothing, and the other leaving in mid-stream changes nothing.
 
 ## Testing
 

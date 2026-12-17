@@ -736,7 +736,7 @@ EXPORT int RH_get_firmware_embedded_version(void *h, int v[2]) {
 }
 
 /* Inside Serato DJ Pro, ask the driver for the decks as Serato left them, before Serato asks the box how they are: Serato
-   counts on the box having kept them, and this driver puts them on thru in between (g_app_live in plugin/SL4Device.m).
+   counts on the box having kept them, and this driver puts them on thru in between (app_decks in plugin/SL4Device.m).
    By the app's identifier, as Rane's control panel asks the same, and opening a control panel must not take the
    turntables off thru. With a driver that doesn't know the property, nothing happens. */
 static void ask_for_decks(void) {

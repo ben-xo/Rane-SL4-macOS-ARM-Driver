@@ -71,7 +71,7 @@
 #define kSL4PropStatus      'sl4s'   /* CFDataRef (SL4StatusPacket out) */
 #define kSL4PropUnsolQueue  'sl4q'   /* CFDataRef (this client's queued 64B reports, oldest first) */
 #define kSL4PropMeters      'sl4m'   /* CFDataRef (20 Float32: peak level of inputs 1-10, then outputs 1-10) */
-#define kSL4PropAppDecks    'sl4d'   /* CFNumberRef: set by an app that expects its decks back (SL4Api, for Serato): see g_app_live; reads 1 while they are */
+#define kSL4PropAppDecks    'sl4d'   /* CFNumberRef: set by SL4Api inside Serato, which expects its decks back (app_decks); reads 1 from then until they go on thru */
 #define kSL4PropInSafety    'sl4i'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
 
 /* The box's HID protocol (docs/SL4-COMMANDS.md). Every command and reply is one 64-byte report:
@@ -882,49 +882,72 @@ static bool set_usb_switches(bool usb_mode) {
     return set_thru(thru);
 }
 
-/* The decks' routing while a client is expected back. With nothing streaming the decks are on analogue
-   thru, so the turntables reach the mixer; while a client streams they are on USB audio. But a client
-   doesn't always stream without a break: Serato DJ Pro 2.5.5 stops and restarts its stream at launch and
-   around a reconnect, and after a replug restarts it by itself, taking each deck's thru state from the
-   box's reports to decide its own deck modes. Putting the decks on thru in those gaps sends the
-   turntables' timecode to the mixer, and after a replug puts Serato's decks in THRU. So the decks go on
-   thru only once no client has come back within a wait:
-   - after the last stream stops, STOP_WAIT_MS (thru_restore_later). A stream starting, or an unplug,
-     cancels it (g_thru_restore_gen).
-   - after a replug mid-stream, RESUME_WAIT_MS (connect_box). The routing at the unplug is remembered and
-     restored at connect and at the next stream start (g_resume_*), for a box back within
-     RESUME_MAX_GAP_S of the unplug (a replug, not a box plugged in again later).
-   All under g_mutex. */
+/* When the decks' thru is set. The driver sets it at two moments only; everything in between is the DJ's, by hand or
+   through an app (a client's command, or the box's own report):
+   - the first stream to start takes the decks off analogue thru: to USB audio, or, for Serato, to how it left them.
+   - STOP_WAIT_MS after the last one stops they go back on thru, so that turntables reach the mixer with no app running.
+   A stream that starts before then finds the decks as they are: an app's brief stop isn't its end (Serato DJ Pro 2.5.5
+   stops and restarts its stream at launch, around a reconnect and at a rate change), and a burst of thru there would
+   send timecode to the mixer. Nor does a second app's start, or one of two stopping, change them. And with a computer on
+   each of the box's ports the driver sets nothing at all (set_thru).
+
+   So there are two states, under g_mutex: the decks are on thru, or in use (g_decks_set). Two things take them into use
+   before a stream does:
+   - a replug mid-stream: the box forgets its decks without power. They are put back at connect, and again as the stream
+     restarts, as they were at the unplug (g_resume_*), for a box back within RESUME_MAX_GAP_S (a replug, not a box
+     plugged in again later).
+   - Serato asking for its decks (kSL4PropAppDecks, from SL4Api). Rane's driver never switched thru: an app set each deck,
+     the box kept it, and the app found it so when it asked again. Serato 2.5.5 asks about 100 ms before its stream starts,
+     and with the SL 4 again about 150 ms after. Told thru, then off thru as its audio started, it opened every deck on INT.
+     So it gets its decks back first (app_decks), as they were when its stream last stopped (g_app_thru, kept in the
+     plug-in's storage, so over a restart of the Mac too).
+   If no stream follows within RESUME_WAIT_MS, they go back on thru. */
 #define STOP_WAIT_MS     1000
 #define RESUME_WAIT_MS   5000
 #define RESUME_MAX_GAP_S 30
+static bool     g_decks_set;                    /* in use: off thru, or as the DJ has set them since */
+static uint32_t g_decks_wait;                   /* the latest wait for the decks to go back on thru: an older one does nothing. A
+                                                   stop, an unplug and Serato's asking each end the one under way */
 static uint64_t g_resume_since;                 /* host time of the unplug */
 static bool     g_resume_pending;
 static uint8_t  g_resume_thru[SL4_NDECKS];      /* each deck's thru state at the unplug: 1 = analogue thru */
-static uint32_t g_resume_window;                /* the latest fallback scheduled: an older one, or one whose
-                                                   box has gone again, does nothing */
-static uint32_t g_thru_restore_gen;             /* the latest stop's thru restore: a stream starting or an
-                                                   unplug moves it on, so a restore still waiting does nothing */
+static bool     g_app_here;                     /* Serato has asked for its decks since they were last on thru: note how it leaves them */
+static bool     g_resume_app;                   /* ... and had at the unplug */
+static uint8_t  g_app_thru[SL4_NDECKS];         /* each deck as Serato left it: 1 = analogue thru; at first USB audio */
+#define APP_THRU_STORAGE_KEY CFSTR("decks as serato left them")   /* bit d: deck d + 1 on thru */
 
-/* An app's own decks. Rane's driver never switched thru itself: an app set each deck, the box kept it, and the app found
-   it so when it asked again. This driver puts the decks on thru when nothing streams and on USB audio when something
-   does, so that the box is a sound card for any app. Serato DJ Pro 2.5.5 asks for the decks' state about 100 ms before
-   it starts its stream, and again about 150 ms after: it was told thru, then off as its audio started, and every deck
-   opened on INT however it had been left.
-   So an app can ask for its decks back first (kSL4PropAppDecks; SL4Api does, inside Serato). The decks are then put as
-   they were when such an app's stream last stopped, at first on USB audio, and are its own (g_app_live) until they
-   go back on thru: a stream that starts meanwhile leaves them as they are. That is after its stream stops, as for
-   any app (thru_restore_later), or if it starts none within RESUME_WAIT_MS. With a computer on each port nothing is
-   put back (set_thru), and the decks aren't the app's. All under g_mutex. */
-static bool     g_app_live;
-static uint8_t  g_app_thru[SL4_NDECKS];         /* each deck as such an app left it: 1 = analogue thru */
-static uint32_t g_app_window;                   /* its latest fallback, as g_resume_window */
-static bool     g_resume_app;                   /* the stream cut off by the unplug had its own decks */
-/* The routing with nothing streaming: the remembered one while a client is expected back, else thru. If it can't be
-   set (set_thru), the box has kept its own, and nothing is left to put back when the client's stream starts. */
-static void set_idle_routing(void) {
-    if (!g_resume_pending) set_usb_switches(false);
-    else if (!set_thru(g_resume_thru)) g_resume_pending = false;
+/* The decks with nothing streaming: on thru, or as they were at the unplug while a replug's stream is awaited. True if they
+   were set. If they can't be (set_thru), the box has kept its own, nothing is left to put back, and they aren't in use. */
+static bool set_idle_routing(void) {
+    g_decks_set = g_resume_pending;
+    g_app_here = g_resume_pending && (g_resume_app || g_app_here);
+    if (!g_resume_pending) return set_usb_switches(false);
+    if (set_thru(g_resume_thru)) return true;
+    g_resume_pending = g_decks_set = g_app_here = false;
+    return false;
+}
+/* How Serato left its decks, from and to the plug-in's storage. A value that makes no sense is left out. */
+static void app_thru_load(void) {
+    CFPropertyListRef v = NULL;
+    if (!g_host || g_host->CopyFromStorage(g_host, APP_THRU_STORAGE_KEY, &v) != 0 || !v) return;
+    int bits = -1;
+    if (CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)v, kCFNumberIntType, &bits) && bits >= 0 && bits < 1 << SL4_NDECKS)
+        for (int d = 0; d < SL4_NDECKS; d++) g_app_thru[d] = (bits >> d) & 1;
+    CFRelease(v);
+}
+static void app_thru_note(void) {
+    uint8_t now[SL4_NDECKS];
+    ST_LOCK();
+    for (int d = 0; d < SL4_NDECKS; d++) now[d] = g_st.thru[d] ? 1 : 0;
+    ST_UNLOCK();
+    if (!memcmp(now, g_app_thru, sizeof now)) return;
+    memcpy(g_app_thru, now, sizeof now);
+    int bits = 0;
+    for (int d = 0; d < SL4_NDECKS; d++) bits |= now[d] << d;
+    CFNumberRef n = g_host ? CFNumberCreate(NULL, kCFNumberIntType, &bits) : NULL;
+    if (!n) return;
+    g_host->WriteToStorage(g_host, APP_THRU_STORAGE_KEY, n);
+    CFRelease(n);
 }
 
 static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {
@@ -2456,19 +2479,18 @@ static bool usb_open_all_do(void) {
         return false;
     }
 
-    /* Decks to USB audio, or as they were if this is the stream restarting after a replug. A thru restore
-       still waiting from the last stop is cancelled here, past every failure return above: a start that
-       fails leaves it to run, so the decks don't stay on USB audio with nothing streaming. */
-    g_thru_restore_gen++;
+    /* The decks: the first stream takes them off thru; any other finds them in use and leaves them (see g_decks_set). After a
+       replug they are sent again, as the box may have started up since they were put back. Here, past every failure above:
+       a start that fails leaves a wait for thru under way to run. With a computer on each port nothing is sent (set_thru),
+       but they count as in use all the same, so nothing changes them while this stream runs. */
+    g_decks_wait++;
     if (g_resume_pending) {
+        if (set_idle_routing()) LOG("Stream restarted after the replug: decks routed as before it");
         g_resume_pending = false;
-        if (set_thru(g_resume_thru)) LOG("Stream restarted after the replug: decks routed as before it");
-        g_app_live = g_resume_app;
-    } else if (g_app_live) {
-        /* As the app has them already: no message to it about a change it didn't make. */
-    } else {
+    } else if (!g_decks_set) {
         set_usb_switches(true);
     }
+    g_decks_set = true;
 
     /* A new timeline and an empty capture ring. */
     memset(g_in_ring, 0, sizeof(g_in_ring));
@@ -2517,11 +2539,7 @@ static void usb_stop_streaming_do(bool box_attached) {
     dp_stop();   /* WriteMix stops touching the schedule */
     /* Nothing more to do if no stream is running. */
     if (!atomic_exchange(&g_io_running, false)) return;
-    if (g_app_live) {   /* how the app leaves its decks */
-        ST_LOCK();
-        for (int d = 0; d < SL4_NDECKS; d++) g_app_thru[d] = g_st.thru[d] ? 1 : 0;
-        ST_UNLOCK();
-    }
+    if (g_app_here) app_thru_note();   /* how Serato leaves its decks */
     atomic_store(&g_stream_stopped_at, mach_absolute_time());
     atomic_fetch_add(&g_stream_gen, 1);   /* completions and retries of this stream now do nothing */
 #if SL4_DEBUG   /* this stream's results */
@@ -2689,40 +2707,34 @@ static void note_bootloader_device(void) {
 
 static dispatch_queue_t g_hotplug_q;
 
-/* After the last stream stops: the decks back on analogue thru STOP_WAIT_MS later, if no stream has
-   started, the box hasn't gone, and no later stop has taken over (see RESUME_WAIT_MS). Under g_mutex. */
-static void thru_restore_later(void) {
-    uint32_t gen = ++g_thru_restore_gen;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, STOP_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
+/* Put the decks back on thru ms from now, unless the wait is ended first (g_decks_wait), a stream runs or the box has
+   gone. why: what for, in the log, if they were set (set_thru). Under g_mutex. */
+static void decks_back_after(uint32_t ms, const char *why) {
+    uint32_t wait = ++g_decks_wait;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)ms * NSEC_PER_MSEC), g_hotplug_q, ^{
         pthread_mutex_lock(&g_mutex);
-        if (gen == g_thru_restore_gen && !atomic_load(&g_io_running) && atomic_load(&g_box_present) && usb_ensure_hid()) {
-            if (set_usb_switches(false)) LOG("Analogue thru restored");
-            g_app_live = false;
+        if (wait == g_decks_wait && !atomic_load(&g_io_running)) {
+            g_resume_pending = false;
+            if (atomic_load(&g_box_present) && usb_ensure_hid() && set_idle_routing()) LOG("%{public}s", why);
         }
         pthread_mutex_unlock(&g_mutex);
     });
 }
+static void thru_restore_later(void) { decks_back_after(STOP_WAIT_MS, "Analogue thru restored"); }
 
-/* An app asks for its decks back (kSL4PropAppDecks; see g_app_live). With a stream running they stay as they are. */
+/* Serato asks for its decks back (kSL4PropAppDecks), before it asks the box how they are. Decks in use stay as they are: those of
+   an app that streams already, or of a stream that has only just stopped. With a computer on each port nothing is sent. */
 static void app_decks(void) {
     pthread_mutex_lock(&g_mutex);
-    if (!atomic_load(&g_io_running) && atomic_load(&g_box_present) && usb_ensure_hid()) {
-        if (!g_app_live && set_thru(g_app_thru)) {
-            g_app_live = true;
-            LOG("An app's decks put back as it left them: %{public}s %{public}s %{public}s %{public}s",
-                g_app_thru[0] ? "thru" : "USB", g_app_thru[1] ? "thru" : "USB", g_app_thru[2] ? "thru" : "USB", g_app_thru[3] ? "thru" : "USB");
+    if (atomic_load(&g_box_present) && usb_ensure_hid()) {
+        if (!g_decks_set) {
+            if (set_thru(g_app_thru))
+                LOG("Serato's decks put back as it left them: %{public}s %{public}s %{public}s %{public}s",
+                    g_app_thru[0] ? "thru" : "USB", g_app_thru[1] ? "thru" : "USB", g_app_thru[2] ? "thru" : "USB", g_app_thru[3] ? "thru" : "USB");
+            g_decks_set = true;
         }
-        g_thru_restore_gen++;   /* the last stream's restore, if it still waits, would take them away again */
-        uint32_t window = ++g_app_window;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESUME_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
-            pthread_mutex_lock(&g_mutex);
-            if (g_app_live && g_app_window == window && !atomic_load(&g_io_running)) {
-                g_app_live = false;
-                if (atomic_load(&g_box_present) && usb_ensure_hid() && set_usb_switches(false))
-                    LOG("The app started no stream within %d s: decks back on thru", RESUME_WAIT_MS / 1000);
-            }
-            pthread_mutex_unlock(&g_mutex);
-        });
+        g_app_here = true;
+        if (!atomic_load(&g_io_running)) decks_back_after(RESUME_WAIT_MS, "No stream started within 5 s: decks back on thru");
     }
     pthread_mutex_unlock(&g_mutex);
 }
@@ -2822,34 +2834,21 @@ static void connect_box(int attempt) {
     if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
     /* Open it (which reads its rate: the device follows it); unless a stream is already running, set thru. */
     pthread_mutex_lock(&g_mutex);
-    bool resuming = false, routed = false;
-    uint32_t window = 0;
+    bool routed = false;
     if (g_resume_pending && (double)(mach_absolute_time() - g_resume_since) > RESUME_MAX_GAP_S * 1000.0 * ticks_per_ms())
         g_resume_pending = false;   /* back long after the unplug: not the same session */
     /* The routing goes as soon as the box is open, before its status is read (usb_open_hid). */
     bool ok = usb_open_hid(!atomic_load(&g_io_running), &routed);
     if (ok && !atomic_load(&g_io_running)) {
         if (!routed) { set_idle_routing(); g_box_routed = mach_absolute_time(); }   /* thru, or as before the unplug */
-        resuming = g_resume_pending;
-        /* A fallback of its own: one left from an earlier replug (the box unplugged again before the
-           stream restarted) must not put the decks on thru early; on_usb_removed moves the window on too. */
-        if (resuming) window = ++g_resume_window;
+        /* Expecting a client back: if no stream starts meanwhile, thru after all. */
+        if (g_resume_pending) {
+            LOG("Decks routed as before the unplug; waiting %d s for the stream to restart (routed %.0f ms after the box appeared)",
+                RESUME_WAIT_MS / 1000, (double)(g_box_routed - g_box_arrived) / ticks_per_ms());
+            decks_back_after(RESUME_WAIT_MS, "No stream restarted within 5 s of the replug: decks back on thru");
+        }
     }
     pthread_mutex_unlock(&g_mutex);
-    /* Expecting a client back: if no stream has started after RESUME_WAIT_MS, thru after all. */
-    if (resuming) {
-        LOG("Decks routed as before the unplug; waiting %d s for the stream to restart (routed %.0f ms after the box appeared)",
-            RESUME_WAIT_MS / 1000, (double)(g_box_routed - g_box_arrived) / ticks_per_ms());
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESUME_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
-            pthread_mutex_lock(&g_mutex);
-            if (g_resume_pending && g_resume_window == window && !atomic_load(&g_io_running)) {
-                g_resume_pending = false;
-                if (atomic_load(&g_box_present) && usb_ensure_hid() && set_usb_switches(false))
-                    LOG("No stream restarted within %d s of the replug: decks back on thru", RESUME_WAIT_MS / 1000);
-            }
-            pthread_mutex_unlock(&g_mutex);
-        });
-    }
     if (ok) {
         if (attempt > 0) {
             LOG("Rane SL 4 opened on attempt %d", attempt + 1);
@@ -2939,15 +2938,12 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
             for (int d = 0; d < SL4_NDECKS; d++) g_resume_thru[d] = g_st.thru[d] ? 1 : 0;
             ST_UNLOCK();
             g_resume_pending = true;
-            g_resume_app = g_app_live;
+            g_resume_app = g_app_here;
             g_resume_since = mach_absolute_time();
         }
-        /* Any fallback still waiting belongs to a replug that has just ended: the next replug restores
-           the routing and waits again. */
-        g_resume_window++;
-        g_thru_restore_gen++;   /* a thru restore still waiting is for a box that has gone */
+        g_decks_wait++;   /* a wait under way is for a box that has gone; the next replug waits again */
         usb_close_all();
-        g_app_live = false;
+        g_decks_set = g_app_here = false;
         /* The device leaves the HAL's list with the box, and a client using it again after a
            replug sends a new StartIO: start counting clients from zero. */
         if (g_io_clients) LOG("%u client(s) were streaming when the box was unplugged", g_io_clients);
@@ -3046,6 +3042,7 @@ static OSStatus SL4_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerP
     g_log = os_log_create("com.rane.sl4", "HAL");
     g_host = inHost;
     in_safety_load();
+    app_thru_load();
     rate_load();
     in_safety_apply();
     mach_timebase_info(&g_tb);
@@ -3785,9 +3782,9 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             }
             case kSL4PropAppDecks: {
-                /* 1 while an app has its own decks. */
+                /* 1 from Serato's asking until its decks go on thru. */
                 pthread_mutex_lock(&g_mutex);
-                int live = g_app_live;
+                int live = g_app_here;
                 pthread_mutex_unlock(&g_mutex);
                 *(CFNumberRef*)outData = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &live);
                 *outSize = sizeof(CFNumberRef);
@@ -3989,7 +3986,7 @@ static OSStatus SL4_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
         relist_if_safety_changed();
         return 0;
     }
-    /* 'sl4d': an app asks for its decks back. The value says nothing more. */
+    /* 'sl4d': Serato asks for its decks back. The value says nothing more. */
     if (oid == kObjDevice && addr->mSelector == kSL4PropAppDecks) {
         if (inSize != sizeof(CFNumberRef) || !inData) return kAudioHardwareBadPropertySizeError;
         app_decks();

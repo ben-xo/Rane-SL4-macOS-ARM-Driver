@@ -210,6 +210,25 @@ int main(void) { @autoreleasepool {
     silent = 0; wait_ms(SETTLE_CHECK_MS + SETTLE_DUMP_MS + 300);
     check("but the check 2 s later puts the decks on thru, once it does", decks("TTTT"));
 
+    printf("Serato, with a computer on each port\n");
+    AudioObjectPropertyAddress da = { kSL4PropAppDecks, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    int one = 1;
+    CFNumberRef yes = CFNumberCreate(NULL, kCFNumberIntType, &one);
+    #define SERATO_ASKS() do { SL4_SetPropertyData(NULL, kObjDevice, 1, &da, 0, NULL, sizeof yes, &yes); settle(); } while (0)
+    for (int d = 0; d < SL4_NDECKS; d++) g_app_thru[d] = d == 0;   // as Serato left them here: Deck 1 on thru
+    other = true; at_box("uTuT");
+    SERATO_ASKS();
+    check("it asks for its decks: nothing is sent", decks("uTuT") && thru_sent == 0);
+    check("nor as its stream starts", start(7) && decks("uTuT") && thru_sent == 0);
+    OTHER_GOES(); wait_ms(AFTER_OTHER);
+    check("the other one leaves while it streams: nothing is sent", decks("uTuT") && thru_sent == 0);
+    stop(7); wait_ms(AFTER_STOP);
+    check("and the last stop then puts them on thru", decks("TTTT"));
+    SERATO_ASKS();
+    check("alone, it asks again: its decks as it left them", decks("uTuT"));
+    start(7); stop(7); wait_ms(AFTER_STOP);
+    CFRelease(yes);
+
     printf("test-thru: %s\n", failed ? "FAIL" : "PASS");
     return failed != 0;
 } }

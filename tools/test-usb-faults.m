@@ -6,14 +6,18 @@
 //   2. GetZeroTimeStamp: a boundary has one host time, whenever it is asked for, while the clock's rate is being corrected.
 //   3. Playback after a long stall: the schedule restarts in the middle of a gap in capture, and what was missed before it
 //      isn't counted as sent too little.
-//   4. An app's own decks (kSL4PropAppDecks): put back as it left them before its stream, left alone as it starts and stops, and on
-//      thru again when it has gone; and any other app's go to USB audio and back, as before.
+//   4. The decks' thru: set by the first stream and by the end of the last, and by nothing in between: a second app, a brief stop, a
+//      rate change, a replug. Serato's as it left them (kSL4PropAppDecks), over a restart of the Mac too.
 //   5. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
 #include <stdio.h>
 #define IOServiceMatching(name) NULL
+static int services;   // how many the next iterator has
+static io_service_t next_service(io_iterator_t i) { return services > 0 ? services--, (io_service_t)1 : IO_OBJECT_NULL; }
+#define IOIteratorNext next_service
+#define IOObjectRelease(o) ((void)(o))
 #include "SL4Device.m"
 #undef IOServiceMatching
 
@@ -22,8 +26,10 @@ static const char *throw_at = "";   // the method that throws
 static int thrown;                  // how often it did
 static bool frames_stuck;           // the frame number never changes
 static int thru_sent;               // thru commands sent to the box
+static uint64_t seed_at_start;      // the timeline's number for the HAL as a stream's interfaces were last claimed
 static Done pending;                // the driver's queued read on the box's report pipe
 static NSMutableData *pending_buf;
+static __weak id pending_pipe;      // the pipe that read is queued on: aborting another leaves it
 static uint64_t frame_zero;         // host time at which the stand-in's frame 1000 starts
 
 static void maybe_throw(SEL s) {
@@ -37,7 +43,7 @@ static void maybe_throw(SEL s) {
 @implementation Standin
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b completionTimeout:(NSTimeInterval)t error:(NSError **)e completionHandler:(Done)h {
     maybe_throw(_cmd);
-    pending_buf = b; pending = h;   // the driver's read for the box's reports and replies
+    pending_buf = b; pending = h; pending_pipe = self;   // the driver's read for the box's reports and replies
     return YES;
 }
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b transactionList:(void *)l transactionListCount:(NSUInteger)n firstFrameNumber:(uint64_t)f
@@ -60,8 +66,8 @@ static void maybe_throw(SEL s) {
     return YES;
 }
 - (BOOL)clearStallWithError:(NSError **)e { maybe_throw(_cmd); return YES; }
-- (BOOL)abortWithError:(NSError **)e { maybe_throw(_cmd); pending = nil; return YES; }
-- (BOOL)selectAlternateSetting:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); return YES; }
+- (BOOL)abortWithError:(NSError **)e { maybe_throw(_cmd); if (pending_pipe == self) pending = nil; return YES; }
+- (BOOL)selectAlternateSetting:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); if (a) seed_at_start = atomic_load(&g_zts_seed); return YES; }
 - (void)destroy { maybe_throw(_cmd); }
 - (id)copyPipeWithAddress:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); return [Standin new]; }
 - (NSMutableData *)ioDataWithCapacity:(NSUInteger)n error:(NSError **)e { maybe_throw(_cmd); return [NSMutableData dataWithLength:n]; }
@@ -77,6 +83,22 @@ static void maybe_throw(SEL s) {
 - (BOOL)configureWithValue:(NSUInteger)v matchInterfaces:(BOOL)m error:(NSError **)e { maybe_throw(_cmd); return YES; }
 - (id)forwardingTargetForSelector:(SEL)s { printf("FAIL: the stand-in has no %s\n", sel_getName(s)); exit(1); }
 @end
+
+// macOS's side: the plug-in's storage (one number, -1: none), and nobody to tell of changes.
+static int stored = -1;
+static OSStatus host_copy(AudioServerPlugInHostRef h, CFStringRef key, CFPropertyListRef *v) {
+    *v = !CFEqual(key, APP_THRU_STORAGE_KEY) || stored == -1 ? NULL : stored == -2 ? (CFPropertyListRef)CFRetain(CFSTR("?")) : (CFPropertyListRef)CFNumberCreate(NULL, kCFNumberIntType, &stored);
+    return 0;
+}
+static OSStatus host_write(AudioServerPlugInHostRef h, CFStringRef key, CFPropertyListRef v) {
+    if (CFEqual(key, APP_THRU_STORAGE_KEY)) CFNumberGetValue(v, kCFNumberIntType, &stored);
+    // A rate change keeps the rate between the stream's stop and its restart: the interfaces are there to claim again.
+    else if (!g_play && !g_cap) { g_play = (id)[Standin new]; g_cap = (id)[Standin new]; }
+    return 0;
+}
+static OSStatus host_delete(AudioServerPlugInHostRef h, CFStringRef key) { return 0; }
+static OSStatus host_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) { return 0; }
+static const AudioServerPlugInHostInterface host = { .PropertiesChanged = host_changed, .CopyFromStorage = host_copy, .WriteToStorage = host_write, .DeleteFromStorage = host_delete };
 
 static int failed;
 static void check(bool ok, const char *what, const char *where) {
@@ -98,6 +120,19 @@ static void plug_in(void) {
     g_dev = (id)[Standin new]; g_hid = (id)[Standin new]; g_play = (id)[Standin new]; g_cap = (id)[Standin new];
     g_hpipe_in = g_hpipe_out = nil;
     g_has_microframes = false;
+    atomic_store(&g_box_present, true);
+}
+// The stand-in after a stream's stop has taken its interfaces, as the driver finds them again for the next.
+static void box_again(void) {
+    if (!g_dev) plug_in();
+    if (!g_play) g_play = (id)[Standin new];
+    if (!g_cap) g_cap = (id)[Standin new];
+    usb_ensure_hid();
+}
+// The box goes: one service in the iterator, and none attached after it (IOServiceMatching gives nothing).
+static void unplug(void) {
+    services = 1;
+    on_usb_removed(NULL, 0);
     atomic_store(&g_box_present, true);
 }
 static bool stream_runs(void) {
@@ -207,67 +242,114 @@ int main(void) { @autoreleasepool {
     g_dp_started = false;
     dp_release();
 
-    // The decks. thru_sent counts the commands to them; the stand-in takes none, but the driver notes what it set.
+    // The decks: set by the first stream, put back on thru after the last, and nothing in between (g_decks_set). thru_sent counts the
+    // commands to them; the stand-in takes none, but the driver notes what it set.
     AudioObjectPropertyAddress da = { kSL4PropAppDecks, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     int one = 1;
     CFNumberRef yes = CFNumberCreate(NULL, kCFNumberIntType, &one);
     #define DECKS(a, b, c, d) (g_st.thru[0] == (a) && g_st.thru[1] == (b) && g_st.thru[2] == (c) && g_st.thru[3] == (d))
-    #define ASK() SL4_SetPropertyData(NULL, kObjDevice, 1, &da, 0, NULL, sizeof yes, &yes)
+    #define BY_HAND(a, b, c, d) do { g_st.thru[0] = (a); g_st.thru[1] = (b); g_st.thru[2] = (c); g_st.thru[3] = (d); } while (0)   // as the box reports it
+    #define SERATO_ASKS() SL4_SetPropertyData(NULL, kObjDevice, 1, &da, 0, NULL, sizeof yes, &yes)
+    #define START(app) (thru_sent = 0, box_again(), SL4_StartIO(NULL, kObjDevice, app) == 0)
+    #define STOP(app) (SL4_StopIO(NULL, kObjDevice, app), box_again())
     #define REST() usleep((STOP_WAIT_MS + 300) * 1000)
+    enum { MUSIC = 8, OTHER = 9, SERATO = 7 };
     throw_at = "";
-    plug_in();
-    usb_ensure_hid();
-    set_usb_switches(false);
-    ASK();
-    check(DECKS(0, 0, 0, 0) && g_app_live, "an app's decks, the first time: USB audio before it streams", "");
+    g_host = &host;
+    box_again();
+    set_idle_routing();
+    check(START(MUSIC) && DECKS(0, 0, 0, 0), "the first app: every deck to USB audio", "");
+    BY_HAND(1, 0, 0, 0);
+    check(START(OTHER) && DECKS(1, 0, 0, 0) && !thru_sent, "a second app starts: the deck put on thru stays", "");
+    STOP(MUSIC);
+    check(DECKS(1, 0, 0, 0) && !thru_sent, "one of two stops: it stays", "");
+    STOP(OTHER);
+    usleep(400 * 1000);
+    check(START(OTHER) && DECKS(1, 0, 0, 0) && !thru_sent, "a brief stop: it stays", "");
+    SL4_PerformDeviceConfigurationChange(NULL, kObjDevice, g_sr == 48000 ? 96000 : 48000, NULL);   // the SL 4's two rates
+    box_again();
+    check(DECKS(1, 0, 0, 0) && !thru_sent && atomic_load(&g_io_running), "a rate change: it stays", "");
+    check(atomic_load(&g_zts_seed) > seed_at_start && atomic_load(&g_zts_last_s) == 0, "and the HAL is told of the new timeline after the restart, with nothing of the old", "");
+    STOP(OTHER);
+    check(DECKS(1, 0, 0, 0), "the last stops: not at once", "");
+    REST();
+    check(DECKS(1, 1, 1, 1) && !g_decks_set && stored == -1, "but after the wait every deck is on thru, and nothing is kept", "");
+
+    SERATO_ASKS();
+    check(DECKS(0, 0, 0, 0), "Serato, the first time: USB audio before it streams", "");
+    check(START(SERATO) && DECKS(0, 0, 0, 0) && !thru_sent, "its stream starts: nothing is sent to the decks", "");
+    BY_HAND(1, 0, 0, 0);
+    STOP(SERATO);
+    check(stored == 1, "it stops, or crashes: how it left them is kept", "");
+    REST();
+    check(DECKS(1, 1, 1, 1) && !g_app_here, "and every deck goes on thru", "");
+    SERATO_ASKS();
+    check(DECKS(1, 0, 0, 0), "it opens again: as it left them", "");
     thru_sent = 0;
-    bool went = SL4_StartIO(NULL, kObjDevice, 7) == 0;
-    check(went && DECKS(0, 0, 0, 0) && thru_sent == 0, "its stream starts: nothing is sent to the decks", "");
-    g_st.thru[0] = 1;   // the app puts Deck 1 on thru
-    SL4_StopIO(NULL, kObjDevice, 7);
-    check(DECKS(1, 0, 0, 0), "it stops: the decks stay for now", "");
-    plug_in(); usb_ensure_hid(); went = SL4_StartIO(NULL, kObjDevice, 7) == 0;
-    check(went && DECKS(1, 0, 0, 0), "it starts again at once: still its own", "");
-    SL4_StopIO(NULL, kObjDevice, 7);
-    plug_in(); usb_ensure_hid(); REST();
-    check(DECKS(1, 1, 1, 1) && !g_app_live, "it has gone: every deck on thru", "");
-    plug_in(); usb_ensure_hid(); went = SL4_StartIO(NULL, kObjDevice, 8) == 0;
-    check(went && DECKS(0, 0, 0, 0), "another app streams: every deck on USB audio", "");
-    ASK();
-    check(DECKS(0, 0, 0, 0), "asked for while something streams: the decks are left alone", "");
-    SL4_StopIO(NULL, kObjDevice, 8);
-    plug_in(); usb_ensure_hid(); REST();
-    check(DECKS(1, 1, 1, 1), "it stops: every deck on thru", "");
-    ASK();
-    check(DECKS(1, 0, 0, 0), "the first app again: its decks as it left them, Deck 1 on thru and the others on USB audio", "");
+    SERATO_ASKS();
+    check(DECKS(1, 0, 0, 0) && !thru_sent, "it asks twice: nothing more is sent", "");
     usleep((RESUME_WAIT_MS + 400) * 1000);
-    check(DECKS(1, 1, 1, 1) && !g_app_live, "and it starts no stream: every deck on thru after a while", "");
-    ASK();
-    check(DECKS(1, 0, 0, 0), "which doesn't change what it left", "");
+    check(DECKS(1, 1, 1, 1) && !g_decks_set && stored == 1, "it starts no stream: every deck on thru after 5 s", "");
+
+    check(START(MUSIC) && DECKS(0, 0, 0, 0), "Music first: USB audio", "");
+    SERATO_ASKS();
+    check(DECKS(0, 0, 0, 0), "then Serato: the decks in use stay as they are", "");
+    START(SERATO);
+    BY_HAND(0, 1, 0, 0);
+    unplug();
+    check(g_resume_pending && !g_decks_set && stored == 2, "unplugged", "");
+    box_again();
+    connect_box(0);
+    check(DECKS(0, 1, 0, 0), "and back: as they were", "");
+    for (int d = 0; d < SL4_NDECKS; d++) g_app_thru[d] = d == 0;   // from an older session, say
+    SERATO_ASKS();
+    check(DECKS(0, 1, 0, 0), "Serato asks: as at the unplug, not as in an older session", "");
+    check(START(SERATO) && DECKS(0, 1, 0, 0), "its stream is back: still so", "");
+    STOP(SERATO);
+    REST();
+    unplug();
+    box_again();
+    connect_box(0);
+    check(DECKS(1, 1, 1, 1) && !g_decks_set, "unplugged with nothing streaming, and back: thru", "");
 
     // Serato DJ Pro 2.5.5's openings, as recorded on an SL 4 (2026-12-17): it quits with each deck as the DJ left it, the
     // decks go on thru, and it opens. It asks for its decks (SL4Api, before its first question), asks the box four times,
     // starts its stream about 100 ms later, and asks four times more about 150 ms after that: it goes by that answer.
     const uint8_t left[4][SL4_NDECKS] = { {0, 0, 0, 0}, {1, 0, 1, 0}, {0, 1, 0, 1}, {1, 1, 1, 1} };
     for (int k = 0; k < 4; k++) {
-        plug_in(); usb_ensure_hid();
-        went = SL4_StartIO(NULL, kObjDevice, 7) == 0;
+        SERATO_ASKS();                                                     // Serato opens, as it always does
+        bool went = START(SERATO);
         for (int d = 0; d < SL4_NDECKS; d++) g_st.thru[d] = left[k][d];   // the DJ sets each deck in Serato
-        SL4_StopIO(NULL, kObjDevice, 7);                                   // and quits
-        plug_in(); usb_ensure_hid(); REST();
+        STOP(SERATO);                                                      // and quits
+        REST();
         bool on_thru = DECKS(1, 1, 1, 1);
-        ASK();
+        SERATO_ASKS();
         usleep(100 * 1000);
-        thru_sent = 0;
-        bool opened = SL4_StartIO(NULL, kObjDevice, 7) == 0;
+        bool opened = START(SERATO);
         usleep(150 * 1000);
         bool as_left = !memcmp(g_st.thru, left[k], sizeof left[k]);
         char what[120];
         snprintf(what, sizeof what, "an opening with the decks left %s %s %s %s: each as it was left, nothing sent as it starts",
                  left[k][0] ? "THRU" : "INT", left[k][1] ? "THRU" : "INT", left[k][2] ? "THRU" : "INT", left[k][3] ? "THRU" : "INT");
         check(went && on_thru && opened && as_left && thru_sent == 0, what, "");
-        SL4_StopIO(NULL, kObjDevice, 7);
+        STOP(SERATO);
+        REST();
     }
+
+    stored = 1;
+    memset(g_app_thru, 0, sizeof g_app_thru);
+    app_thru_load();
+    check(g_app_thru[0] == 1 && !g_app_thru[1] && !g_app_thru[2] && !g_app_thru[3], "the Mac restarts: what was kept is read", "");
+    const int silly[] = { 16, -1, 99, -2 };   // -2: a string in its place
+    bool left_out = true;
+    for (size_t i = 0; i < sizeof silly / sizeof *silly; i++) {
+        stored = silly[i];
+        memset(g_app_thru, 0, sizeof g_app_thru);
+        app_thru_load();
+        left_out = left_out && !g_app_thru[0] && !g_app_thru[1] && !g_app_thru[2] && !g_app_thru[3];
+    }
+    check(left_out, "a value that makes no sense isn't: USB audio", "");
+    g_host = NULL;
     CFRelease(yes);
 
     // The clock from frame numbers. The error: where the driver thinks the bus is, against where the stand-in's is, over 2 s

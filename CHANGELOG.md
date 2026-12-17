@@ -81,7 +81,8 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 ### Fixed
 - SL4Api asks for Serato DJ Pro 2.5.5's decks only once the driver has the SL 4 open, as the question that follows it does.
 - After a sample rate change, CoreAudio is told of the driver's new timeline once the audio has restarted on it, not just before.
-- Serato DJ Pro 2.5.5 opens each deck as it was left. Every deck came up on INT, so one left on THRU came up wrong, because the driver took the decks off thru while Serato was opening (bug catalogue entry 25).
+- Serato DJ Pro 2.5.5 opens each deck as it was left. Every deck came up on INT, so one left on THRU came up wrong, because the driver took the decks off thru while Serato was opening How Serato left them is kept when the Mac restarts, too (bug catalogue entry 25).
+- A deck put on thru while an app plays stays on thru when the app's audio stops for less than a second, when another app starts, and when the sample rate changes. The driver sets the decks only when the first app starts to play and after the last has stopped (bug catalogue entry 26).
 - Playback no longer stays silent after long USB stalls close together (seen with the SL 2 on an old Mac with macOS 12): the driver sent extra audio to make up for input missed before playback had restarted, and then everything apps played came too late (bug catalogue entry 24).
 - On macOS 12 the audio no longer drops an IO cycle about every 46 ms: the driver gives macOS one time for each point of its timeline, and keeps to it (bug catalogue entry 23).
 - The driver opens the SL 4 on Intel Macs, where it looked for the box's older USB entry; `sl4flash`, `sl4panel` and SL4Api look for the same entry as the driver (bug catalogue entry 22).
