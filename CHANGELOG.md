@@ -46,6 +46,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make validate` looks for the box only at its own USB ID, 1CC5:000F, as hwtest does: a box at its alternate, 1CC5:0010 (after command `0x1a`), which the driver doesn't open, is "not run". The test kit and the diagnostic still report a box at 0010.
 
 ### Added
+- `make faulttest`: the driver against a stand-in box whose USB calls throw, and its USB clock on macOS 12 to 15.
 - `sl4dbg other 1` and `sl4dbg packet` (debug build) pretend a second computer is on the SL 4's other USB port, to see Serato DJ Pro 2.5.5's side of a changeover with one Mac.
 - `tools/shared.txt` lists the files the four Rane drivers share (the shared texts and scripts, the Spanish wrappers, the language snippet, and validate's, the test kit's and the diagnostic's bodies outside their device blocks) with their md5s, and the names each device block must set; `make package` fails when one doesn't match (check-package's check 16).
 - A script that runs `sl4flash` or `sl4dump` for test first checks that no Rane device is attached (`tools/firmware/rane-attached.sh`, from the SL 3), and stops if it can't tell; `make flashargstest` tests the check against a stand-in `ioreg`.
@@ -76,6 +77,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make validate-together`'s power supply step asks for a 7.5 V power supply, as one fits all three SL boxes. It reads the box again after a stream, so a supply that the box reports late isn't taken for one being unplugged, and it says so if the reading comes and goes.
 
 ### Fixed
+- An unexpected failure in a USB call no longer leaves the driver stuck until the audio system restarts: it is logged, the box is closed, and the next use opens it again (bug catalogue entry 21).
 - The driver streams on macOS 12 to 15 again: those don't have the USB call its timing came from, so every release since 1.3.0 gave no sound there. On those it finds the start of each USB frame from the older call (bug catalogue entry 20). Nothing changes on macOS 26 and later.
 - `make hwtest`'s and `make validate`'s configuration line names the box's USB port again ("USB port B"). It had dropped out.
 - The test kit's waits for a change (connecting the SL 4, the SAMPLE RATE switch in the Serato step, the USB cable to USB A) took up to twice the time their prompts gave, because bash 3.2's `read` returns the same status when its second runs out as at the end of its input; they now count the seconds gone, as in the SL 2's.

@@ -18,8 +18,10 @@ endif
 
 all: plugin api panel dump flash controlpanel
 
+# -fobjc-arc-exceptions: the driver catches exceptions from USB calls and carries on (usb_guard), so what the
+# interrupted function held has to be released too, or a leaked interface would keep the box busy
 plugin:
-	$(CC) $(ARCH) -bundle $(CFLAGS) $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL4Device.m -o SL4Device
+	$(CC) $(ARCH) -bundle $(CFLAGS) -fobjc-arc-exceptions $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL4Device.m -o SL4Device
 	tools/check-kernel-buffers.sh SL4Device
 
 # every buffer the driver and sl4flash hand to the kernel is page-safe: the transaction lists aligned in
@@ -73,6 +75,13 @@ reporttest:
 	@mkdir -p build
 	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-reports.m -o build/test-reports
 	build/test-reports
+
+# faulttest: the driver against a stand-in box whose USB calls throw: no lock stays held, and the next stream starts; and its
+# USB clock on macOS 12 to 15, from frame numbers (tools/test-usb-faults.m)
+faulttest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -fobjc-arc-exceptions -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-usb-faults.m -o build/test-usb-faults
+	build/test-usb-faults
 
 # thrutest: when the driver switches the decks by itself, on a pretend box with two USB ports: never with a computer on
 # each (tools/test-thru.m)
@@ -143,4 +152,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash flashargstest mixtest reporttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash flashargstest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest

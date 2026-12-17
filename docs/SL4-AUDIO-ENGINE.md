@@ -501,8 +501,19 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Fix: the SL 2's. The driver asks whether the call is there. Where it isn't, `frameNumberWithTime:` gives the 1 ms
       frame's number and the time of the call, anywhere in the frame, so the driver asks until the number changes, which is
       the frame's start (`fn_edge`). Everything that uses the clock is as it was, and so is the latency it reports.
-    - Test: `sl4dbg oldclock 1` *(hook)* uses it on any macOS, and the log at the stream's stop says how far it was from
-      `currentMicroframeWithTime:`. With an SL 4: not yet run.
+    - Test: `make faulttest` measures the clock against a stand-in's own frames. `sl4dbg oldclock 1` *(hook)* uses it on any
+      macOS, and the log at the stream's stop says how far it was from `currentMicroframeWithTime:`. With an SL 4: not yet run.
+
+21. **An exception from a USB call left the driver locked.**
+    - Symptom: seen with the SL 2 (its entry 90), after entry 20's exception: the driver answered nothing, an unplug went
+      unnoticed, and its panel hung, until the audio system was restarted.
+    - Cause: the exception left `StartIO` with `g_mutex` locked, and every other way into the driver waits for it.
+    - Fix: the SL 2's. Every USB call made under `g_mutex` is in `usb_open_hid`, `usb_open_all`, `usb_stop_streaming`,
+      `usb_close_all` or `hid_cmd`, and an exception ends there (`usb_guard`): it is logged, the box is closed, the caller gets
+      an error, and the next use opens the box again. The driver is built with `-fobjc-arc-exceptions`, so the interrupted
+      function's interfaces are released too.
+    - Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a connect, a rate
+      change and a command; the locks are free afterwards and the next stream starts.
 
 ## Testing
 
