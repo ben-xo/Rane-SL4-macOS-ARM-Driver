@@ -19,7 +19,7 @@
 > thru, the channel order, the sample rate switch, latency, sleep and replugging, and Serato DJ Pro 2.5.5
 > (its decks, thru, all five outputs and timecode control). **Not yet tested:** audio on the box's USB port A
 > (it connects and streams there), two computers on ports A and B at once, Intel Macs and firmware updates. If
-> you have an SL 4, the test kit in the download (`Test-Kit.command`) checks it in about 80 s: see
+> you have an SL 4, the test kit in the download (`Test-Kit.command`) checks it: see
 > `docs/COMMUNITY-TESTING.md`. Run
 > `Diagnostic-Capture.command` for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report.
 
@@ -81,7 +81,7 @@ Four separate projects, one per family of Rane hardware: install the one for you
 > Serato DJ Pro 2.5.5 (sus decks, el thru, las cinco salidas y el control por timecode). **Aún sin probar:** el
 > audio por el puerto USB A de la tarjeta (conecta y transmite por él), dos ordenadores a la vez en los
 > puertos A y B, Macs Intel y la actualización del firmware. Si tienes una SL 4, el kit de pruebas de la descarga
-> (`Español/Pruebas.command`) la comprueba en unos 80 s: mira `docs/COMMUNITY-TESTING.md`.
+> (`Español/Pruebas.command`) la comprueba: mira `docs/COMMUNITY-TESTING.md`.
 
 ### ¿Qué es este proyecto?
 Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los nuevos sistemas macOS, las míticas tarjetas **Rane SL 4** quedaron sin soporte oficial porque el driver original de Rane dependía de una extensión de kernel antigua (`SL4.10.9.kext`) para procesadores Intel.
