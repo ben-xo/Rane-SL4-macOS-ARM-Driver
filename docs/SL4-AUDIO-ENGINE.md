@@ -515,6 +515,17 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a connect, a rate
       change and a command; the locks are free afterwards and the next stream starts.
 
+22. **On Intel Macs the driver couldn't open the box.**
+    - Symptom: seen with the SL 2 (its entry 91): "Failed to open IOUSBHostDevice", 0xE00002C7, at every connect. This driver
+      looked for the box the same way.
+    - Cause: the box was looked for as an `IOUSBDevice`. On Apple silicon one registry entry answers to that name and to
+      `IOUSBHostDevice`; on Intel they are two objects, and IOUSBHost opens only the second.
+    - Fix: the SL 2's. The driver, `sl4flash`, `sl4panel` and SL4Api all look for `IOUSBHostDevice`, and the driver opens only
+      `IOUSBHostInterface` children. `scan_attached` too: while it asked for the older entry, it could count a box that had
+      just gone. The diagnostic lists what each name gives.
+    - Test: the SL 2's tester confirmed that a build with the driver's part opens the SL 2 on macOS 12.7.6. On an SL 4 and an
+      Intel Mac: not yet run.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
