@@ -17,6 +17,7 @@ static io_service_t next_service(io_iterator_t i) { return services > 0 ? servic
 // The box. Touched on g_q only, as its commands and reports are.
 static bool box_thru[SL4_NDECKS];   // its switches: true = analogue thru
 static int  thru_sent;              // thru commands from this Mac
+static int  reports_sent;           // commands switching its reports on (0x36, 1)
 static bool other;                  // a computer is on the other port
 static int  silent;                 // how many of the next port questions it doesn't answer (-1: none)
 
@@ -42,6 +43,7 @@ static void command(const uint8_t *c) {
     uint8_t r[HID_REPORT_LEN] = {0};
     memcpy(r, c, 5);
     if (c[0] == SL4_CMD_NO_REPLY) return;
+    if (c[0] == SL4_CMD_REPORTS && c[5] == 1) reports_sent++;
     if (c[0] == SL4_CMD_PORT_STATUS) {
         if (silent) { if (silent > 0) silent--; return; }
         r[5] = 1; r[6] = other;
@@ -209,6 +211,14 @@ int main(void) { @autoreleasepool {
     check("nor as it is plugged in", decks("uTuu") && thru_sent == 0);
     silent = 0; wait_ms(SETTLE_CHECK_MS + SETTLE_DUMP_MS + 300);
     check("but the check 2 s later puts the decks on thru, once it does", decks("TTTT"));
+
+    printf("The box's reports\n");
+    other = false; unplug(); plug_in();
+    check("plugged in: switched on", reports_sent > 0);
+    start(7); reports_sent = 0; thru_sent = 0;   // as if that was lost, and Serato's stream restarted after the replug
+    settle_check("After connecting"); settle();
+    check("the check 2 s later switches them on again, with a stream running", reports_sent == 1 && thru_sent == 0);
+    stop(7); wait_ms(AFTER_STOP);
 
     printf("Serato, with a computer on each port\n");
     AudioObjectPropertyAddress da = { kSL4PropAppDecks, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };

@@ -789,9 +789,12 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
    the enable at every connect, and drops reports raised while it is off. Enable them, then ask for a
    state dump (0x41 SysEx F0 17 04 F7), which reports the four decks' thru and note 0x60, so they are
    known before they change. */
-static void request_state(void) {
+static void reports_on(void) {
     uint8_t enable[1] = { 1 };   /* exactly 1: the box takes any other value as "off" */
     hid_cmd(SL4_CMD_REPORTS, enable, 1, NULL, NULL);
+}
+static void request_state(void) {
+    reports_on();
     uint8_t dump[5] = { 4, 0xF0, 0x17, 0x04, 0xF7 };
     hid_cmd(SL4_CMD_HIDI, dump, 5, NULL, NULL);
 }
@@ -2808,7 +2811,10 @@ static void relist_if_safety_changed(void) {
 #define SETTLE_DUMP_MS   200     /* time for a state dump's reports to arrive */
 static void settle_check(const char *why) {
     if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
-    /* The rate, streaming or not; and, with nothing streaming, a state dump for thru. */
+    /* The rate and the reports, streaming or not; and, with nothing streaming, a state dump for thru. The reports go on
+       again even with a stream running (after a replug, Serato's can be): if the first try at connect was lost, this Mac
+       would get none until the box connected again, not the SAMPLE RATE switch, the decks, the other computer coming and
+       going, nor Serato's changeover packets. The command touches neither the decks nor the audio. */
     pthread_mutex_lock(&g_mutex);
     bool idle = false;
     if (g_decks_owed && !atomic_load(&g_io_running) && usb_ensure_hid()) set_idle_routing();
@@ -2821,6 +2827,7 @@ static void settle_check(const char *why) {
         rate = read_box_rate();
         idle = !atomic_load(&g_io_running);
         if (idle) request_state();
+        else reports_on();
     }
     pthread_mutex_unlock(&g_mutex);
     if (rate) rate_follow(rate, why);

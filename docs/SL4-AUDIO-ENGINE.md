@@ -161,7 +161,8 @@ As the SL 2's, with:
   (`F0 17 04 F7`: the four decks' thru and note `0x60`), and the rate (`0x4A`).
 - **The settle check** (2 s after connecting, 4 s after a wake): with nothing streaming, the decks'
   routing from a state dump is put back if the box lost it (the box itself forces every deck to thru
-  while its input P0.20 is high and no USB port is active); the rate as above.
+  while its input P0.20 is high and no USB port is active); the rate as above; and the box's reports switched on
+  again (`0x36`), streaming or not, in case the first try at connect was lost.
 - **The routing across a replug mid-stream** is kept for all four decks, as on the SL 2 (entry 53 there).
 - **The decks' thru is set at two moments only** (`g_decks_set`), as on the SL 2. The first stream to start takes the
   decks off thru: to USB audio or, for Serato, to how it left them (entry 25). 1 s after the last one stops
