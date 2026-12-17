@@ -538,6 +538,19 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest` asks while the rate is being corrected: each boundary has one host time. It fails on the code
       before. Not yet run with an SL 4.
 
+24. **After long USB stalls close together, playback could stay silent.**
+    - Symptom: seen with the SL 2 (its entry 93), on macOS 12.7.6: during stalls of 10 to 200 ms, playback stopped for 33 s
+      while the stream went on, every sample from the apps counted late. This driver's playback schedule is the same.
+    - Cause: a stall that runs the 128 ms schedule dry restarts it (`dp_anchor`), and capture restarts too (`cap_submit`). If
+      capture's first frame is the schedule's first or later, its completion brings the silence filled in for the whole gap,
+      and `dp_track_capture` counted all of it as captured since the restart. So `dp_packet_frames` sent extra samples to
+      catch up on audio the box had never been short of, and every write came too late.
+    - Fix: the SL 2's. Of the filled frames, only those from the restart on count.
+    - Not specific to macOS 12: the code is the same everywhere, and in every release since 1.3.0. The SL 2 hasn't seen it
+      on macOS 26 or 27.
+    - Test: `make faulttest`, on the driver's own code: after a 124 ms gap at 48 kHz, sent and captured stay within 18
+      samples; without the fix they end 11,523 apart. With an SL 4: not yet run.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
