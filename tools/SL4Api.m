@@ -741,8 +741,9 @@ EXPORT int RH_get_firmware_embedded_version(void *h, int v[2]) {
    turntables off thru. With a driver that doesn't know the property, nothing happens. */
 static void ask_for_decks(void) {
     CFStringRef app = CFBundleGetIdentifier(CFBundleGetMainBundle());
-    AudioObjectID dev = find_hal_device();
-    if (!app || !CFEqual(app, CFSTR("com.serato.seratodj")) || dev == kAudioObjectUnknown) return;
+    if (!app || !CFEqual(app, CFSTR("com.serato.seratodj"))) return;
+    AudioObjectID dev = ready_hal_device();   /* as the question that follows does: the box may just have been plugged in */
+    if (dev == kAudioObjectUnknown) return;
     int one = 1;
     CFNumberRef n = CFNumberCreate(NULL, kCFNumberIntType, &one);
     AudioObjectPropertyAddress a = { kSL4PropAppDecks, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
