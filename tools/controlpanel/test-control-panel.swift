@@ -13,6 +13,7 @@ import SwiftUI
 enum Standin {
     static var attached = true          // the box on USB: the driver lists its device only then
     static var note60: UInt8 = 0xFF     // 1 the supply in, 0 out, 0xFF not known
+    static var dropouts: UInt64 = 0, lost: UInt32 = 0     // the input counts the status gives
     static var deviceID = AudioObjectID(77)
     static var sent = 0                 // commands sent to the box
 
@@ -37,7 +38,8 @@ enum Standin {
             var p = SL4StatusPacket()
             p.connected = 1; p.sample_rate = 48000; p.box_rate = 48000; p.version_maj = 1; p.version_min = 2
             p.usb_link = 2; p.port_a = 2; p.thru = (1, 1, 1, 1)
-            p.in_safety_us = 1500; p.early_read = 1; p.hub_depth = 1; p.note60 = note60
+            p.in_safety_us = 1500; p.early_read = 1; p.hub_depth = 1; p.note60 = note60; p.in_dropouts = dropouts; p.in_lost = lost
+            p.in_lost_at = lost > 0 ? 1797500000 : 0
             withUnsafeMutableBytes(of: &p.serial) { $0.copyBytes(from: Array("RH.01.00".utf8)) }
             return give(data(withUnsafeBytes(of: &p) { [UInt8]($0) }), size, out)
         case SL4Driver.propQueue: return give(data([]), size, out)
@@ -139,6 +141,19 @@ enum ControlPanelTest {
         Standin.note60 = Standin.note60 == 1 ? 0 : 1; wait(0.8)
         check("  and of one that has", told > 0 ? "told" : "not told", "told")
         watcher.cancel()
+        // Climbing counts: the window is told when a warning first shows, then not again for 5 s, however often they change.
+        Standin.dropouts = 0; Standin.lost = 0; m.refresh()
+        told = 0
+        let counted = m.objectWillChange.sink { _ in told += 1 }
+        for _ in 0..<10 { Standin.dropouts += 7; m.refresh() }
+        check("ten refreshes with dropouts climbing: the window told", "\(told)", "1")
+        Standin.lost = 3; m.refresh()
+        check("  input lost too, within 5 s of that: not yet", "\(told)", "1")
+        // With the lost-input warning shown, dropouts climbing change nothing on screen.
+        PanelModel.countsEveryForTest = 0; m.refresh(); told = 0
+        for _ in 0..<10 { Standin.dropouts += 7; m.refresh() }
+        check("  with input lost shown, dropouts climbing: the window told", "\(told)", "0")
+        counted.cancel(); Standin.dropouts = 0; Standin.lost = 0; PanelModel.countsEveryForTest = nil; m.refresh()
         // What a meter tick costs: the window on screen, transparent and out of sight, as the app hosts it; 100 new levels, each
         // drawn; the CPU time they took, printed (an old Mac's top and sample give the real figure).
         let host = NSHostingView(rootView: PanelView(model: m))
