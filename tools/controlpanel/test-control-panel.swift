@@ -173,6 +173,13 @@ enum ControlPanelTest {
         m.meters.attach(bar, channel: 3)
         m.meters.levels[3] = -30
         check("a meter at -30 dB covers half its width", String(format: "%.2f", bar.fraction), "0.50")
+        // A level that stays within a pixel (-30.1 dB is 99.67 of 200 pixels, which rounds to 100, as -30 does) changes no layer;
+        // one that moves more, does.
+        let before = bar.commits
+        for d: Float in [-30.1, -30.05, -30.1, -30.0] { m.meters.levels[3] = d }
+        check("a meter that moves under a pixel: its layers changed", "\(bar.commits - before)", "0")
+        m.meters.levels[3] = -20
+        check("  and one that moves more: changed", "\(bar.commits - before)", "1")
         check("100 meter ticks cost under 60 ms of CPU here", spent < 60 ? "yes" : String(format: "no, %.0f ms", spent), "yes")
         onScreen.orderOut(nil)
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)

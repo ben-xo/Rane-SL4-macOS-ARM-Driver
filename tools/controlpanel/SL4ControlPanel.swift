@@ -560,6 +560,11 @@ final class MeterBar: NSView {
     private let track = CALayer(), fill = CALayer()
     private var db = MeterModel.meterFloorDb
     var label = "Level"
+    /// What the layers and the accessibility value last showed: a level that changes neither (under a pixel, the same colour,
+    /// the same whole dB) commits nothing, as each commit is drawn by the window [measured with the SL 2's panel: the layer
+    /// updates were most of the meter timer's time on a 2010 MacBook Air with macOS 12.7.6, 2026-12-17].
+    private var drawnWidth: CGFloat = -1, drawnColor: Color?, spokenDb = Int.min
+    private(set) var commits = 0   // times the layers were changed, for the test
 
     static func color(_ db: Float) -> Color { db >= -3 ? .red : db >= -12 ? .yellow : .green }
     /// How much of the meter the bar covers, 0...1.
@@ -575,15 +580,22 @@ final class MeterBar: NSView {
 
     func show(_ db: Float) {
         self.db = db
-        CATransaction.begin(); CATransaction.setDisableActions(true)
-        let width = bounds.width * fraction
-        fill.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
-        fill.cornerRadius = min(bounds.height, width) / 2   // no rounding wider than the bar, nor a sliver for an empty one
-        fill.isHidden = width < 1
-        fill.backgroundColor = NSColor(Self.color(db)).cgColor
-        CATransaction.commit()
-        setAccessibilityLabel(label)
-        setAccessibilityValue(db <= MeterModel.meterFloorDb ? "silent" : String(format: "%.0f dB", db))
+        let width = (bounds.width * fraction).rounded(), color = Self.color(db)
+        if width != drawnWidth || color != drawnColor {
+            drawnWidth = width; drawnColor = color; commits += 1
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            fill.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+            fill.cornerRadius = min(bounds.height, width) / 2   // no rounding wider than the bar, nor a sliver for an empty one
+            fill.isHidden = width < 1
+            fill.backgroundColor = NSColor(color).cgColor
+            CATransaction.commit()
+        }
+        let whole = db <= MeterModel.meterFloorDb ? Int.min : Int(db.rounded())
+        if whole != spokenDb {
+            spokenDb = whole
+            setAccessibilityLabel(label)
+            setAccessibilityValue(whole == Int.min ? "silent" : "\(whole) dB")
+        }
     }
     override func layout() {
         super.layout()
@@ -591,6 +603,7 @@ final class MeterBar: NSView {
         track.cornerRadius = bounds.height / 2
         track.frame = bounds
         CATransaction.commit()
+        drawnWidth = -1   // a new size: draw the bar again
         show(db)
     }
     /// The track's colour follows light and dark mode.
