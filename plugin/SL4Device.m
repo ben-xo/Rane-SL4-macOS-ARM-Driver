@@ -765,18 +765,38 @@ static void refresh_hw_status(void) {
 
 /* Switch each deck to USB audio (Note Off) or analogue thru (Note On), notes 0x5C-0x5F through 0x41,
    one message each, every one with its status byte (the box doesn't take running status). The box
-   confirms each change with its own 0x40 report, which reaches clients. */
-static void set_thru(const uint8_t thru[SL4_NDECKS]) {
+   confirms each change with its own 0x40 report, which reaches clients.
+
+   Every change the driver makes by itself comes through here, and with a computer on each of the box's USB
+   ports it makes none: the box has one set of thru switches for both, and the DJs set them (docs/SL4-AUDIO-ENGINE.md,
+   section 6, "The rule for thru"). A client's own commands ('sl4h') don't come through here. The box is asked each
+   time, as a report can be missed; no answer counts as a computer being there. True if the decks were set. */
+static bool g_decks_owed;   /* not set only because the box didn't answer: the settle check tries again (g_mutex) */
+static bool set_thru(const uint8_t thru[SL4_NDECKS]) {
+    uint8_t r[HID_REPORT_LEN];
+    bool said = false;
+    for (int i = 0; i < 3 && !said; i++) said = hid_cmd(SL4_CMD_PORT_STATUS, NULL, 0, r, NULL);   /* it may still be starting up */
+    if (said) {
+        uint8_t me = r[5] ? 2 : 1;
+        ST_LOCK(); g_st.port_a = me; g_st.port_b = r[6] ? (uint8_t)(3 - me) : 0; ST_UNLOCK();
+    }
+    g_decks_owed = !said;
+    if (!said || r[6]) {
+        LOG("The decks are left as they are: %{public}s", said ? "a computer is on the SL 4's other USB port"
+            : "the SL 4 didn't say whether a computer is on its other USB port");
+        return false;
+    }
     for (int i = 0; i < SL4_NDECKS; i++) {
         uint8_t pl[4] = { 0x03, thru[i] ? 0x90 : 0x80, (uint8_t)(SL4_NOTE_THRU_DECK1 + i), 0x00 };
         hid_cmd(SL4_CMD_HIDI, pl, 4, NULL, NULL);
         ST_LOCK(); g_st.thru[i] = thru[i] ? 1 : 0; ST_UNLOCK();
     }
+    return true;
 }
-static void set_usb_switches(bool usb_mode) {
+static bool set_usb_switches(bool usb_mode) {
     uint8_t thru[SL4_NDECKS];
     memset(thru, usb_mode ? 0 : 1, sizeof thru);
-    set_thru(thru);
+    return set_thru(thru);
 }
 
 /* The decks' routing while a client is expected back. With nothing streaming the decks are on analogue
@@ -802,10 +822,11 @@ static uint32_t g_resume_window;                /* the latest fallback scheduled
                                                    box has gone again, does nothing */
 static uint32_t g_thru_restore_gen;             /* the latest stop's thru restore: a stream starting or an
                                                    unplug moves it on, so a restore still waiting does nothing */
-/* The routing with nothing streaming: the remembered one while a client is expected back, else thru. */
+/* The routing with nothing streaming: the remembered one while a client is expected back, else thru. If it can't be
+   set (set_thru), the box has kept its own, and nothing is left to put back when the client's stream starts. */
 static void set_idle_routing(void) {
-    if (g_resume_pending) set_thru(g_resume_thru);
-    else set_usb_switches(false);
+    if (!g_resume_pending) set_usb_switches(false);
+    else if (!set_thru(g_resume_thru)) g_resume_pending = false;
 }
 
 static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {
@@ -2205,8 +2226,7 @@ static bool usb_open_all(void) {
     g_thru_restore_gen++;
     if (g_resume_pending) {
         g_resume_pending = false;
-        set_thru(g_resume_thru);
-        LOG("Stream restarted after the replug: decks routed as before it");
+        if (set_thru(g_resume_thru)) LOG("Stream restarted after the replug: decks routed as before it");
     } else {
         set_usb_switches(true);
     }
@@ -2389,8 +2409,7 @@ static void thru_restore_later(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, STOP_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
         pthread_mutex_lock(&g_mutex);
         if (gen == g_thru_restore_gen && !atomic_load(&g_io_running) && atomic_load(&g_box_present) && usb_ensure_hid()) {
-            set_usb_switches(false);
-            LOG("Analogue thru restored");
+            if (set_usb_switches(false)) LOG("Analogue thru restored");
         }
         pthread_mutex_unlock(&g_mutex);
     });
@@ -2434,6 +2453,7 @@ static void settle_check(const char *why) {
     /* The rate, streaming or not; and, with nothing streaming, a state dump for thru. */
     pthread_mutex_lock(&g_mutex);
     bool idle = false;
+    if (g_decks_owed && !atomic_load(&g_io_running) && usb_ensure_hid()) set_idle_routing();
     uint32_t seen = atomic_load(&g_thru_reports);
     /* The routing the driver last knew, one bit per deck (bit d = deck d+1 on thru), for the block below. */
     uint32_t known = 0;
@@ -2459,12 +2479,10 @@ static void settle_check(const char *why) {
             if ((g_st.thru[d] != 0) != k[d]) lost = true;
         }
         ST_UNLOCK();
-        if (atomic_load(&g_thru_reports) - seen >= SL4_NDECKS && !atomic_load(&g_io_running) && lost) {
+        if (atomic_load(&g_thru_reports) - seen >= SL4_NDECKS && !atomic_load(&g_io_running) && lost && set_thru(k))
             LOG("%{public}s: the box had lost the decks' routing: put back (decks 1-4 %{public}s %{public}s "
                 "%{public}s %{public}s)", why, k[0] ? "thru" : "USB", k[1] ? "thru" : "USB",
                 k[2] ? "thru" : "USB", k[3] ? "thru" : "USB");
-            set_thru(k);
-        }
         pthread_mutex_unlock(&g_mutex);
     });
 }
@@ -2502,8 +2520,8 @@ static void connect_box(int attempt) {
             pthread_mutex_lock(&g_mutex);
             if (g_resume_pending && g_resume_window == window && !atomic_load(&g_io_running)) {
                 g_resume_pending = false;
-                if (atomic_load(&g_box_present) && usb_ensure_hid()) set_usb_switches(false);
-                LOG("No stream restarted within %d s of the replug: decks back on thru", RESUME_WAIT_MS / 1000);
+                if (atomic_load(&g_box_present) && usb_ensure_hid() && set_usb_switches(false))
+                    LOG("No stream restarted within %d s of the replug: decks back on thru", RESUME_WAIT_MS / 1000);
             }
             pthread_mutex_unlock(&g_mutex);
         });

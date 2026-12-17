@@ -74,6 +74,13 @@ reporttest:
 	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-reports.m -o build/test-reports
 	build/test-reports
 
+# thrutest: when the driver switches the decks by itself, on a pretend box with two USB ports: never with a computer on
+# each (tools/test-thru.m)
+thrutest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-thru.m -o build/test-thru
+	build/test-thru
+
 # controlpaneltest: the control panel's "On External Power" row, on a stand-in driver (tools/controlpanel/test-control-panel.sh)
 controlpaneltest:
 	tools/controlpanel/test-control-panel.sh
@@ -136,4 +143,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash flashargstest mixtest reporttest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash flashargstest mixtest reporttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest
