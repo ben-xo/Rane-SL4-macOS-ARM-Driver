@@ -81,6 +81,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make validate-together`'s power supply step asks for a 7.5 V power supply, as one fits all three SL boxes. It reads the box again after a stream, so a supply that the box reports late isn't taken for one being unplugged, and it says so if the reading comes and goes.
 
 ### Fixed
+- `make latency` and `make apitest` build hwtest's tools for Intel and Apple silicon from macOS 12, and check their calls, so hwtest runs on an Intel Mac and on macOS 12 to 26.
 - `make hwtest` passes "early capture read working" on an older Mac's USB 2 controller, where the driver says that it isn't possible and uses a longer input safety offset.
 - SL4Api asks for Serato DJ Pro 2.5.5's decks only once the driver has the SL 4 open, as the question that follows it does.
 - After a sample rate change, CoreAudio is told of the driver's new timeline once the audio has restarted on it, not just before.

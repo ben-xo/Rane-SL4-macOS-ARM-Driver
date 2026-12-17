@@ -128,15 +128,17 @@ package:
 
 # sl4apitest: checks SL4Api as Serato DJ Pro 2.5.5 uses it (run the x86_64 slice with arch -x86_64)
 apitest:
-	$(CC) $(ARCH) -O2 tools/sl4apitest.c -o sl4apitest
+	$(CC) $(ARCH) -O2 -mmacosx-version-min=12.0 tools/sl4apitest.c -o sl4apitest
+	tools/check-macos-calls.sh sl4apitest
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
 LATENCY_TOOLS = rtlat sinetest chancheck chtone chrec devprobe setrate sl4dbg volctl meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
+	tools/check-macos-calls.sh $^
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h
 	@mkdir -p tools/latency/bin
-	$(CC) -O2 -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
+	$(CC) $(ARCH) -O2 -mmacosx-version-min=12.0 -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
 
 # a whole validation pass in one window (tools/validate.sh, docs/TEST-DESIGN.md goal 1a): it installs the
 # debug build and then the release package itself (it asks for administrator approval once), captures the driver's log,
