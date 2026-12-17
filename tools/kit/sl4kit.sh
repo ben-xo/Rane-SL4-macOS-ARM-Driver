@@ -99,26 +99,30 @@ device_guided() {
     case "$ANSWER" in yes | no) record DONE guided.power BOX-01 "power supply: $ANSWER; the box reports ${POWER:-not known}" ;;
         *) record SKIP guided.power BOX-01 "no answer" ;; esac
 }
-# The Serato step (SERATO-01): the shared step opens Serato DJ Pro 2.5.5; serato_check then asks what this box
-# checks with it open, and records guided.serato. The SL 4's: a track playing through it across the SAMPLE RATE
-# switch, which needs no launch, so a copy already open is used (SERATO_FRESH=no). With the loopback cable in there's
-# nothing to hear, so the track is judged on screen.
-SERATO_FRESH=no
-serato_check() {
-    local r0 back held
+# The Serato step (SERATO-01) asks every box's owner the same (serato_check, in the body), of the left and right decks. What this
+# box asks besides, with Serato still open, goes into MORE, for the same record:
+# - its Decks 3 and 4 at launch, which opened on INT however they were left, as the others did.
+# - the SAMPLE RATE switch, with a track playing: Serato should follow it each time. With the loopback cable in there's
+#   nothing to hear, so the track is judged on screen.
+serato_more() {
+    local r0 t0 back held decks
+    ask guided.serato.decks34 "Type what Decks 3 and 4 showed when Serato opened, Deck 3 then Deck 4: REL, ABS, INT or THRU (for example: int thru)." \
+        "Escribe lo que mostraban los Decks 3 y 4 cuando se abrió Serato, el Deck 3 y luego el Deck 4: REL, ABS, INT o THRU (por ejemplo: int thru)."
+    case "$ANSWER" in rel | abs | int | thru) decks="Decks 3 and 4 at launch: $ANSWER_ALL" ;; *) decks="" ;; esac
+    MORE=$decks
     if left_out listening; then
-        ask guided.serato "In Serato, play any track on a deck in INT. Is it moving on screen? Type y or n." \
-            "En Serato, pon cualquier pista en un plato en INT. ¿Se mueve en la pantalla? Escribe s o n."
+        ask guided.serato.rate "Keep a track playing on a deck in INT. Is it moving on screen? Type y or n." \
+            "Deja sonando una pista en un deck en INT. ¿Se mueve en la pantalla? Escribe s o n."
     else
-        ask guided.serato "Play a track in Serato through the SL 4. Is it playing? Type y or n." \
-            "Pon una pista en Serato por la SL 4. ¿Está sonando? Escribe s o n."
+        ask guided.serato.rate "Keep a track playing through the SL 4. Is it playing? Type y or n." \
+            "Deja sonando una pista por la SL 4. ¿Está sonando? Escribe s o n."
     fi
-    if [ "$ANSWER" != yes ]; then record SKIP guided.serato SERATO-01 "Serato not playing through the SL 4"; return; fi
+    [ "$ANSWER" = yes ] || { MORE="${MORE:+$MORE; }SAMPLE RATE: no track playing"; return; }
     r0=$(box_rate); t0=$(now)
     act guided.serato.flip "$WAIT_S" change "Move the SAMPLE RATE switch, on the back of the SL 4, to the other side." \
         "Mueve el interruptor SAMPLE RATE, en la parte trasera de la SL 4, al otro lado."
     if ! wait_until "$WAIT_S" rate_is_not "$r0"; then
-        record SKIP guided.serato SERATO-01 "the SAMPLE RATE switch didn't move within ${WAIT_S} s"; return
+        MORE="${MORE:+$MORE; }SAMPLE RATE: the switch didn't move within ${WAIT_S} s"; return
     fi
     act guided.serato.back "$WAIT_S" change "Wait 10 seconds, then move the SAMPLE RATE switch back." \
         "Espera 10 segundos y vuelve a poner el interruptor SAMPLE RATE como estaba."
@@ -131,8 +135,8 @@ serato_check() {
             "¿Mostró Serato su mensaje de frecuencia de muestreo cada vez, y siguió sonando bien? Escribe s o n."
     fi
     held=$(log_since "$t0" 'Stream start held' | wc -l | tr -d ' ')
-    case "$ANSWER" in yes | no) record DONE guided.serato SERATO-01 "from $r0 Hz and $back; Serato followed each time: $ANSWER; driver held the restart $held times" ;;
-        *) record SKIP guided.serato SERATO-01 "no answer (switch $back; driver held the restart $held times)" ;; esac
+    case "$ANSWER" in yes | no) MORE="${MORE:+$MORE; }SAMPLE RATE from $r0 Hz and $back: Serato followed each time: $ANSWER; driver held the restart $held times" ;;
+        *) MORE="${MORE:+$MORE; }SAMPLE RATE: no answer (switch $back; driver held the restart $held times)" ;; esac
 }
 # The box's optional special steps: the socket printed USB A (USB-01, USB-02), and Rane's own control panel
 # on an Intel Mac (SYS-03).
@@ -477,8 +481,35 @@ elif [ $NEW = 1 ]; then tone_step guided.tone "$Q_TONE"; else record SKIP guided
 
 device_guided
 
+# serato_check: what each deck shows as Serato opens (issue #56), then a track for about a minute, with the capture gaps the driver
+# logs in it, then what the box asks besides (serato_more). With the loopback cable in (left_out listening) there's no mixer to
+# hear it on and no timecode: a deck in INT plays by itself, and the screen shows it.
+serato_check() {
+    local t0 s0 seen launch played gaps MORE=""
+    t0=$(now)
+    ask guided.serato "When Serato's decks appear, type what each shows, the left deck then the right: REL, ABS, INT or THRU (for example: rel thru)." \
+        "Cuando aparezcan los decks de Serato, escribe lo que muestra cada uno, el izquierdo y luego el derecho: REL, ABS, INT o THRU (por ejemplo: rel thru)."
+    sleep 1
+    seen=$(log_since "$t0" 'Streaming started|Streaming stopped|thru restored|Decks routed' | head -4 | tr '\n' ';')
+    case "$ANSWER" in rel | abs | int | thru) launch=$ANSWER_ALL ;; *) launch="" ;; esac
+    t0=$(now); s0=$SECONDS
+    if left_out listening; then
+        ask guided.serato.play "Play any track on a deck in INT for about a minute. Then type y if it kept moving on screen, n if it didn't." \
+            "Pon cualquier pista en un deck en INT durante un minuto más o menos. Después escribe s si siguió moviéndose en la pantalla, n si no."
+    else
+        ask guided.serato.play "Play any track through the $DEV for about a minute. Then type y if it played cleanly, n if it didn't." \
+            "Pon cualquier pista por la $DEV durante un minuto más o menos. Después escribe s si sonó bien, n si no."
+    fi
+    case "$ANSWER" in yes | no) played=$ANSWER ;; *) played="" ;; esac
+    gaps=$(log_since "$t0" 'ms not captured' | head -3 | tr '\n' ';')
+    s0=$((SECONDS - s0))
+    serato_more
+    if [ -z "$launch$played$MORE" ]; then record SKIP guided.serato SERATO-01 "no answer (driver: ${seen:-nothing logged})"; return; fi
+    record DONE guided.serato SERATO-01 "decks at launch: ${launch:-no answer}; driver: ${seen:-nothing logged}; a track, $s0 s: ${played:+clean: }${played:-no answer}; capture gaps: ${gaps:-none logged}${MORE:+; $MORE}"
+}
+
 # Serato DJ Pro 2.5.5 (SERATO-01): its copy, found by bundle ID whatever its name (serato_copies), opened and its
-# version checked; the box's serato_check then asks what the box checks with it open, and records the step.
+# version checked; serato_check then asks its questions. A copy already running quits first, so the launch is seen.
 serato_step() {
     local copies c name ver
     # The copy of 2.5.5; none: say so, with the versions found.
@@ -490,8 +521,7 @@ serato_step() {
         return
     fi
     name=$(basename "$c" .app)
-    # Where the box's check needs the launch (SERATO_FRESH=yes), a copy already running quits first.
-    if [ "$SERATO_FRESH" = yes ] && running "$SERATO_EXE"; then
+    if running "$SERATO_EXE"; then
         act guided.serato.quit "$WAIT_S" change "Quit Serato DJ Pro. Or type n to skip the Serato step." \
             "Cierra Serato DJ Pro. O escribe n para saltar el paso de Serato."
         if ! wait_until "$WAIT_S" not_running "$SERATO_EXE"; then record SKIP guided.serato SERATO-01 "Serato not quit"; return; fi
