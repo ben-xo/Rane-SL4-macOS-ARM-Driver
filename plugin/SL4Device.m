@@ -313,6 +313,9 @@ static _Atomic int  g_in_safety_us = IN_SAFETY_DEFAULT_US;
 static _Atomic bool g_late_input = false;   /* the box is on an EHCI controller (usb_open_hid) */
 static int in_safety_auto(void) { return atomic_load(&g_late_input) ? IN_SAFETY_LATE_US : IN_SAFETY_DEFAULT_US; }
 static int in_safety_setting(void) { int us = atomic_load(&g_in_safety_set_us); return us ? us : in_safety_auto(); }
+static _Atomic int  g_hal_safety_us = -1;   /* the input safety offset the HAL last read (kAudioDevicePropertySafetyOffset, input),
+                                               us; -1: not yet. It reads it as it sets the device up, which can be before the box is
+                                               open, so before a USB 2 controller is known (relist_if_hal_stale) */
 /* Just before the device is listed, so the HAL reads it as it sets the device up. */
 static void in_safety_apply(void) {
     atomic_store(&g_in_safety_us, in_safety_setting());
@@ -2804,6 +2807,15 @@ static void relist_device(void) {
         LOG("Device set up again: input safety offset %.1f ms", atomic_load(&g_in_safety_us) / 1000.0);
     });
 }
+/* ... if the HAL last read another offset than the driver's choice: after every open of the box, as the HAL can set the device up
+   before the box is open (when coreaudiod starts with it attached, after an install or a boot), so before g_late_input is known. */
+static void relist_if_hal_stale(void) {
+    if (!g_hotplug_q) return;
+    dispatch_async(g_hotplug_q, ^{
+        int read = atomic_load(&g_hal_safety_us);
+        if (read >= 0 && read != in_safety_setting()) relist_device();
+    });
+}
 /* ... if the setting differs from the offset the device was set up with. */
 static void relist_if_safety_changed(void) {
     if (!g_hotplug_q) return;
@@ -2898,10 +2910,8 @@ static void connect_box(int attempt) {
     }
     pthread_mutex_unlock(&g_mutex);
     if (ok) {
-        if (attempt > 0) {
-            LOG("Rane SL 4 opened on attempt %d", attempt + 1);
-            relist_if_safety_changed();   /* the device was listed before the box was open, so before g_late_input was known */
-        }
+        if (attempt > 0) LOG("Rane SL 4 opened on attempt %d", attempt + 1);
+        relist_if_hal_stale();   /* the HAL may have set the device up before the box was open, so before g_late_input was known */
         /* Check again once the box has surely finished starting up (see settle_check). */
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
                        ^{ settle_check("After connecting"); });
@@ -3717,6 +3727,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertySafetyOffset:
                 *(UInt32*)outData = (sc == kAudioObjectPropertyScopeInput) ? in_safety_frames() : out_safety_frames();
+                if (sc == kAudioObjectPropertyScopeInput) atomic_store(&g_hal_safety_us, atomic_load(&g_in_safety_us));
                 *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyIsHidden: *(UInt32*)outData = 0; *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyZeroTimeStampPeriod: *(UInt32*)outData = ZTS_PERIOD_FRAMES; *outSize = sizeof(UInt32); return 0;

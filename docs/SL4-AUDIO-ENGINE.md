@@ -626,6 +626,19 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       when it sends them), and the put-back does nothing if the count has moved since the check began.
     - Test: `make faulttest`: Serato asks during the settle check's dump, and its decks stay; it fails on the code before.
 
+29. **On a USB 2 controller, the HAL kept the 1.5 ms input offset after coreaudiod started with the box attached.**
+    - Symptom: after an install on the Monterey Mac, the round trip at 64 frames was 8.8 to 9.1 ms, the 1.5 ms figure, while
+      the driver logged and reported 6 ms, and the glitch test found 33 to 61 glitches at 48 kHz, each a jump of about half
+      a period of the tone. Set up again at 6 ms: 13.3 ms, and 1 glitch; at 8 ms, none [measured, 2026-12-17].
+    - Cause: the HAL reads the input offset as it sets the device up. When coreaudiod starts with the box attached, that can
+      be before the box is open, so before the driver knows it is on a USB 2 controller (`g_late_input`), and it reads
+      1.5 ms. The driver set the device up again only for an open on a later attempt, and compared its own two values, not
+      what the HAL had read.
+    - Fix: the SL 2's (its entry 98). The driver notes the input offset the HAL last read (`g_hal_safety_us`), and after
+      every open of the box sets the device up again if that isn't its choice (`relist_if_hal_stale`).
+    - Test: `make faulttest`: the HAL reads 1.5 ms, the box opens on USB 2, and the HAL then reads 6 ms; it fails on the code
+      before.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the

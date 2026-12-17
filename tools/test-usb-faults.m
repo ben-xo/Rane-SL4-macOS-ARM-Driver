@@ -272,6 +272,26 @@ int main(void) { @autoreleasepool {
     check(streaming && atomic_load(&g_in_lost) == 1 && atomic_load(&g_in_lost_at) >= lost_t0, "input lost in mid-stream is counted once, with its time", "");
     SL4_StopIO(NULL, kObjDevice, 7);
 
+    // The input safety offset the HAL reads, when coreaudiod starts with the box attached: it can set the device up before the box is
+    // open, so at 1.5 ms. Once the box is open on a USB 2 controller, the device is set up again, and the HAL reads 6 ms.
+    g_host = &host;
+    atomic_store(&g_late_input, false);
+    in_safety_apply();
+    AudioObjectPropertyAddress sa = { kAudioDevicePropertySafetyOffset, kAudioObjectPropertyScopeInput, kAudioObjectPropertyElementMain };
+    UInt32 frames = 0, fsize = sizeof frames;
+    SL4_GetPropertyData(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
+    bool early = atomic_load(&g_hal_safety_us) == 1500;
+    atomic_store(&g_late_input, true);   // as the open finds the controller
+    box_again();
+    connect_box(0);
+    usleep(900 * 1000);
+    SL4_GetPropertyData(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
+    check(early && atomic_load(&g_in_safety_us) == 6000 && atomic_load(&g_hal_safety_us) == 6000,
+          "the HAL read 1.5 ms before the box opened on USB 2: set up again, it reads 6 ms", "");
+    atomic_store(&g_late_input, false);
+    in_safety_apply();
+    g_host = NULL;
+
     // Input dropouts: a read capture can't fill counts only once capture has caught up with ReadInput in this stream. Before, the
     // stream is still starting (on a USB 2 controller, where nothing is read early, one cycle in every stream: 20 of 20 on the
     // Monterey Mac, 2026-12-17). Capture has reached 1000 on the timeline; the HAL reads 128 frames at a time.

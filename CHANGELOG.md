@@ -124,6 +124,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make hwtest`'s "no unknown reports from the box" passed without reading the system log: it gave `log show` arguments that it refuses. A log that can't be read is now a FAIL there, and the test kit, the diagnostic and `restartcheck.sh` say so instead of showing nothing.
 - `make apitest`'s program no longer sends an empty bridge packet: with a second computer on the SL 4, it would have told the Serato there that another one was open. SL4Api's debug trace shows each bridge packet's bytes.
 - With a computer on each of the SL 4's USB ports, the driver never switches a deck by itself. Plugging in the second one put every deck on thru, and an app starting or stopping on either switched the other's decks (bug catalogue entry 19). When the other computer is unplugged and nothing plays on this one, every deck goes on thru after 6 s. `make thrutest` tests it on a pretend SL 4. Not yet tried with two computers.
+- On a Mac with a USB 2 controller, the input safety offset the driver chooses (6 ms) is the one macOS uses, also when the audio system starts with the SL 4 already plugged in, after an install or a restart; it kept 1.5 ms then, and the input glitched (bug catalogue entry 29).
 
 ## [1.4.2] — 2026-12-08
 
