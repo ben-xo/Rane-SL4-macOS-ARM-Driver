@@ -446,7 +446,7 @@ static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]) {
         break;
     case SL4_REPORT_BRIDGE:
         /* The other computer's bridge packet: the 59 bytes from [5]. */
-        TRACE(": bridge callback");
+        TRACE(": bridge callback %{public}.*P", BRIDGE_PACKET_LEN, pkt + 5);
         for (int i = 0; i < n; i++) {
             if (!cs[i].bridge) continue;
             RH_bridgepacket_data_t b;
@@ -797,6 +797,7 @@ EXPORT int RH_set_hidimsg_callback(void *h, hidi_cb_t cb) { return RET(SET_CALLB
    computer is connected to each port. */
 EXPORT int RH_send_bridge_packet(void *h, const RH_bridgepacket_data_t *p) {
     if (!p || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);
+    TRACE(": %{public}.*P", BRIDGE_PACKET_LEN, p->data);
     uint8_t r[HID_REPORT_LEN];
     return RET(hid_command(SL4_CMD_BRIDGE, p->data, BRIDGE_PACKET_LEN, r));
 }

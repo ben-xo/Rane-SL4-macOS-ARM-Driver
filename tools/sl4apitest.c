@@ -210,8 +210,9 @@ int main(int argc, char **argv) {
     check(SL4_send_hidimsg(h, &empty) == RH_ERR_BAD_ARG, "SL4_send_hidimsg: an empty message is refused (8)");
     for (int d = 1; d <= DECKS; d++) check_thru(h, d);
 
-    // A bridge packet: the box refuses it (11) unless a computer is connected to each port.
-    RH_bridgepacket_data_t bp = { { 0 } };
+    // A bridge packet: the box refuses it (11) unless a computer is connected to each port. Not an all-zero one: that is
+    // Serato's hello to the Serato on the other computer (docs/SL4-COMMANDS.md, "Bridge packets"). It ignores this one.
+    RH_bridgepacket_data_t bp = { { 0xFF } };
     int eb = SL4_send_bridge_packet(h, &bp);
     int eb_expected = ps.other_port ? RH_OK : RH_ERR_WRONG_REPLY;
     snprintf(what, sizeof what, "SL4_send_bridge_packet -> %d (expect %d: %s)", eb, eb_expected,
