@@ -711,7 +711,7 @@ struct PanelView: View {
         } header: {
             Text("Decks")
         } footer: {
-            Text("Thru sends a deck's input straight to its outputs. An app playing through the SL 4 switches every deck to USB when it starts, and back to thru when it stops. Aux has no thru. The PHONO / CD switches on the box are not reported to the computer.")
+            Text("Thru sends a deck's input straight to its outputs. The first app to play through the SL 4 switches the decks to USB, or Serato to how you left them, and they go back to thru when the last one stops. With a computer on each of the SL 4's USB ports, the decks stay as the DJs set them. Aux has no thru. The PHONO / CD switches on the box are not reported to the computer.")
                 .foregroundStyle(.secondary)
         }
     }

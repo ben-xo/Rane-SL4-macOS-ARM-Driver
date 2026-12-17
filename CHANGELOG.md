@@ -5,6 +5,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 ## [Unreleased]
 
 ### Changed
+- The SL 4 Control Panel's Decks note says when the decks switch: the first app to play switches them to USB, or Serato to how you left them, they go back to thru when the last one stops, and with a computer on each of the SL 4's USB ports they stay as the DJs set them.
 - The SL 4 keeps two samples more in its playback reserve, as the SL 2 now does: with none, the SL 2's audio slipped by one sample in a stream's first seconds beside another Rane box on the same USB bus. It adds 0.04 ms of output latency at 48 kHz (bug catalogue entry 17).
 - `make validate`'s Serato step and the test kit open Serato DJ Pro 2.5.5 themselves, and ask the person to open it only if macOS doesn't within a minute.
 - The SL 4 Control Panel no longer has Channel volumes: Audio MIDI Setup sets each output channel's volume, and its name under Outputs is now a link that opens it, as in the SL 2's and SL 3's panels. The main Volume slider, Mute and the level meters stay. The driver is unchanged, so each channel's volume still works.
