@@ -79,6 +79,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make validate-together`'s power supply step asks for a 7.5 V power supply, as one fits all three SL boxes. It reads the box again after a stream, so a supply that the box reports late isn't taken for one being unplugged, and it says so if the reading comes and goes.
 
 ### Fixed
+- Serato DJ Pro 2.5.5 opens each deck as it was left. Every deck came up on INT, so one left on THRU came up wrong, because the driver took the decks off thru while Serato was opening (bug catalogue entry 25).
 - Playback no longer stays silent after long USB stalls close together (seen with the SL 2 on an old Mac with macOS 12): the driver sent extra audio to make up for input missed before playback had restarted, and then everything apps played came too late (bug catalogue entry 24).
 - On macOS 12 the audio no longer drops an IO cycle about every 46 ms: the driver gives macOS one time for each point of its timeline, and keeps to it (bug catalogue entry 23).
 - The driver opens the SL 4 on Intel Macs, where it looked for the box's older USB entry; `sl4flash`, `sl4panel` and SL4Api look for the same entry as the driver (bug catalogue entry 22).

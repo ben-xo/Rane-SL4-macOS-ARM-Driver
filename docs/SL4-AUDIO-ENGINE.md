@@ -557,6 +557,23 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`, on the driver's own code: after a 124 ms gap at 48 kHz, sent and captured stay within 18
       samples; without the fix they end 11,523 apart. With an SL 4: not yet run.
 
+25. **Serato DJ Pro 2.5.5 opened every deck on INT, however it had been left.**
+    - Symptom: a deck left on THRU opened on INT or REL; one left on INT opened as it was [measured: 16 openings, four ways of
+      leaving four decks, 2026-12-17]. With the SL 2 each deck opened as the opposite (its entry 94).
+    - Cause: Serato counts on the box to keep each deck's thru, as Rane's driver leaves it alone. This driver puts the decks
+      on thru when nothing streams and on USB audio when a stream starts. Serato asks about the decks about 100 ms before its
+      stream starts, and with the SL 4 asks again 135 to 215 ms after it [measured: SL4Api's trace]. By then every deck was
+      off thru, and that answer is the one it goes by.
+    - Fix: the SL 2's. SL4Api, inside Serato, first asks the driver for the decks as Serato left them (`kSL4PropAppDecks`,
+      `ask_for_decks`). The driver puts them back, leaves them alone when the stream starts, and notes them when it stops
+      (`g_app_live`). They go on thru after that, as for any app, or if no stream starts within 5 s. SL4Api knows Serato
+      by its identifier, `com.serato.seratodj`, so a control panel asking the same leaves the turntables on thru. With a
+      computer on each port nothing is put back (entry 19). For every other app nothing changes.
+    - Known limit: what Serato left is kept in the driver's memory. After the Mac restarts, the decks first open off thru.
+    - Test: `make faulttest`, "The decks", and the recorded openings: for each of the four ways the recorded run left the decks, the
+      opening's question, stream start and second round of questions, with every deck as it was left and nothing sent as the
+      stream starts. Without the fix all four fail. With Serato and an SL 4: not yet run.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the

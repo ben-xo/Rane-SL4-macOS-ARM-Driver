@@ -48,6 +48,7 @@
 #define kSL4PropHIDCommand  'sl4h'
 #define kSL4PropStatus      'sl4s'
 #define kSL4PropUnsolQueue  'sl4q'
+#define kSL4PropAppDecks    'sl4d'
 
 enum {
     RH_OK                = 0,
@@ -734,11 +735,28 @@ EXPORT int RH_get_firmware_embedded_version(void *h, int v[2]) {
     return RET(RH_OK);
 }
 
+/* Inside Serato DJ Pro, ask the driver for the decks as Serato left them, before Serato asks the box how they are: Serato
+   counts on the box having kept them, and this driver puts them on thru in between (g_app_live in plugin/SL4Device.m).
+   By the app's identifier, as Rane's control panel asks the same, and opening a control panel must not take the
+   turntables off thru. With a driver that doesn't know the property, nothing happens. */
+static void ask_for_decks(void) {
+    CFStringRef app = CFBundleGetIdentifier(CFBundleGetMainBundle());
+    AudioObjectID dev = find_hal_device();
+    if (!app || !CFEqual(app, CFSTR("com.serato.seratodj")) || dev == kAudioObjectUnknown) return;
+    int one = 1;
+    CFNumberRef n = CFNumberCreate(NULL, kCFNumberIntType, &one);
+    AudioObjectPropertyAddress a = { kSL4PropAppDecks, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    OSStatus st = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof n, &n);
+    TRACE(" -> %d", (int)st);
+    CFRelease(n);
+}
+
 /* Ask the box for a state dump (F0 17 04 F7), as Rane's does. The box answers with 0x40 reports of
    notes 0x5C-0x5F (deck 1-4 thru) and 0x60, which reach the hidimsg callback like any other report. */
 EXPORT int RH_get_all_controls(void *h) {
     if (!handle_ok(h)) return RET(RH_ERR_BAD_ARG);
     if (!is_connected()) return RET(RH_ERR_NOT_CONNECTED);
+    ask_for_decks();
     uint8_t msg[4] = { SYSEX_START, SYSEX_RANE, SYSEX_STATE_DUMP, SYSEX_END };
     return RET(send_hidi(msg, sizeof msg));
 }

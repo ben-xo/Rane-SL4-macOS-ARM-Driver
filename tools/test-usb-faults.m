@@ -6,7 +6,9 @@
 //   2. GetZeroTimeStamp: a boundary has one host time, whenever it is asked for, while the clock's rate is being corrected.
 //   3. Playback after a long stall: the schedule restarts in the middle of a gap in capture, and what was missed before it
 //      isn't counted as sent too little.
-//   4. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
+//   4. An app's own decks (kSL4PropAppDecks): put back as it left them before its stream, left alone as it starts and stops, and on
+//      thru again when it has gone; and any other app's go to USB audio and back, as before.
+//   5. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
@@ -19,6 +21,9 @@ typedef void (^Done)(IOReturn, NSUInteger);
 static const char *throw_at = "";   // the method that throws
 static int thrown;                  // how often it did
 static bool frames_stuck;           // the frame number never changes
+static int thru_sent;               // thru commands sent to the box
+static Done pending;                // the driver's queued read on the box's report pipe
+static NSMutableData *pending_buf;
 static uint64_t frame_zero;         // host time at which the stand-in's frame 1000 starts
 
 static void maybe_throw(SEL s) {
@@ -30,12 +35,32 @@ static void maybe_throw(SEL s) {
 @interface Standin : NSObject
 @end
 @implementation Standin
-- (BOOL)enqueueIORequestWithData:(NSMutableData *)b completionTimeout:(NSTimeInterval)t error:(NSError **)e completionHandler:(Done)h { maybe_throw(_cmd); return YES; }
+- (BOOL)enqueueIORequestWithData:(NSMutableData *)b completionTimeout:(NSTimeInterval)t error:(NSError **)e completionHandler:(Done)h {
+    maybe_throw(_cmd);
+    pending_buf = b; pending = h;   // the driver's read for the box's reports and replies
+    return YES;
+}
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b transactionList:(void *)l transactionListCount:(NSUInteger)n firstFrameNumber:(uint64_t)f
                          options:(NSUInteger)o error:(NSError **)e completionHandler:(id)h { maybe_throw(_cmd); return YES; }
-- (BOOL)sendIORequestWithData:(NSMutableData *)b bytesTransferred:(NSUInteger *)n completionTimeout:(NSTimeInterval)t error:(NSError **)e { maybe_throw(_cmd); return NO; }
+- (BOOL)sendIORequestWithData:(NSMutableData *)b bytesTransferred:(NSUInteger *)n completionTimeout:(NSTimeInterval)t error:(NSError **)e {
+    maybe_throw(_cmd);
+    const uint8_t *c = b.bytes;
+    if (c[0] == SL4_CMD_HIDI && c[7] >= SL4_NOTE_THRU_DECK1 && c[7] < SL4_NOTE_THRU_DECK1 + SL4_NDECKS) thru_sent++;
+    if (c[0] != SL4_CMD_PORT_STATUS) return NO;
+    // Who is on the box's ports: this Mac only, so the driver may set the decks (set_thru).
+    uint8_t r[HID_REPORT_LEN] = {0};
+    memcpy(r, c, 5); r[5] = 1;
+    NSData *d = [NSData dataWithBytes:r length:sizeof r];
+    dispatch_async(g_q, ^{
+        Done h = pending; pending = nil;
+        if (!h) return;
+        memcpy(pending_buf.mutableBytes, d.bytes, HID_REPORT_LEN);
+        h(kIOReturnSuccess, HID_REPORT_LEN);
+    });
+    return YES;
+}
 - (BOOL)clearStallWithError:(NSError **)e { maybe_throw(_cmd); return YES; }
-- (BOOL)abortWithError:(NSError **)e { maybe_throw(_cmd); return YES; }
+- (BOOL)abortWithError:(NSError **)e { maybe_throw(_cmd); pending = nil; return YES; }
 - (BOOL)selectAlternateSetting:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); return YES; }
 - (void)destroy { maybe_throw(_cmd); }
 - (id)copyPipeWithAddress:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); return [Standin new]; }
@@ -181,6 +206,69 @@ int main(void) { @autoreleasepool {
     check(off < 60, "after a stall, what was missed before playback restarted isn't made up for", "");
     g_dp_started = false;
     dp_release();
+
+    // The decks. thru_sent counts the commands to them; the stand-in takes none, but the driver notes what it set.
+    AudioObjectPropertyAddress da = { kSL4PropAppDecks, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    int one = 1;
+    CFNumberRef yes = CFNumberCreate(NULL, kCFNumberIntType, &one);
+    #define DECKS(a, b, c, d) (g_st.thru[0] == (a) && g_st.thru[1] == (b) && g_st.thru[2] == (c) && g_st.thru[3] == (d))
+    #define ASK() SL4_SetPropertyData(NULL, kObjDevice, 1, &da, 0, NULL, sizeof yes, &yes)
+    #define REST() usleep((STOP_WAIT_MS + 300) * 1000)
+    throw_at = "";
+    plug_in();
+    usb_ensure_hid();
+    set_usb_switches(false);
+    ASK();
+    check(DECKS(0, 0, 0, 0) && g_app_live, "an app's decks, the first time: USB audio before it streams", "");
+    thru_sent = 0;
+    bool went = SL4_StartIO(NULL, kObjDevice, 7) == 0;
+    check(went && DECKS(0, 0, 0, 0) && thru_sent == 0, "its stream starts: nothing is sent to the decks", "");
+    g_st.thru[0] = 1;   // the app puts Deck 1 on thru
+    SL4_StopIO(NULL, kObjDevice, 7);
+    check(DECKS(1, 0, 0, 0), "it stops: the decks stay for now", "");
+    plug_in(); usb_ensure_hid(); went = SL4_StartIO(NULL, kObjDevice, 7) == 0;
+    check(went && DECKS(1, 0, 0, 0), "it starts again at once: still its own", "");
+    SL4_StopIO(NULL, kObjDevice, 7);
+    plug_in(); usb_ensure_hid(); REST();
+    check(DECKS(1, 1, 1, 1) && !g_app_live, "it has gone: every deck on thru", "");
+    plug_in(); usb_ensure_hid(); went = SL4_StartIO(NULL, kObjDevice, 8) == 0;
+    check(went && DECKS(0, 0, 0, 0), "another app streams: every deck on USB audio", "");
+    ASK();
+    check(DECKS(0, 0, 0, 0), "asked for while something streams: the decks are left alone", "");
+    SL4_StopIO(NULL, kObjDevice, 8);
+    plug_in(); usb_ensure_hid(); REST();
+    check(DECKS(1, 1, 1, 1), "it stops: every deck on thru", "");
+    ASK();
+    check(DECKS(1, 0, 0, 0), "the first app again: its decks as it left them, Deck 1 on thru and the others on USB audio", "");
+    usleep((RESUME_WAIT_MS + 400) * 1000);
+    check(DECKS(1, 1, 1, 1) && !g_app_live, "and it starts no stream: every deck on thru after a while", "");
+    ASK();
+    check(DECKS(1, 0, 0, 0), "which doesn't change what it left", "");
+
+    // Serato DJ Pro 2.5.5's openings, as recorded on an SL 4 (2026-12-17): it quits with each deck as the DJ left it, the
+    // decks go on thru, and it opens. It asks for its decks (SL4Api, before its first question), asks the box four times,
+    // starts its stream about 100 ms later, and asks four times more about 150 ms after that: it goes by that answer.
+    const uint8_t left[4][SL4_NDECKS] = { {0, 0, 0, 0}, {1, 0, 1, 0}, {0, 1, 0, 1}, {1, 1, 1, 1} };
+    for (int k = 0; k < 4; k++) {
+        plug_in(); usb_ensure_hid();
+        went = SL4_StartIO(NULL, kObjDevice, 7) == 0;
+        for (int d = 0; d < SL4_NDECKS; d++) g_st.thru[d] = left[k][d];   // the DJ sets each deck in Serato
+        SL4_StopIO(NULL, kObjDevice, 7);                                   // and quits
+        plug_in(); usb_ensure_hid(); REST();
+        bool on_thru = DECKS(1, 1, 1, 1);
+        ASK();
+        usleep(100 * 1000);
+        thru_sent = 0;
+        bool opened = SL4_StartIO(NULL, kObjDevice, 7) == 0;
+        usleep(150 * 1000);
+        bool as_left = !memcmp(g_st.thru, left[k], sizeof left[k]);
+        char what[120];
+        snprintf(what, sizeof what, "an opening with the decks left %s %s %s %s: each as it was left, nothing sent as it starts",
+                 left[k][0] ? "THRU" : "INT", left[k][1] ? "THRU" : "INT", left[k][2] ? "THRU" : "INT", left[k][3] ? "THRU" : "INT");
+        check(went && on_thru && opened && as_left && thru_sent == 0, what, "");
+        SL4_StopIO(NULL, kObjDevice, 7);
+    }
+    CFRelease(yes);
 
     // The clock from frame numbers. The error: where the driver thinks the bus is, against where the stand-in's is, over 2 s
     // of refreshing as a stream does, at every point of a frame. Within half of the early read's wait (CAP_SETTLE_UF).

@@ -71,6 +71,7 @@
 #define kSL4PropStatus      'sl4s'   /* CFDataRef (SL4StatusPacket out) */
 #define kSL4PropUnsolQueue  'sl4q'   /* CFDataRef (this client's queued 64B reports, oldest first) */
 #define kSL4PropMeters      'sl4m'   /* CFDataRef (20 Float32: peak level of inputs 1-10, then outputs 1-10) */
+#define kSL4PropAppDecks    'sl4d'   /* CFNumberRef: set by an app that expects its decks back (SL4Api, for Serato): see g_app_live; reads 1 while they are */
 #define kSL4PropInSafety    'sl4i'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
 
 /* The box's HID protocol (docs/SL4-COMMANDS.md). Every command and reply is one 64-byte report:
@@ -901,6 +902,21 @@ static uint32_t g_resume_window;                /* the latest fallback scheduled
                                                    box has gone again, does nothing */
 static uint32_t g_thru_restore_gen;             /* the latest stop's thru restore: a stream starting or an
                                                    unplug moves it on, so a restore still waiting does nothing */
+
+/* An app's own decks. Rane's driver never switched thru itself: an app set each deck, the box kept it, and the app found
+   it so when it asked again. This driver puts the decks on thru when nothing streams and on USB audio when something
+   does, so that the box is a sound card for any app. Serato DJ Pro 2.5.5 asks for the decks' state about 100 ms before
+   it starts its stream, and again about 150 ms after: it was told thru, then off as its audio started, and every deck
+   opened on INT however it had been left.
+   So an app can ask for its decks back first (kSL4PropAppDecks; SL4Api does, inside Serato). The decks are then put as
+   they were when such an app's stream last stopped, at first on USB audio, and are its own (g_app_live) until they
+   go back on thru: a stream that starts meanwhile leaves them as they are. That is after its stream stops, as for
+   any app (thru_restore_later), or if it starts none within RESUME_WAIT_MS. With a computer on each port nothing is
+   put back (set_thru), and the decks aren't the app's. All under g_mutex. */
+static bool     g_app_live;
+static uint8_t  g_app_thru[SL4_NDECKS];         /* each deck as such an app left it: 1 = analogue thru */
+static uint32_t g_app_window;                   /* its latest fallback, as g_resume_window */
+static bool     g_resume_app;                   /* the stream cut off by the unplug had its own decks */
 /* The routing with nothing streaming: the remembered one while a client is expected back, else thru. If it can't be
    set (set_thru), the box has kept its own, and nothing is left to put back when the client's stream starts. */
 static void set_idle_routing(void) {
@@ -2444,6 +2460,9 @@ static bool usb_open_all_do(void) {
     if (g_resume_pending) {
         g_resume_pending = false;
         if (set_thru(g_resume_thru)) LOG("Stream restarted after the replug: decks routed as before it");
+        g_app_live = g_resume_app;
+    } else if (g_app_live) {
+        /* As the app has them already: no message to it about a change it didn't make. */
     } else {
         set_usb_switches(true);
     }
@@ -2495,6 +2514,11 @@ static void usb_stop_streaming_do(bool box_attached) {
     dp_stop();   /* WriteMix stops touching the schedule */
     /* Nothing more to do if no stream is running. */
     if (!atomic_exchange(&g_io_running, false)) return;
+    if (g_app_live) {   /* how the app leaves its decks */
+        ST_LOCK();
+        for (int d = 0; d < SL4_NDECKS; d++) g_app_thru[d] = g_st.thru[d] ? 1 : 0;
+        ST_UNLOCK();
+    }
     atomic_store(&g_stream_stopped_at, mach_absolute_time());
     atomic_fetch_add(&g_stream_gen, 1);   /* completions and retries of this stream now do nothing */
 #if SL4_DEBUG   /* this stream's results */
@@ -2670,9 +2694,34 @@ static void thru_restore_later(void) {
         pthread_mutex_lock(&g_mutex);
         if (gen == g_thru_restore_gen && !atomic_load(&g_io_running) && atomic_load(&g_box_present) && usb_ensure_hid()) {
             if (set_usb_switches(false)) LOG("Analogue thru restored");
+            g_app_live = false;
         }
         pthread_mutex_unlock(&g_mutex);
     });
+}
+
+/* An app asks for its decks back (kSL4PropAppDecks; see g_app_live). With a stream running they stay as they are. */
+static void app_decks(void) {
+    pthread_mutex_lock(&g_mutex);
+    if (!atomic_load(&g_io_running) && atomic_load(&g_box_present) && usb_ensure_hid()) {
+        if (!g_app_live && set_thru(g_app_thru)) {
+            g_app_live = true;
+            LOG("An app's decks put back as it left them: %{public}s %{public}s %{public}s %{public}s",
+                g_app_thru[0] ? "thru" : "USB", g_app_thru[1] ? "thru" : "USB", g_app_thru[2] ? "thru" : "USB", g_app_thru[3] ? "thru" : "USB");
+        }
+        g_thru_restore_gen++;   /* the last stream's restore, if it still waits, would take them away again */
+        uint32_t window = ++g_app_window;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESUME_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
+            pthread_mutex_lock(&g_mutex);
+            if (g_app_live && g_app_window == window && !atomic_load(&g_io_running)) {
+                g_app_live = false;
+                if (atomic_load(&g_box_present) && usb_ensure_hid() && set_usb_switches(false))
+                    LOG("The app started no stream within %d s: decks back on thru", RESUME_WAIT_MS / 1000);
+            }
+            pthread_mutex_unlock(&g_mutex);
+        });
+    }
+    pthread_mutex_unlock(&g_mutex);
 }
 
 /* The computer on the box's other USB port has gone. If nothing streams here, it was the last one off, and it can't put
@@ -2887,6 +2936,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
             for (int d = 0; d < SL4_NDECKS; d++) g_resume_thru[d] = g_st.thru[d] ? 1 : 0;
             ST_UNLOCK();
             g_resume_pending = true;
+            g_resume_app = g_app_live;
             g_resume_since = mach_absolute_time();
         }
         /* Any fallback still waiting belongs to a replug that has just ended: the next replug restores
@@ -2894,6 +2944,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
         g_resume_window++;
         g_thru_restore_gen++;   /* a thru restore still waiting is for a box that has gone */
         usb_close_all();
+        g_app_live = false;
         /* The device leaves the HAL's list with the box, and a client using it again after a
            replug sends a new StartIO: start counting clients from zero. */
         if (g_io_clients) LOG("%u client(s) were streaming when the box was unplugged", g_io_clients);
@@ -3305,6 +3356,18 @@ static OSStatus vol_set_property(AudioObjectID oid, AudioObjectPropertySelector 
     return 0;
 }
 
+/* The driver's own properties, declared so that the HAL passes them on to clients (SL4Api.framework, sl4panel): one that
+   isn't here gives a client 'who?'. */
+static const AudioServerPlugInCustomPropertyInfo kCustomProps[] = {
+    { kSL4PropHIDCommand, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL4PropStatus,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL4PropUnsolQueue, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL4PropMeters,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL4PropAppDecks,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL4PropInSafety,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+};
+#define CUSTOM_PROPS_N (sizeof kCustomProps / sizeof *kCustomProps)
+
 static Boolean SL4_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr) {
     if (!addr) return false;
     AudioObjectPropertySelector s = addr->mSelector;
@@ -3359,6 +3422,7 @@ static Boolean SL4_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, 
             case kSL4PropStatus:
             case kSL4PropUnsolQueue:
             case kSL4PropMeters:
+            case kSL4PropAppDecks:
             case kSL4PropInSafety:
             case kAudioObjectPropertyCustomPropertyInfoList:
                 return true;
@@ -3395,7 +3459,7 @@ static Boolean SL4_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, 
 static OSStatus SL4_IsPropertySettable(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr, Boolean *outSettable) {
     *outSettable = false;
     if (oid == kObjDevice && (addr->mSelector == kAudioDevicePropertyNominalSampleRate || addr->mSelector == kSL4PropHIDCommand ||
-                              addr->mSelector == kSL4PropInSafety)) {
+                              addr->mSelector == kSL4PropAppDecks || addr->mSelector == kSL4PropInSafety)) {
         *outSettable = true;
     } else if ((oid == kObjStreamIn || oid == kObjStreamOut) &&
                (addr->mSelector == kAudioStreamPropertyVirtualFormat || addr->mSelector == kAudioStreamPropertyPhysicalFormat)) {
@@ -3514,8 +3578,9 @@ static OSStatus SL4_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObjec
             case kSL4PropStatus:
             case kSL4PropUnsolQueue:
             case kSL4PropMeters: *outSize = sizeof(CFDataRef); return 0;
+            case kSL4PropAppDecks:
             case kSL4PropInSafety: *outSize = sizeof(CFNumberRef); return 0;
-            case kAudioObjectPropertyCustomPropertyInfoList: *outSize = 5 * sizeof(AudioServerPlugInCustomPropertyInfo); return 0;
+            case kAudioObjectPropertyCustomPropertyInfoList: *outSize = sizeof kCustomProps; return 0;
         }
     }
     /* The input and output streams */
@@ -3671,18 +3736,9 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             }
             case kAudioObjectPropertyCustomPropertyInfoList: {
-                /* Declares the custom properties so the HAL marshals them to clients
-                   (SL4Api.framework, sl4panel). Without this, clients get 'who?'. */
-                static const AudioServerPlugInCustomPropertyInfo all[5] = {
-                    { kSL4PropHIDCommand, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSL4PropStatus,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSL4PropUnsolQueue, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSL4PropMeters,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSL4PropInSafety,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                };
                 UInt32 n = inSize / sizeof(AudioServerPlugInCustomPropertyInfo);
-                if (n > 5) n = 5;
-                memcpy(outData, all, n * sizeof(AudioServerPlugInCustomPropertyInfo));
+                if (n > CUSTOM_PROPS_N) n = CUSTOM_PROPS_N;
+                memcpy(outData, kCustomProps, n * sizeof(AudioServerPlugInCustomPropertyInfo));
                 *outSize = n * sizeof(AudioServerPlugInCustomPropertyInfo);
                 return 0;
             }
@@ -3723,6 +3779,15 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 pthread_mutex_unlock(&g_mutex);
                 *(CFDataRef*)outData = CFDataCreate(kCFAllocatorDefault, (const UInt8*)&copy, sizeof(copy));
                 *outSize = sizeof(CFDataRef);
+                return 0;
+            }
+            case kSL4PropAppDecks: {
+                /* 1 while an app has its own decks. */
+                pthread_mutex_lock(&g_mutex);
+                int live = g_app_live;
+                pthread_mutex_unlock(&g_mutex);
+                *(CFNumberRef*)outData = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &live);
+                *outSize = sizeof(CFNumberRef);
                 return 0;
             }
             case kSL4PropInSafety: {
@@ -3919,6 +3984,12 @@ static OSStatus SL4_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
         in_safety_save();
         LOG("Input safety offset setting: %.1f ms", us / 1000.0);
         relist_if_safety_changed();
+        return 0;
+    }
+    /* 'sl4d': an app asks for its decks back. The value says nothing more. */
+    if (oid == kObjDevice && addr->mSelector == kSL4PropAppDecks) {
+        if (inSize != sizeof(CFNumberRef) || !inData) return kAudioHardwareBadPropertySizeError;
+        app_decks();
         return 0;
     }
     /* 'sl4h': a client's HID command for the box (a CFData report); its reply is kept for the

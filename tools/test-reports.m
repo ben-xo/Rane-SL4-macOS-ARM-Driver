@@ -152,6 +152,21 @@ int main(void) { @autoreleasepool {
     check("both clients still got every note report", clients_have_all());
     check("and a command is still answered", hid_cmd(SL4_CMD_VERSION, NULL, 0, reply, NULL));
 
+    // Each of the driver's own properties is in the list the HAL reads: one left out can't be read or set by any client.
+    AudioObjectPropertyAddress pa = { kAudioObjectPropertyCustomPropertyInfoList, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    AudioServerPlugInCustomPropertyInfo listed[16];
+    UInt32 size = 0, got = 0;
+    SL4_GetPropertyDataSize(NULL, kObjDevice, 0, &pa, 0, NULL, &size);
+    SL4_GetPropertyData(NULL, kObjDevice, 0, &pa, 0, NULL, size, &got, listed);
+    const UInt32 own[] = { kSL4PropHIDCommand, kSL4PropStatus, kSL4PropUnsolQueue, kSL4PropMeters, kSL4PropAppDecks, kSL4PropInSafety };
+    int there = 0;
+    for (size_t i = 0; i < sizeof own / sizeof *own; i++) {
+        AudioObjectPropertyAddress oa = { own[i], kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        for (UInt32 k = 0; k < got / sizeof *listed; k++) there += listed[k].mSelector == own[i] && SL4_HasProperty(NULL, kObjDevice, 0, &oa);
+    }
+    check("each of the driver's own properties is declared, once", size == got && there == sizeof own / sizeof *own && got == sizeof own / sizeof *own * sizeof *listed);
+
+
     printf("test-reports: %s\n", failed ? "FAIL" : "PASS");
     return failed != 0;
 } }
