@@ -89,6 +89,7 @@ enum {
     SL4_CMD_ENTER_UPDATER  = 0x17,   /* (!) invalidate the firmware and restart in the updater */
     SL4_CMD_REPORTS        = 0x36,   /* [5] = 1: send unsolicited reports (cleared at every connect) */
     SL4_CMD_CHALLENGE      = 0x37,   /* [5..12] challenge -> reply [5..12] response */
+    SL4_CMD_BRIDGE         = 0x42,   /* [5..63] a packet for the computer on the other port; refused (0xFE) with none */
     SL4_CMD_HIDI           = 0x41,   /* [5] length, [6..] MIDI-style messages */
     SL4_CMD_PORT_STATUS    = 0x45,   /* reply [5] this port's index (0 = A, 1 = B), [6] 1 = the other
                                         port has a computer */
@@ -107,6 +108,8 @@ enum {
     SL4_CMD_DBG_STALL      = 0xF3,   /* [5..6] ms, big-endian: hold the USB queue this long, once */
     SL4_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as errored */
     SL4_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
+    SL4_CMD_DBG_OTHER      = 0xFA,   /* [5] 1: pretend a computer is on the other USB port; 0: it goes (dbg_other) */
+    SL4_CMD_DBG_PACKET     = 0xFB,   /* [5..63]: a bridge packet from that computer */
 };
 #define SL4_NDECKS     4          /* decks with a thru switch (notes 0x5C-0x5F); the fifth pair, Aux, has none */
 #define SL4_RATE_48K   48000
@@ -174,6 +177,10 @@ static double   dbg_dp_err_max;
 /* Test hooks */
 static _Atomic uint32_t dbg_stall_ms;      /* 0xF3: hold the USB queue (g_q) this many ms, once */
 static _Atomic uint32_t dbg_err_pkts;      /* 0xF4: treat this many more capture packets as errored */
+/* 0xFA: a pretend computer on the box's other USB port, to see an app's side of two computers with one. The box's answer
+   to 0x45 then says there is one, its coming and going are reported as the box does, the packets for it are kept here and
+   logged, and 0xFB hands clients one from it. The audio, the decks and every other command are the box's own. */
+static _Atomic bool     dbg_other;
 static _Atomic bool     dbg_no_early;      /* 0xF5: the early reader places nothing, as where it can't work */
 
 static void dbg_er_reset(void);
@@ -626,6 +633,17 @@ static void hid_read(void) {
    reply, and holds the refusal (0xFF, 0xFE, 0xFD) if it refused it. */
 static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_out, const uint8_t *client_tag) {
     if (!g_hpipe_out || !g_hid_sem) return false;
+#if SL4_DEBUG   /* a packet for the pretend computer: accepted, as the box does with one there */
+    if (cmd == SL4_CMD_BRIDGE && atomic_load(&dbg_other)) {
+        DBG_LOG("DBG bridge packet from this computer: %{public}.*P", (int)(plen > 8 ? 8 : plen), pl);
+        if (reply_out) {
+            memset(reply_out, 0, HID_REPORT_LEN);
+            reply_out[0] = cmd;
+            if (client_tag) memcpy(reply_out + 1, client_tag, 4);
+        }
+        return true;
+    }
+#endif
     /* One command at a time; clear any signal left by a reply to an earlier, abandoned command. */
     pthread_mutex_lock(&g_hid_mtx);
     while (dispatch_semaphore_wait(g_hid_sem, DISPATCH_TIME_NOW) == 0) {}   /* drop a late signal */
@@ -687,6 +705,7 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
         reply_out[0] = cmd;
         memcpy(reply_out + 1, &seq, 4);
     }
+    if (cmd == SL4_CMD_PORT_STATUS) DBG_DO(if (accepted && reply_out && atomic_load(&dbg_other)) reply_out[6] = 1);
     /* Give a client its own tag back in place of the driver's. */
     if (reply_out && client_tag) memcpy(reply_out + 1, client_tag, 4);
     pthread_mutex_unlock(&g_hid_mtx);
@@ -3603,6 +3622,30 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
             atomic_store(&dbg_no_early, c[5] != 0);
             DBG_LOG("DBG early capture read %{public}s", c[5] ? "off" : "on");
             return 0;
+        case SL4_CMD_DBG_OTHER: {
+            bool there = c[5] != 0;
+            if (atomic_exchange(&dbg_other, there) == there || !g_q) return 0;
+            DBG_LOG("DBG a pretend computer on the other USB port: %{public}s", there ? "plugged in" : "gone");
+            dispatch_async(g_q, ^{   /* where the box's own reports are handled */
+                ST_LOCK();
+                uint8_t port = g_st.port_a == 2 ? 0 : 1;   /* the other port's index */
+                g_st.port_b = there ? port + 1 : 0;
+                ST_UNLOCK();
+                uint8_t b[HID_REPORT_LEN] = { there ? SL4_REPORT_OTHER_CAME : SL4_REPORT_OTHER_GONE, 0x1C, 0xC5, 0x00, 0x0F, port };
+                unsol_push(b);
+                if (!there) other_computer_gone();
+            });
+            return 0;
+        }
+        case SL4_CMD_DBG_PACKET: {
+            if (!atomic_load(&dbg_other) || !g_q) return kAudioHardwareIllegalOperationError;
+            uint8_t p[HID_REPORT_LEN] = { SL4_REPORT_BRIDGE, 0x1C, 0xC5, 0x00, 0x0F };
+            memcpy(p + 5, c + 5, (size_t)(len > HID_REPORT_LEN ? HID_REPORT_LEN : len) - 5);
+            NSData *d = [NSData dataWithBytes:p length:sizeof p];
+            DBG_LOG("DBG bridge packet from the pretend computer: %{public}.*P", 8, p + 5);
+            dispatch_async(g_q, ^{ unsol_push(d.bytes); });
+            return 0;
+        }
     }
     return kAudioHardwareIllegalOperationError;
 }

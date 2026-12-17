@@ -46,6 +46,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make validate` looks for the box only at its own USB ID, 1CC5:000F, as hwtest does: a box at its alternate, 1CC5:0010 (after command `0x1a`), which the driver doesn't open, is "not run". The test kit and the diagnostic still report a box at 0010.
 
 ### Added
+- `sl4dbg other 1` and `sl4dbg packet` (debug build) pretend a second computer is on the SL 4's other USB port, to see Serato DJ Pro 2.5.5's side of a changeover with one Mac.
 - `tools/shared.txt` lists the files the four Rane drivers share (the shared texts and scripts, the Spanish wrappers, the language snippet, and validate's, the test kit's and the diagnostic's bodies outside their device blocks) with their md5s, and the names each device block must set; `make package` fails when one doesn't match (check-package's check 16).
 - A script that runs `sl4flash` or `sl4dump` for test first checks that no Rane device is attached (`tools/firmware/rane-attached.sh`, from the SL 3), and stops if it can't tell; `make flashargstest` tests the check against a stand-in `ioreg`.
 - `sl4flash --check` (and `--update` without `--force`), when the box already runs the image's version, prints its verdict last, in one line ("the box already runs 1.02, the image's version: nothing to do"), after the note on the boot program's check: the last line was the note's second half, and hwtest records the last line.
