@@ -5,6 +5,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 ## [Unreleased]
 
 ### Changed
+- `make validate`'s Serato step and the test kit open Serato DJ Pro 2.5.5 themselves, and ask the person to open it only if macOS doesn't within a minute.
 - The SL 4 Control Panel no longer has Channel volumes: Audio MIDI Setup sets each output channel's volume, and its name under Outputs is now a link that opens it, as in the SL 2's and SL 3's panels. The main Volume slider, Mute and the level meters stay. The driver is unchanged, so each channel's volume still works.
 - The SL 4 Control Panel shows whether the SL 4's power supply is plugged in ("On External Power": Yes or No), as the box reports it, and follows it within half a second. `make controlpaneltest` tests it on a stand-in driver. It also names the box's input switches as printed, PHONO / CD; it said LINE / PHONO.
 - The SL 4 Control Panel uses the same words as the SL 2's and SL 3's: "analogue thru", and, for an SL 4 in its firmware updater, "The SL 4's firmware isn't running" and "It passes no audio until its firmware is restored." With no SL 4 it says "Connect the SL 4 by USB.", without asking for a direct connection or a single hub.

@@ -33,7 +33,7 @@ You need:
 - the SL 4, connected to the Mac by USB, with its decks cabled to your DJ mixer as you use them;
 - the driver installed from the download (`Install.command`, or `Español/Instalar.command`), version 1.4.2 or later;
 - headphones or speakers on the mixer, turned down;
-- Serato DJ Pro 2.5.5, only if you use it. The kit never opens or closes it.
+- Serato DJ Pro 2.5.5, only if you use it. The kit opens it for that step, and never closes it.
 
 ## 3. Running the test kit
 
@@ -58,7 +58,7 @@ If you close the window or press Control-C, the kit stops and still writes the z
 | PHONO / CD | Turn that channel down, then flip Deck 1's **PHONO / CD** switch and back. Type **y** | Nothing visible happens: the kit reads what the SL 4 reports |
 | Which socket? | Type **A** or **B**: which socket the USB cable is in, USB A or USB B | Either |
 | Power supply? | Type **y** or **n**: is a power supply plugged into the SL 4? | Either |
-| Serato (only if Serato DJ Pro 2.5.5 is installed) | Quit Serato if it's open, then open the copy of Serato DJ Pro 2.5.5 the kit names. When its decks appear, type what Decks 1 and 2 show: **REL**, **ABS**, **INT** or **THRU**. Then play any track for about a minute, and type **y** if it played cleanly. Then type what Decks 3 and 4 showed. Then, with a track playing, move the **SAMPLE RATE switch, on the back of the SL 4**, to the other side; wait 10 seconds; move it back; type **y** if Serato showed its sample-rate message each time and played on | Each deck as you left it; the track plays cleanly; Serato shows its message and carries on |
+| Serato (only if Serato DJ Pro 2.5.5 is installed) | Quit Serato if it's open; the kit then opens version 2.5.5. When its decks appear, type what Decks 1 and 2 show: **REL**, **ABS**, **INT** or **THRU**. Then play any track for about a minute, and type **y** if it played cleanly. Then type what Decks 3 and 4 showed. Then, with a track playing, move the **SAMPLE RATE switch, on the back of the SL 4**, to the other side; wait 10 seconds; move it back; type **y** if Serato showed its sample-rate message each time and played on | Each deck as you left it; the track plays cleanly; Serato shows its message and carries on |
 | The installer | Type **y** or **n**: was the installer's window in your Mac's language? | Yes |
 | USB A (optional, if you're on USB B) | Move the USB cable from USB B to USB A, then answer the tone question again. Type **n** to skip | The tone plays on USB A as on USB B |
 | Rane's control panel (Intel Macs only, optional) | If you have Rane's own SL 4 control panel, open it: does it show the SL 4, and do its THRU switches work? | Yes |
