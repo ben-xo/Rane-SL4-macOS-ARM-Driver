@@ -426,6 +426,18 @@ int main(void) { @autoreleasepool {
         REST();
     }
 
+    // The settle check after a connect: Serato asks for its decks during its state dump. Its put-back, 200 ms on, must leave them.
+    for (int d = 0; d < SL4_NDECKS; d++) g_app_thru[d] = d == 0;
+    box_again();
+    set_idle_routing();
+    settle_check("test");
+    usleep(50 * 1000);
+    SERATO_ASKS();
+    atomic_fetch_add(&g_thru_reports, SL4_NDECKS);   // the dump's reports of every deck, as the box sends them
+    usleep((SETTLE_DUMP_MS + 200) * 1000);
+    check(DECKS(1, 0, 0, 0), "Serato asks during the settle check: its decks stay as it left them", "");
+    usleep((RESUME_WAIT_MS + 400) * 1000);
+
     stored = 1;
     memset(g_app_thru, 0, sizeof g_app_thru);
     app_thru_load();

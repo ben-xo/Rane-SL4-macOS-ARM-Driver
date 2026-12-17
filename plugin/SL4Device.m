@@ -869,6 +869,7 @@ static void refresh_hw_status(void) {
    time, as a report can be missed; no answer counts as a computer being there. True if the decks were set. */
 static bool g_decks_owed;   /* not set only because the box didn't answer: the settle check tries again (g_mutex) */
 static uint8_t g_owed_thru[SL4_NDECKS];   /* ... these, if a stream is running by then */
+static _Atomic uint32_t g_thru_sets;      /* times the driver has set the decks (set_thru): the settle check leaves decks set after it began */
 static bool set_thru(const uint8_t thru[SL4_NDECKS]) {
     uint8_t r[HID_REPORT_LEN];
     bool said = false;
@@ -889,6 +890,7 @@ static bool set_thru(const uint8_t thru[SL4_NDECKS]) {
         hid_cmd(SL4_CMD_HIDI, pl, 4, NULL, NULL);
         ST_LOCK(); g_st.thru[i] = thru[i] ? 1 : 0; ST_UNLOCK();
     }
+    atomic_fetch_add(&g_thru_sets, 1);
     return true;
 }
 static bool set_usb_switches(bool usb_mode) {
@@ -2831,7 +2833,7 @@ static void settle_check(const char *why) {
         if (!atomic_load(&g_io_running)) set_idle_routing();
         else if (set_thru(g_owed_thru)) LOG("%{public}s: the decks the SL 4 didn't answer about are set now", why);
     }
-    uint32_t seen = atomic_load(&g_thru_reports);
+    uint32_t seen = atomic_load(&g_thru_reports), sets = atomic_load(&g_thru_sets);
     /* The routing the driver last knew, one bit per deck (bit d = deck d+1 on thru), for the block below. */
     uint32_t known = 0;
     ST_LOCK(); for (int d = 0; d < SL4_NDECKS; d++) if (g_st.thru[d]) known |= 1u << d; ST_UNLOCK();
@@ -2845,7 +2847,8 @@ static void settle_check(const char *why) {
     pthread_mutex_unlock(&g_mutex);
     if (rate) rate_follow(rate, why);
     if (!idle) return;
-    /* Once the dump has reported every deck, still idle: if the box has lost the routing, put it back. */
+    /* Once the dump has reported every deck, still idle: if the box has lost the routing, put it back. Not if the driver has set
+       the decks itself meanwhile (Serato's put back, the thru after a stop): those are the decks now, and the copy is old. */
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_DUMP_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
         if (!atomic_load(&g_box_present)) return;
         pthread_mutex_lock(&g_mutex);
@@ -2857,7 +2860,8 @@ static void settle_check(const char *why) {
             if ((g_st.thru[d] != 0) != k[d]) lost = true;
         }
         ST_UNLOCK();
-        if (atomic_load(&g_thru_reports) - seen >= SL4_NDECKS && !atomic_load(&g_io_running) && lost && set_thru(k))
+        if (atomic_load(&g_thru_reports) - seen >= SL4_NDECKS && !atomic_load(&g_io_running) && lost && atomic_load(&g_thru_sets) == sets &&
+            set_thru(k))
             LOG("%{public}s: the box had lost the decks' routing: put back (decks 1-4 %{public}s %{public}s "
                 "%{public}s %{public}s)", why, k[0] ? "thru" : "USB", k[1] ? "thru" : "USB",
                 k[2] ? "thru" : "USB", k[3] ? "thru" : "USB");

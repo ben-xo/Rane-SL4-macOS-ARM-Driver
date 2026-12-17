@@ -611,6 +611,17 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`, "Input dropouts": no dropout before capture has caught up, one for a short read after; both fail on
       the code before. With an SL 4 on such a Mac: not yet run.
 
+28. **The settle check could undo decks the driver had just set.**
+    - Symptom: none seen; found by the code review for 1.5.0 [read]. Serato opening 2 s after the SL 4 is plugged in, or 4 s
+      after the Mac wakes, would get every deck on thru for the session: entry 25 again. The same for the thru restore after
+      a stop landing then.
+    - Cause: the settle check notes the decks, asks the box for a state dump, and 200 ms later puts the noted decks back if the
+      box reports others. It didn't see that the driver had set them itself in between: Serato's decks put back, or the thru
+      after a stop.
+    - Fix: the SL 2's (its entry 97). The driver counts its own settings of the decks (`g_thru_sets`, in `set_thru`, only
+      when it sends them), and the put-back does nothing if the count has moved since the check began.
+    - Test: `make faulttest`: Serato asks during the settle check's dump, and its decks stay; it fails on the code before.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the

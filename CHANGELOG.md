@@ -88,6 +88,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make validate-together`'s power supply step asks for a 7.5 V power supply, as one fits all three SL boxes. It reads the box again after a stream, so a supply that the box reports late isn't taken for one being unplugged, and it says so if the reading comes and goes.
 
 ### Fixed
+- The check the driver makes 2 s after the SL 4 is plugged in, and 4 s after the Mac wakes, no longer puts back the decks it noted if the driver has set them itself meanwhile: Serato opening then would have had every deck on thru (bug catalogue entry 28).
 - The SL 4 Control Panel's "Sound Settings" link asks macOS 12 for its own Sound pane, which has another name there.
 - After a replug in mid-stream, an SL 4 that is slow to answer as it powers up no longer loses the DJ's routing: the decks as they were at the unplug are kept until it answers, and the check 2 s after the connection sets them also while something streams.
 - On a Mac with a USB 2 controller, the driver's count of input dropouts no longer grows by one with every stream's start, which isn't late input (bug catalogue entry 27).
