@@ -527,8 +527,8 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       unnoticed, and its panel hung, until the audio system was restarted.
     - Cause: the exception left `StartIO` with `g_mutex` locked, and every other way into the driver waits for it.
     - Fix: the SL 2's. Every USB call made under `g_mutex` is in `usb_open_hid`, `usb_open_all`, `usb_stop_streaming`,
-      `usb_close_all` or `hid_cmd`, and an exception ends there (`usb_guard`): it is logged, the box is closed, the caller gets
-      an error, and the next use opens the box again. The driver is built with `-fobjc-arc-exceptions`, so the interrupted
+      `usb_close_all` or `hid_cmd`, and an exception ends there (`usb_guard`): it is logged and the caller gets an error. In
+      the first four the box is closed, and the next use opens it again; in `hid_cmd` only that command fails. The driver is built with `-fobjc-arc-exceptions`, so the interrupted
       function's interfaces are released too.
     - Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a connect, a rate
       change and a command; the locks are free afterwards and the next stream starts.
