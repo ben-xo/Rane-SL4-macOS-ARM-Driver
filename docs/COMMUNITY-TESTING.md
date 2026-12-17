@@ -22,8 +22,9 @@ tones.
 | Does it work on an Intel Mac, with Rane's own control panel? | Only Apple silicon has been tested | Intel Mac owners |
 
 What we don't ask of testers, and why:
-- **Two computers on the SL 4 at once** (one on USB A, one on USB B). The driver is written for it,
-  but nobody has tried it yet. If you use two computers, say so in your issue.
+- **Two computers on the SL 4 at once** (one on USB A, one on USB B), except in the kit's optional DJ
+  changeover (section 4), which asks for it only if you have a second Mac. The driver is written for it, but
+  nobody has tried it yet. If you use two computers, say so in your issue.
 - **Firmware updates.** The kit never writes to the SL 4, and never runs a firmware tool. Firmware is updated
   only by the maintainers.
 
