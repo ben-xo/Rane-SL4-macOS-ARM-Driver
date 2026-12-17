@@ -4,6 +4,8 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 
 ## [Unreleased]
 
+## [1.5.0] — unreleased
+
 ### Changed
 - The SL 4 Control Panel's meters move 20 times a second, not 60, each one plain colour for its level (green, yellow from -12 dB, red from -3 dB): on an old Mac they used about 30% of a core, enough to delay the box's input.
 - The SL 4 Control Panel's Decks note says when the decks switch: the first app to play switches them to USB, or Serato to how you left them, they go back to thru when the last one stops, and with a computer on each of the SL 4's USB ports they stay as the DJs set them.
