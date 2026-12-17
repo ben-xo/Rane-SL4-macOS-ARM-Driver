@@ -131,6 +131,14 @@ enum ControlPanelTest {
         check("  after a setting of 2 ms", menu(2000, 0), ehci)
         let older = BoxState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, dropouts: 0, lost: 0, lostAt: nil)
         check("from a driver too old to say: 1.5 ms is the default", PanelView.safetyNote(1500, older), " (default)")
+        // The window is told only of a change: refreshing a box that hasn't changed tells it nothing.
+        var told = 0
+        let watcher = m.objectWillChange.sink { _ in told += 1 }
+        m.refresh(); m.refresh(); m.refresh()
+        check("three refreshes of a box that hasn't changed: the window told", "\(told)", "0")
+        Standin.note60 = Standin.note60 == 1 ? 0 : 1; wait(0.8)
+        check("  and of one that has", told > 0 ? "told" : "not told", "told")
+        watcher.cancel()
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
     }
     /// The window's content, drawn into a PNG without showing it.
