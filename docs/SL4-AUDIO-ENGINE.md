@@ -599,6 +599,16 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       what Serato left is kept, read at start-up, and a value that makes no sense left out. `make thrutest`, "Serato, with
       a computer on each port": its asking and its stream send nothing, and the other leaving in mid-stream changes nothing.
 
+27. **On a USB 2 controller, every stream's start counted as an input dropout.**
+    - Symptom: seen with the SL 2 (its entry 96) on a Mac whose USB controller is EHCI (USB 2 only): "Input Dropouts" grew by one
+      with every stream, however long, with no gap in the audio, 20 of 20 streams on macOS 12.7.6. The Control Panel would have
+      told the owner to raise the input safety offset, which doesn't help. This driver counts the same way.
+    - Cause: a dropout was any read capture couldn't fill, from the stream's first capture on. On such a controller nothing is
+      read early, and the stream's first read comes before its input has caught up with it: the stream is starting.
+    - Fix: the SL 2's. A read capture can't fill counts only once capture has filled one in this stream (`g_rd_served`).
+    - Test: `make faulttest`, "Input dropouts": no dropout before capture has caught up, one for a short read after; both fail on
+      the code before. With an SL 4 on such a Mac: not yet run.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
