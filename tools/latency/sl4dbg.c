@@ -6,6 +6,8 @@
 //   sl4dbg noearly 1|0        1: the early capture read places nothing, as on a Mac where it can't
 //                             work (the next stream judges it not working, and the status and
 //                             log say so)
+//   sl4dbg oldclock 1|0       1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this
+//                             macOS has it. Set it with nothing streaming
 //   sl4dbg other 1|0          1: pretend a second computer is on the SL 4's other USB port; 0: it goes.
 //                             Serato DJ Pro 2.5.5 then does its changeover with it
 //   sl4dbg packet <hex> ...   a bridge packet from that computer, its first bytes (docs/SL4-COMMANDS.md,
@@ -20,12 +22,13 @@ enum {
     SL4_CMD_DBG_STALL   = 0xF3,   /* [5..6] ms, big-endian */
     SL4_CMD_DBG_ERRPKTS = 0xF4,   /* [5] n */
     SL4_CMD_DBG_NOEARLY = 0xF5,   /* [5] 1 = off, 0 = on */
+    SL4_CMD_DBG_OLDCLOCK = 0xF6,  /* [5] 1 = from frame numbers, 0 = as this macOS has it */
     SL4_CMD_DBG_OTHER   = 0xFA,   /* [5] 1 = there, 0 = gone */
     SL4_CMD_DBG_PACKET  = 0xFB,   /* [5..] the packet */
 };
 
 static int usage(void) {
-    fprintf(stderr, "usage: sl4dbg stall <ms> | errpkts <n> | noearly 1|0 | other 1|0 | packet <hex> ...\n");
+    fprintf(stderr, "usage: sl4dbg stall <ms> | errpkts <n> | noearly 1|0 | oldclock 1|0 | other 1|0 | packet <hex> ...\n");
     return 2;
 }
 
@@ -38,6 +41,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "stall"))          { cmd[0] = SL4_CMD_DBG_STALL; cmd[5] = (UInt8)(v >> 8); cmd[6] = (UInt8)v; }
     else if (!strcmp(argv[1], "errpkts"))   { cmd[0] = SL4_CMD_DBG_ERRPKTS; cmd[5] = (UInt8)v; }
     else if (!strcmp(argv[1], "noearly"))   { cmd[0] = SL4_CMD_DBG_NOEARLY; cmd[5] = v ? 1 : 0; }
+    else if (!strcmp(argv[1], "oldclock"))  { cmd[0] = SL4_CMD_DBG_OLDCLOCK; cmd[5] = v ? 1 : 0; }
     else if (!strcmp(argv[1], "other"))     { cmd[0] = SL4_CMD_DBG_OTHER; cmd[5] = v ? 1 : 0; }
     else if (!strcmp(argv[1], "packet"))    { cmd[0] = SL4_CMD_DBG_PACKET; for (int i = 2; i < argc && i < 61; i++) cmd[3 + i] = (UInt8)strtol(argv[i], NULL, 16); }
     else return usage();

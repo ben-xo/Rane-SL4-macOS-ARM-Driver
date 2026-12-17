@@ -117,6 +117,7 @@ static void interfaces(void) {          // as the driver finds them again for ea
 static void plug_in(void) {
     g_dev = (id)[Standin new]; g_hid = (id)[Standin new];
     g_hpipe_in = g_hpipe_out = nil;
+    g_has_microframes = [g_dev respondsToSelector:@selector(currentMicroframeWithTime:error:)];   // as usb_open_hid finds it
     thru_sent = 0;
     atomic_store(&g_box_present, true);
     connect_box(0);

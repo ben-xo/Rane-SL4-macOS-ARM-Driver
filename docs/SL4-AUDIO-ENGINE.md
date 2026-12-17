@@ -74,7 +74,9 @@ unchanged except where listed here. Read `docs/SL2-AUDIO-ENGINE.md` §1–§8 th
 ### 1. Timeline clock (`clk_*`)
 
 As the SL 2's. The box's packets carry 5–7 frames per microframe at 48 kHz and 11–13 at 96 kHz (Rane's kext
-accepts exactly those); the clock tracks the box's real count from capture either way.
+accepts exactly those); the clock tracks the box's real count from capture either way. Its USB frame reference comes from
+`currentMicroframeWithTime:`, or, on macOS 12 to 15, which don't have it, from when `frameNumberWithTime:`'s number changes
+(entry 20).
 
 ### 2. Capture
 
@@ -489,6 +491,18 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - It replaces the code withdrawn before 1.4.0 (entry 8), which went by a status learned from reports.
     - Test: `make thrutest` (`tools/test-thru.m`, the driver's own source on a pretend box with two ports). Not run with
       two computers.
+
+20. **On macOS 12 to 15 no stream started.**
+    - Symptom: seen with the SL 2 (its entry 89, on macOS 12.7.6): the box opened, and the first app to play or record
+      through it got nothing. The log, under CoreFoundation: "-[IOUSBHostDevice currentMicroframeWithTime:error:]:
+      unrecognized selector". Every release since 1.3.0 has it, as this driver's USB clock came from the same call.
+    - Cause: Apple's headers for macOS 12.3, 13.3, 14.5 and 15.5 don't have that call, and the newer ones don't say which
+      macOS it is for, so the compiler gives no warning.
+    - Fix: the SL 2's. The driver asks whether the call is there. Where it isn't, `frameNumberWithTime:` gives the 1 ms
+      frame's number and the time of the call, anywhere in the frame, so the driver asks until the number changes, which is
+      the frame's start (`fn_edge`). Everything that uses the clock is as it was, and so is the latency it reports.
+    - Test: `sl4dbg oldclock 1` *(hook)* uses it on any macOS, and the log at the stream's stop says how far it was from
+      `currentMicroframeWithTime:`. With an SL 4: not yet run.
 
 ## Testing
 

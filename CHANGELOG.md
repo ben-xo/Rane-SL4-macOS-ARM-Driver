@@ -76,6 +76,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make validate-together`'s power supply step asks for a 7.5 V power supply, as one fits all three SL boxes. It reads the box again after a stream, so a supply that the box reports late isn't taken for one being unplugged, and it says so if the reading comes and goes.
 
 ### Fixed
+- The driver streams on macOS 12 to 15 again: those don't have the USB call its timing came from, so every release since 1.3.0 gave no sound there. On those it finds the start of each USB frame from the older call (bug catalogue entry 20). Nothing changes on macOS 26 and later.
 - `make hwtest`'s and `make validate`'s configuration line names the box's USB port again ("USB port B"). It had dropped out.
 - The test kit's waits for a change (connecting the SL 4, the SAMPLE RATE switch in the Serato step, the USB cable to USB A) took up to twice the time their prompts gave, because bash 3.2's `read` returns the same status when its second runs out as at the end of its input; they now count the seconds gone, as in the SL 2's.
 - The test kit found Serato DJ Pro 2.5.5 only as `/Applications/Serato DJ Pro.app`, so on a Mac where the 2.5.5 copy has another name or sits beside a later version it skipped its Serato step ("isn't installed"). The kit and the diagnostic now find every copy by its bundle ID (`com.serato.seratodj`): the kit names the 2.5.5 copy to open, skips with the versions found when there is none, and skips when another version was opened; the diagnostic lists every copy with its version.
