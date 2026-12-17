@@ -526,6 +526,18 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: the SL 2's tester confirmed that a build with the driver's part opens the SL 2 on macOS 12.7.6. On an SL 4 and an
       Intel Mac: not yet run.
 
+23. **On macOS 12 the audio would be full of gaps: an IO cycle skipped about every 46 ms.**
+    - Symptom: seen with the SL 2 (its entry 92), on macOS 12.7.6 once a stream could start (entry 20): about 600 glitches in
+      an 8 s test. This driver's timeline is the same.
+    - Cause: `GetZeroTimeStamp` worked the latest period boundary's host time out again at each call, from the line as it was
+      by then. `clk_track` corrects the line's rate as capture runs, so the same boundary came back some microseconds off, and
+      macOS 12's HAL then skipped an IO cycle.
+    - Fix: the SL 2's. A boundary once given keeps its host time (`clk_zero`, `g_zts_*`); the next one is on the corrected
+      line. The line and its corrections are unchanged. A correction reaches the HAL at the next boundary: 16384 frames,
+      0.34 s at 48 kHz and 0.17 s at 96 kHz.
+    - Test: `make faulttest` asks while the rate is being corrected: each boundary has one host time. It fails on the code
+      before. Not yet run with an SL 4.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the

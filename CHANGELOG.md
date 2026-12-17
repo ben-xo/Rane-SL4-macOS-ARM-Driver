@@ -77,6 +77,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make validate-together`'s power supply step asks for a 7.5 V power supply, as one fits all three SL boxes. It reads the box again after a stream, so a supply that the box reports late isn't taken for one being unplugged, and it says so if the reading comes and goes.
 
 ### Fixed
+- On macOS 12 the audio no longer drops an IO cycle about every 46 ms: the driver gives macOS one time for each point of its timeline, and keeps to it (bug catalogue entry 23).
 - The driver opens the SL 4 on Intel Macs, where it looked for the box's older USB entry; `sl4flash`, `sl4panel` and SL4Api look for the same entry as the driver (bug catalogue entry 22).
 - An unexpected failure in a USB call no longer leaves the driver stuck until the audio system restarts: it is logged, the box is closed, and the next use opens it again (bug catalogue entry 21).
 - The driver streams on macOS 12 to 15 again: those don't have the USB call its timing came from, so every release since 1.3.0 gave no sound there. On those it finds the start of each USB frame from the older call (bug catalogue entry 20). Nothing changes on macOS 26 and later.
