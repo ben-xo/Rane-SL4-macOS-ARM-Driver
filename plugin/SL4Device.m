@@ -2746,6 +2746,7 @@ static void note_bootloader_device(void) {
 }
 
 static dispatch_queue_t g_hotplug_q;
+static void relist_if_hal_stale(void);
 
 /* Put the decks back on thru ms from now, unless the wait is ended first (g_decks_wait), a stream runs or the box has
    gone. why: what for, in the log, if they were set (set_thru). Under g_mutex. */
@@ -2756,6 +2757,10 @@ static void decks_back_after(uint32_t ms, const char *why) {
         if (wait == g_decks_wait && !atomic_load(&g_io_running)) {
             g_resume_pending = false;
             if (atomic_load(&g_box_present) && usb_ensure_hid() && set_idle_routing()) LOG("%{public}s", why);
+            /* The device set up again for the HAL, if a stream ran when the box opened and put that off (relist_device does
+               nothing while one runs). Here, not at the stop itself: an app's brief stop would lose the device. Also with a
+               computer on the other port, where set_idle_routing sends nothing. */
+            relist_if_hal_stale();
         }
         pthread_mutex_unlock(&g_mutex);
     });

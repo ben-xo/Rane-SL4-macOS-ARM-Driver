@@ -635,9 +635,14 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       1.5 ms. The driver set the device up again only for an open on a later attempt, and compared its own two values, not
       what the HAL had read.
     - Fix: the SL 2's (its entry 98). The driver notes the input offset the HAL last read (`g_hal_safety_us`), and after
-      every open of the box sets the device up again if that isn't its choice (`relist_if_hal_stale`).
-    - Test: `make faulttest`: the HAL reads 1.5 ms, the box opens on USB 2, and the HAL then reads 6 ms; it fails on the code
-      before.
+      every open of the box sets the device up again if that isn't its choice (`relist_if_hal_stale`). A stream running then
+      puts that off (a device can't be set up again under it), so it is tried again once nothing has streamed for a second,
+      where the decks go back on thru (also with a computer on the other port, where nothing is sent to the box): not at the
+      stop itself, as an app's brief stop would lose the device.
+    - Why setting it up again, not a configuration change: `relist_device`'s comment says a configuration change doesn't have
+      the HAL read the offsets again. That was never measured; testing it is for 1.5.1.
+    - Test: `make faulttest`: the HAL reads 1.5 ms, the box opens on USB 2, and the HAL then reads 6 ms; with a stream running
+      at the open, it reads 6 ms a second after the stream stops. Each fails on the code before.
 
 ## Testing
 
