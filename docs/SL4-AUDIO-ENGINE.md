@@ -174,9 +174,10 @@ As the SL 2's, with:
   The other computer's coming and going reaches clients as `0x46`/`0x49` reports and updates `port_b`
   in the status.
 - **The rule for thru, settled (2026-12-17).** With a computer on each port, the driver never touches the decks: the
-  box has one set of thru switches for both. With one computer, the first stream takes the decks from thru to USB
-  audio, and the last one off puts them back after a delay. In between, each deck is set by hand, and stays so across
-  a brief interruption. It's the same for every app. When the other computer leaves
+  box has one set of thru switches for both. The rule for two computers is the same for every app,
+  Serato too. With one computer, the first stream takes the decks from thru to USB audio (for Serato, to how it left
+  them: entry 25), and the last one off puts them back after a delay. In between, each deck is set by hand, and stays
+  so across a brief interruption. When the other computer leaves
   with nothing streaming here, that was the last one off, so the decks go on thru, 6 s later.
 - **A changeover between two DJs** is done in Serato DJ Pro 2.5.5, not by the driver. Rane's steps (the SL 4 owner's
   manual for Serato DJ, page 10, "Two Computer Connection" and "DJ Changeover",
