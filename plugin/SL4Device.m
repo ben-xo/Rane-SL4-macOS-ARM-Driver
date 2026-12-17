@@ -290,9 +290,9 @@ static uint64_t g_clk_last_fix = 0;  /* captured-frame count at the last clk_tra
    - g_in_safety_set_us is the setting somebody chose: 'sl4i', kept in the plug-in's storage so it survives
      restarts; 0: none, and the driver chooses (in_safety_setting).
    - The driver's choice is IN_SAFETY_DEFAULT_US, but IN_SAFETY_LATE_US on a Mac whose USB controller is an EHCI one
-     (g_late_input: USB 2 only, in older Macs). The early read is off there (cap_read_early): at 48 kHz most of
-     what it placed was wrong, however long it waited after a packet's microframe, and what it placed rightly was
-     too little to help. So the offset covers completion delivery. That is known when the box is opened, before
+     (g_late_input: USB 2 only, in older Macs). The early read is off there (cap_read_early): on an SL 2 at 48 kHz most
+     of what it placed was wrong, however long it waited after a packet's microframe, and what it placed rightly was
+     too little to help [measured with the SL 2; inferred for the SL 4, whose 96 kHz nobody has tried on one]. So the offset covers completion delivery. That is known when the box is opened, before
      any app sees the device.
    - Where the early read turns out not to work on another controller (early_read_judge), the driver says so (the
      log and the status) and IN_SAFETY_SAFE_US is the setting to choose; it doesn't change it by itself then,
@@ -303,7 +303,8 @@ static uint64_t g_clk_last_fix = 0;  /* captured-frame count at the last clk_tra
 #define IN_SAFETY_DEFAULT_US   1500
 #define IN_SAFETY_SAFE_US      8000   /* covers completion delivery, for where the early read doesn't work */
 #define IN_SAFETY_LATE_US      6000   /* the driver's choice on an EHCI controller: the smallest with no glitch, idle and busy, at
-                                         both rates, in 40 s tests (measured on a 2010 MacBook Air, macOS 12.7.6) */
+                                         44.1 and 48 kHz, in 40 s tests (measured with an SL 2 on a 2010 MacBook Air,
+                                         macOS 12.7.6; for the SL 4, inferred, and 96 kHz not measured) */
 #define IN_SAFETY_MIN_US       500
 #define IN_SAFETY_MAX_US       20000
 #define IN_SAFETY_STORAGE_KEY  CFSTR("input safety offset us")
