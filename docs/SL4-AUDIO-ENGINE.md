@@ -164,8 +164,8 @@ As the SL 2's, with:
 - **The rule for thru, settled (2026-12-17).** With a computer on each port, the driver never touches the decks: the
   box has one set of thru switches for both. With one computer, the first stream takes the decks from thru to USB
   audio, and the last one off puts them back after a delay. In between, each deck is set by hand, and stays so across
-  a brief interruption. It's the same for every app. **Not followed yet**: when the other computer leaves
-  with nothing streaming here, the decks stay as they were ("Still open" item 2).
+  a brief interruption. It's the same for every app. When the other computer leaves
+  with nothing streaming here, that was the last one off, so the decks go on thru, 6 s later.
 - **A changeover between two DJs** is done in Serato DJ Pro 2.5.5, not by the driver. Rane's steps (the SL 4 owner's
   manual for Serato DJ, page 10, "Two Computer Connection" and "DJ Changeover",
   <https://www.ranecommercial.com/legacy/pdf/sl4_manual_dj.pdf>): the second computer is plugged in, the first DJ gives
@@ -484,6 +484,8 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Fix: every change the driver makes by itself goes through `set_thru`, which first asks the box who is there
       (`0x45`). With a computer on each port, or no answer after three tries, it sends nothing. An app's own commands go
       through as before. If the box didn't answer at a connection, the settle check tries again.
+    - The other computer leaving (`0x46`) with nothing streaming here leaves nobody to put the decks on thru, so the driver
+      does, after the wait a replug gets and then the one after a stop (`other_computer_gone`).
     - It replaces the code withdrawn before 1.4.0 (entry 8), which went by a status learned from reports.
     - Test: `make thrutest` (`tools/test-thru.m`, the driver's own source on a pretend box with two ports). Not run with
       two computers.
@@ -524,8 +526,7 @@ was checked later, at 48 and 96 kHz. Left to check on a box:
      on it)".
 2. **Port A, and two computers on ports A and B**: the port status, `0x46`/`0x49`, Serato's bridge
    packets, and the decks' routing. The box has one routing for both ports, and the driver routes the
-   decks by itself, but not with a computer on each port (§6, "The rule for thru", entry 19). Left to do: when the
-   other computer leaves (`0x46`) with nothing streaming here, put the decks on thru after a delay. Then test it all
+   decks by itself, but not with a computer on each port (§6, "The rule for thru", entry 19). Left to do: test it
    with two computers. One Mac cabled to both of the box's ports needn't be designed for.
 3. **A real firmware update** with `sl4flash` (the box should stay recoverable over USB, per the
    analysis of Rane's code). With 1.02 the only firmware there is, it would only rewrite what is there.

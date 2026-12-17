@@ -458,6 +458,7 @@ static os_unfair_lock g_st_lock = OS_UNFAIR_LOCK_INIT;
 #define ST_UNLOCK() os_unfair_lock_unlock(&g_st_lock)
 static _Atomic uint32_t g_thru_reports;   /* thru notes reported by the box (hid_read), to see a state dump arrive */
 static void rate_follow(uint32_t rate, const char *why);
+static void other_computer_gone(void);
 
 
 /* Reports for clients (see unsol_push) */
@@ -575,6 +576,7 @@ static void hid_read(void) {
                    index (0 = A, 1 = B). */
                 ST_LOCK(); g_st.port_b = b[0] == SL4_REPORT_OTHER_CAME ? (b[5] ? 2 : 1) : 0; ST_UNLOCK();
                 unsol_push(b);
+                if (b[0] == SL4_REPORT_OTHER_GONE) other_computer_gone();
             } else if (!reply && b[0] == SL4_REPORT_RATE) {
                 /* The box changed its rate: the device follows it. */
                 unsol_push(b);
@@ -2411,6 +2413,18 @@ static void thru_restore_later(void) {
         if (gen == g_thru_restore_gen && !atomic_load(&g_io_running) && atomic_load(&g_box_present) && usb_ensure_hid()) {
             if (set_usb_switches(false)) LOG("Analogue thru restored");
         }
+        pthread_mutex_unlock(&g_mutex);
+    });
+}
+
+/* The computer on the box's other USB port has gone. If nothing streams here, it was the last one off, and it can't put
+   the decks on thru any more: this one does, after the wait a replug gets (its cable may have been knocked), and then the
+   wait after a stop. set_thru asks the box once more, so if it has come back nothing is sent. */
+static void other_computer_gone(void) {
+    if (!g_hotplug_q) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESUME_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
+        pthread_mutex_lock(&g_mutex);
+        if (!atomic_load(&g_io_running) && atomic_load(&g_box_present) && !g_resume_pending) thru_restore_later();
         pthread_mutex_unlock(&g_mutex);
     });
 }

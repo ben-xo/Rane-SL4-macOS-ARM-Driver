@@ -184,6 +184,23 @@ int main(void) { @autoreleasepool {
     stop(7); wait_ms(AFTER_STOP);
     check("another has come: the stop sends nothing", decks("uuuu") && thru_sent == 0);
 
+    printf("The other computer leaves\n");
+    uint8_t port_a = 0;
+    #define OTHER_GOES() do { other = false; dispatch_sync(g_q, ^{ report(SL4_REPORT_OTHER_GONE, &port_a, 1); }); settle(); thru_sent = 0; } while (0)
+    #define AFTER_OTHER (RESUME_WAIT_MS + STOP_WAIT_MS + 300)
+    other = true; at_box("uTuu"); OTHER_GOES();
+    wait_ms(RESUME_WAIT_MS - 500);
+    check("with nothing streaming here: the decks stay for now", decks("uTuu") && thru_sent == 0);
+    wait_ms(AFTER_OTHER - RESUME_WAIT_MS + 500);
+    check("and go on thru after the wait", decks("TTTT"));
+    other = true; at_box("uTuu"); OTHER_GOES(); wait_ms(1000); other = true;
+    wait_ms(AFTER_OTHER);
+    check("it comes straight back: nothing is sent", decks("uTuu") && thru_sent == 0);
+    start(7); OTHER_GOES(); wait_ms(AFTER_OTHER);
+    check("while something streams here: nothing is sent", decks("uTuu") && thru_sent == 0);
+    stop(7); wait_ms(AFTER_STOP);
+    check("and the last stop then puts them on thru", decks("TTTT"));
+
     printf("The box doesn't answer\n");
     other = false; silent = -1; at_box("uTuu"); 
     check("it counts as a computer being there: nothing is sent", start(7) && decks("uTuu") && thru_sent == 0);
