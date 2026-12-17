@@ -104,6 +104,18 @@ enum ControlPanelTest {
         supply(true); wait(0.8); check("then with the supply in", row(m), "Yes")
         Standin.unplug(); wait(0.8); Standin.plug(); supply(false); wait(0.8); check("back, with the supply out", row(m), "No")
         check("commands sent to the box", "\(Standin.sent)", "0")
+        // What it says about the input: lost input instead of the dropouts it also caused; dropouts alone; nothing.
+        func said(_ lost: Int, _ dropouts: UInt64, at: Date? = nil) -> String {
+            guard case .connected(var b) = m.state else { return "no box" }
+            b.input = BoxState.InputHealth(safetyUs: 1500, earlyRead: 1, hubs: 1, dropouts: dropouts, lost: lost, lostAt: at)
+            return PanelView.warnings(b).joined(separator: " | ")
+        }
+        check("input lost 3 times, and dropouts", said(3, 40),
+              "The Mac missed input from the SL 4 3 times since it was connected. Each time the decks' input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
+        check("input lost once, with its time", String(said(1, 0, at: Date()).prefix(76)),
+              "The Mac missed input from the SL 4 once since it was connected, last at \(Date().formatted(date: .omitted, time: .shortened).prefix(4))")
+        check("dropouts only", String(said(0, 2).prefix(45)), "Input dropped out 2 times since the SL 4 was ")
+        check("neither", said(0, 0), "")
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
     }
     /// The window's content, drawn into a PNG without showing it.

@@ -37,6 +37,10 @@ typedef struct {
     uint32_t box_rate;              /* the box's sample rate (0x4A, 0x4B): 48000 or 96000, 0 = not known */
     uint8_t  note60;                /* the box's note 0x60 (its input P0.20): 1 = on, 0 = off, 0xFF = not known */
     uint8_t  reserved[3];
+    /* After those, so that older clients read the packet as before */
+    uint32_t in_lost;               /* times the Mac missed the box's input in mid-stream (a gap the driver filled
+                                       with silence: "ms not captured"), since the box connected */
+    uint64_t in_lost_at;            /* when it last did, in seconds since 1970; 0 = never */
 } SL4StatusPacket;
 
 #endif

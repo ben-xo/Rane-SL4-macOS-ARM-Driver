@@ -48,6 +48,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make validate` looks for the box only at its own USB ID, 1CC5:000F, as hwtest does: a box at its alternate, 1CC5:0010 (after command `0x1a`), which the driver doesn't open, is "not run". The test kit and the diagnostic still report a box at 0010.
 
 ### Added
+- The SL 4 Control Panel says when the Mac missed input from the SL 4, how often since it was connected and when last, with what to try. It says it instead of the input dropouts each loss also causes, as a longer input safety offset doesn't help. `sl4panel status` shows it ("Input Lost"), and the status has it in two new fields at its end.
 - `sl4dbg reserve <n>` (debug build) keeps n more (or fewer) samples in the box's playback reserve, to find out why the audio can slip by one sample (bug catalogue entry 17).
 - On an older Mac whose USB controller is USB 2 only, the driver chooses a 6 ms input safety offset by itself, as the early input read doesn't work there. Every other Mac keeps 1.5 ms.
 - The builds fail on a system call that isn't known to be on macOS 12 (`tools/check-macos-calls.sh`, `tools/macos12-calls.txt`; `make macos-calls` builds the program that looks them up on such a Mac).
