@@ -118,7 +118,7 @@ enum ControlPanelTest {
         check("neither", said(0, 0), "")
         // The meters: 20 times a second, falling 180 dB a second, one colour for the level.
         check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")
-        check("meter colours at -20, -12, -3 and 0 dB", ([-20, -12, -3, 0] as [Float]).map { "\(LevelMeter.color($0))" }.joined(separator: " "), "green yellow red red")
+        check("meter colours at -20, -12, -3 and 0 dB", ([-20, -12, -3, 0] as [Float]).map { "\(MeterBar.color($0))" }.joined(separator: " "), "green yellow red red")
         // The input safety offset menu on a USB 2 controller, where the driver chooses 6 ms: the same before a stream has judged
         // the early read (0) as after (3), and after a setting of 2 ms.
         func menu(_ setting: Int, _ early: UInt32) -> String {
@@ -139,6 +139,27 @@ enum ControlPanelTest {
         Standin.note60 = Standin.note60 == 1 ? 0 : 1; wait(0.8)
         check("  and of one that has", told > 0 ? "told" : "not told", "told")
         watcher.cancel()
+        // What a meter tick costs: the window on screen, transparent and out of sight, as the app hosts it; 100 new levels, each
+        // drawn; the CPU time they took, printed (an old Mac's top and sample give the real figure).
+        let host = NSHostingView(rootView: PanelView(model: m))
+        let onScreen = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: host.fittingSize.width, height: host.fittingSize.height),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+        onScreen.alphaValue = 0; onScreen.contentView = host; onScreen.orderFrontRegardless(); wait(0.5)
+        func cpu() -> Double { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6 }
+        let t0 = cpu()
+        for i in 0..<100 {
+            m.meters.levels = (0..<(2 * SL4Driver.channels)).map { Float(-50 + (i * 7 + $0 * 5) % 50) }
+            RunLoop.main.run(until: Date()); onScreen.displayIfNeeded()
+        }
+        let spent = (cpu() - t0) * 1000
+        print(String(format: "      100 meter ticks drawn: %.0f ms of CPU", spent))
+        // A meter shows its channel's level as a share of its width, and SwiftUI isn't told of a tick (MeterBar).
+        let bar = MeterBar(frame: NSRect(x: 0, y: 0, width: 200, height: 6))
+        m.meters.attach(bar, channel: 3)
+        m.meters.levels[3] = -30
+        check("a meter at -30 dB covers half its width", String(format: "%.2f", bar.fraction), "0.50")
+        check("100 meter ticks cost under 60 ms of CPU here", spent < 60 ? "yes" : String(format: "no, %.0f ms", spent), "yes")
+        onScreen.orderOut(nil)
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
     }
     /// The window's content, drawn into a PNG without showing it.
