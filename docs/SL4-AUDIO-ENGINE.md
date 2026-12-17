@@ -161,6 +161,18 @@ As the SL 2's, with:
   serial. The driver opens the first one it finds; a Mac connected to both ports gets one SL 4 device.
   The other computer's coming and going reaches clients as `0x46`/`0x49` reports and updates `port_b`
   in the status.
+- **The rule for thru, settled (2026-12-17).** With a computer on each port, the driver never touches the decks: the
+  box has one set of thru switches for both. With one computer, the first stream takes the decks from thru to USB
+  audio, and the last one off puts them back after a delay. In between, each deck is set by hand, and stays so across
+  a brief interruption. It's the same for every app. **The driver doesn't follow all of this yet**: "Still open"
+  item 2.
+- **A changeover between two DJs** is done in Serato DJ Pro 2.5.5, not by the driver. Rane's steps (the SL 4 owner's
+  manual for Serato DJ, page 10, "Two Computer Connection" and "DJ Changeover",
+  <https://www.ranecommercial.com/legacy/pdf/sl4_manual_dj.pdf>): the second computer is plugged in, the first DJ gives
+  up a deck's USB source, the second takes it and mixes in, and the first computer is unplugged. A source can be used
+  on one computer at a time. The two copies of Serato tell each other by bridge packets (`docs/SL4-COMMANDS.md`, "Bridge
+  packets") [read], which the driver and SL4Api pass on in both directions [read]. The rule above fits each step, as
+  none of them needs the driver to switch a deck. Today plugging in the second computer puts every deck on thru.
 
 ### 7. The HID path for clients (`sl4h`, `sl4s`, `sl4q`, `sl4m`, `sl4i`)
 
@@ -252,7 +264,8 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      (`devprobe`'s "Latency (out)") plus 32 frames plus 0.6 ms.
    - Found with `rtlat` in the first hardware session. Commit `5ba8099`.
 8. *Withdrawn before release:* leaving the decks' routing to the clients while a computer is on the box's
-   other USB port came out of 1.4.0 untested; "Still open" item 2 says what it needs.
+   other USB port came out of 1.4.0 untested; "Still open" item 2 says what it needs. Only the code was withdrawn:
+   the rule stands (§6, "The rule for thru").
 9. **Every stream began with the end of the previous stream's audio, and about 1 in 20 with its input
    and output 5–14 frames apart for 2 s.**
    - Cause: selecting capture's alternate setting 1 makes the box's FX2 reset its endpoint and commit
@@ -500,12 +513,11 @@ was checked later, at 48 and 96 kHz. Left to check on a box:
 2. **Port A, and two computers on ports A and B**: the port status, `0x46`/`0x49`, Serato's bridge
    packets, and the decks' routing. The box has one routing for both ports, and the driver routes the
    decks by itself (USB audio at stream start, thru at stream stop and at connect), so with a computer
-   on each port, one starting or stopping switches the decks the other is playing through. The fix
-   needs to track which computer set the routing: route at stream start and stop unless the other
-   computer changed it since (a `0x40` thru report the driver didn't cause), hand it back when that
-   computer leaves (`0x46` with nothing streaming here), re-read the port status (`0x45`) in the settle
-   check, and test it with two computers. One Mac cabled to both of the box's ports needn't be
-   designed for.
+   on each port, one starting or stopping switches the decks the other is playing through. What it should do is
+   settled: nothing, with a computer on each port (§6, "The rule for thru"). The fix: ask the box for its ports
+   (`0x45`) before every change the driver makes by itself, and make none if both are connected or the box doesn't
+   answer. When the other computer leaves (`0x46`) with nothing streaming here, put the decks on thru after a delay.
+   Test it with two computers. One Mac cabled to both of the box's ports needn't be designed for.
 3. **A real firmware update** with `sl4flash` (the box should stay recoverable over USB, per the
    analysis of Rane's code). With 1.02 the only firmware there is, it would only rewrite what is there.
 4. **An Intel Mac**, and Rane's own SL 4 control panel there.
