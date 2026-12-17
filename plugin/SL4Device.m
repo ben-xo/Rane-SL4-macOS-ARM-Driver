@@ -868,6 +868,7 @@ static void refresh_hw_status(void) {
    section 6, "The rule for thru"). A client's own commands ('sl4h') don't come through here. The box is asked each
    time, as a report can be missed; no answer counts as a computer being there. True if the decks were set. */
 static bool g_decks_owed;   /* not set only because the box didn't answer: the settle check tries again (g_mutex) */
+static uint8_t g_owed_thru[SL4_NDECKS];   /* ... these, if a stream is running by then */
 static bool set_thru(const uint8_t thru[SL4_NDECKS]) {
     uint8_t r[HID_REPORT_LEN];
     bool said = false;
@@ -877,6 +878,7 @@ static bool set_thru(const uint8_t thru[SL4_NDECKS]) {
         ST_LOCK(); g_st.port_a = me; g_st.port_b = r[6] ? (uint8_t)(3 - me) : 0; ST_UNLOCK();
     }
     g_decks_owed = !said;
+    if (!said) memcpy(g_owed_thru, thru, sizeof g_owed_thru);
     if (!said || r[6]) {
         LOG("The decks are left as they are: %{public}s", said ? "a computer is on the SL 4's other USB port"
             : "the SL 4 didn't say whether a computer is on its other USB port");
@@ -930,13 +932,15 @@ static uint8_t  g_app_thru[SL4_NDECKS];         /* each deck as Serato left it: 
 #define APP_THRU_STORAGE_KEY CFSTR("decks as serato left them")   /* bit d: deck d + 1 on thru */
 
 /* The decks with nothing streaming: on thru, or as they were at the unplug while a replug's stream is awaited. True if they
-   were set. If they can't be (set_thru), the box has kept its own, nothing is left to put back, and they aren't in use. */
+   were set. With a computer on the other port they aren't (set_thru): the decks are the DJs', nothing is left to put back,
+   and they aren't in use. A box that didn't answer is different: after a replug it has just powered up, and has kept
+   nothing. The replug's decks stay owed, for the stream's restart and the settle check (g_decks_owed). */
 static bool set_idle_routing(void) {
     g_decks_set = g_resume_pending;
     g_app_here = g_resume_pending && (g_resume_app || g_app_here);
     if (!g_resume_pending) return set_usb_switches(false);
     if (set_thru(g_resume_thru)) return true;
-    g_resume_pending = g_decks_set = g_app_here = false;
+    if (!g_decks_owed) g_resume_pending = g_decks_set = g_app_here = false;
     return false;
 }
 /* How Serato left its decks, from and to the plug-in's storage. A value that makes no sense is left out. */
@@ -2821,7 +2825,12 @@ static void settle_check(const char *why) {
        going, nor Serato's changeover packets. The command touches neither the decks nor the audio. */
     pthread_mutex_lock(&g_mutex);
     bool idle = false;
-    if (g_decks_owed && !atomic_load(&g_io_running) && usb_ensure_hid()) set_idle_routing();
+    /* Decks the box didn't answer about at a connection: now, with nothing streaming as when nothing does, and with a stream
+       as it started (set_thru asks who is on the ports again). */
+    if (g_decks_owed && usb_ensure_hid()) {
+        if (!atomic_load(&g_io_running)) set_idle_routing();
+        else if (set_thru(g_owed_thru)) LOG("%{public}s: the decks the SL 4 didn't answer about are set now", why);
+    }
     uint32_t seen = atomic_load(&g_thru_reports);
     /* The routing the driver last knew, one bit per deck (bit d = deck d+1 on thru), for the block below. */
     uint32_t known = 0;

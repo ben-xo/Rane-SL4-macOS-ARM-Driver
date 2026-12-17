@@ -501,7 +501,9 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       and in the settle check. The box has one set of thru switches for both ports.
     - Fix: every change the driver makes by itself goes through `set_thru`, which first asks the box who is there
       (`0x45`). With a computer on each port, or no answer after three tries, it sends nothing. An app's own commands go
-      through as before. If the box didn't answer at a connection, the settle check tries again.
+      through as before. If the box didn't answer at a connection, the settle check tries again, with a stream
+      running too. After a replug the box has just powered up and kept nothing, so a silence then doesn't count as a computer
+      on the other port for the replug's decks: they stay owed for the stream's restart and the check (`g_owed_thru`).
     - The other computer leaving (`0x46`) with nothing streaming here leaves nobody to put the decks on thru, so the driver
       does, after the wait a replug gets and then the one after a stop (`other_computer_gone`).
     - It replaces the code withdrawn before 1.4.0 (entry 8), which went by a status learned from reports.

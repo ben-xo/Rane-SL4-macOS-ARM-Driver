@@ -88,6 +88,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 - `make validate-together`'s power supply step asks for a 7.5 V power supply, as one fits all three SL boxes. It reads the box again after a stream, so a supply that the box reports late isn't taken for one being unplugged, and it says so if the reading comes and goes.
 
 ### Fixed
+- After a replug in mid-stream, an SL 4 that is slow to answer as it powers up no longer loses the DJ's routing: the decks as they were at the unplug are kept until it answers, and the check 2 s after the connection sets them also while something streams.
 - On a Mac with a USB 2 controller, the driver's count of input dropouts no longer grows by one with every stream's start, which isn't late input (bug catalogue entry 27).
 - The SL 4 Control Panel on macOS 12 draws each section in a box under its heading, with its notes below, and the thru switches and Mute as switches, as on later macOS; it had no boxes, headings against the rows, and checkboxes.
 - The SL 4 Control Panel marks the input safety offset that the driver chose for this Mac as the default: 6 ms on an older Mac's USB controller, where it marked 1.5 ms.

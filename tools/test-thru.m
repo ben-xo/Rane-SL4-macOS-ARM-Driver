@@ -212,6 +212,23 @@ int main(void) { @autoreleasepool {
     silent = 0; wait_ms(SETTLE_CHECK_MS + SETTLE_DUMP_MS + 300);
     check("but the check 2 s later puts the decks on thru, once it does", decks("TTTT"));
 
+    printf("The box doesn't answer at a replug\n");   // it has just powered up: its decks are back on thru, and it has kept nothing
+    #define POWERED_UP() dispatch_sync(g_q, ^{ for (int d = 0; d < SL4_NDECKS; d++) box_thru[d] = true; })
+    other = false; silent = 0; unplug(); plug_in(); wait_ms(AFTER_STOP);
+    start(7); at_box("uTuT");
+    silent = -1; unplug(); POWERED_UP(); plug_in();
+    check("silent at the connect: nothing is sent, and the decks at the unplug are still owed", thru_sent == 0 && g_resume_pending);
+    silent = 0;
+    check("the stream comes back and the box answers: the decks as at the unplug", start(7) && decks("uTuT"));
+    stop(7); wait_ms(AFTER_STOP);
+    start(7); at_box("TuTu");
+    silent = -1; unplug(); POWERED_UP(); plug_in(); start(7);
+    check("silent at the stream's restart too: nothing is sent yet", decks("TTTT") && thru_sent == 0);
+    silent = 0; settle_check("After connecting"); settle();
+    check("the check after the connection, with the stream running: the decks as at the unplug", decks("TuTu"));
+    stop(7); wait_ms(AFTER_STOP);
+    silent = 0;
+
     printf("The box's reports\n");
     other = false; unplug(); plug_in();
     check("plugged in: switched on", reports_sent > 0);
