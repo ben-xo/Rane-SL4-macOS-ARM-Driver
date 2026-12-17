@@ -73,10 +73,8 @@ For anything that touches the box you also need an SL 4 and a released driver in
 ```bash
 make plugin DEBUG=1   # the debug driver (diagnostics and debug commands); also checks its kernel buffers
 make                  # everything, release build: driver, SL4Api, sl4panel, sl4dump, sl4flash, the control panel app
-make mixtest          # the driver's handling of the clients' mix, on the host
-make flashargstest    # sl4flash's argument rules; reads no image and touches no device
-make kittest          # the test kit's shared steps and validate's checks, with stand-ins; opens no app
-make package          # the installer package and zip, into build/, then tools/check-package.sh
+make hosttests        # every test that needs no box, safe with one attached: the driver's code on stand-ins, the panels, the kit, sl4flash's arguments
+make package          # make hosttests, then the installer package and zip, into build/, then tools/check-package.sh
 ```
 <!-- per-device: the targets, and what make builds -->
 

@@ -123,7 +123,12 @@ controlpanel:
 	tools/controlpanel/build-app.sh
 
 # the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION)
-package:
+# hosttests: every test that needs no box and is safe with one attached (the driver's code on stand-ins, the panels, the kit, the
+# flasher's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
+# (flashstandintest isn't among them: it refuses while a Rane device is attached.)
+hosttests: mixtest flashargstest kittest reporttest faulttest thrutest paneltest controlpaneltest
+
+package: hosttests
 	Installer/build-pkg.sh $(VERSION)
 	tools/check-package.sh build/$(PKG_FILE) $(VERSION)
 
@@ -168,4 +173,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest
+.PHONY: hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest
