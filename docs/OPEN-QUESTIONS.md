@@ -1,6 +1,6 @@
 # Open questions: what an SL 4 still has to answer
 
-Tested on one SL 4 so far. Much of what the driver relies on was read from Rane's driver and firmware,
+Much of what the driver relies on was read from Rane's driver and firmware,
 or inferred from them. This document lists every fact that is still open, one row per question, with how a
 run answers it. It is the specification of the community test kit (`docs/COMMUNITY-TESTING.md`): the kit is
 built from this table.
@@ -88,7 +88,7 @@ built from this table.
 
 | ID | Question | Current belief | Used in | How a run answers it | Kit step |
 |---|---|---|---|---|---|
-| SYS-01 | Does the driver work on other Macs and macOS versions (12 and later), USB ports and hubs, than the one setup tested? | Yes [inferred] | `README.md`, "Tested on one SL 4"; `AGENTS.md`, "on its USB port B only" | auto: every kit run records the Mac, macOS, the link and hub depth with its results | `auto.mac`, `guided.tone`; every record has the configuration |
+| SYS-01 | Does the driver work on other Macs and macOS versions (12 and later), USB ports and hubs, than the one setup tested? | Yes [inferred] | `AGENTS.md`, "on its USB port B only" | auto: every kit run records the Mac, macOS, the link and hub depth with its results | `auto.mac`, `guided.tone`; every record has the configuration |
 | SYS-02 | Does the driver work on an Intel Mac? | Yes [inferred: every binary has an Intel slice, built for macOS 12, the control panel app included] | `docs/SL4-AUDIO-ENGINE.md`, "Still open", "An Intel Mac"; `README.md`, "Intel Macs and firmware updates" | special (Intel Mac): the kit's whole run | the whole run; `auto.mac` records the processor |
 | SYS-03 | Does Rane's own SL 4 control panel work with this driver on an Intel Mac? | Yes [inferred: SL4Api has its interface] | `docs/SL4-AUDIO-ENGINE.md`, "Still open", "An Intel Mac"; `AGENTS.md`, "Testing", "Rane's SL 4 control panel (Intel Macs only)" | special (Intel Mac): "open Rane's control panel: does it show the SL 4, and do its THRU switches work?" | `special.intel_panel` |
 | SYS-04 | Does each macOS load the driver in a host process of its own ("Core Audio Driver (SL4Device.driver)")? | Yes on macOS 27 [measured]; older macOS [unknown] | `tools/latency/driver-host.sh`, its header comment, "a host process of its own" | auto: whether that process exists, with the macOS version | `auto.host` |
