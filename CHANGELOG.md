@@ -4,7 +4,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 
 ## [Unreleased]
 
-## [1.5.0] — unreleased
+## [1.5.0] — 2026-12-18
 
 ### Added
 - The test kit has an optional DJ changeover between two Macs in Serato DJ Pro 2.5.5, with a second Mac on the SL 4's other USB port. It keeps the driver's log meanwhile, with the packets the two Seratos send each other.
