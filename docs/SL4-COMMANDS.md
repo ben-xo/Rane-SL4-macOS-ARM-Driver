@@ -254,8 +254,18 @@ the FX2 only while its enable bit is set (`0x36 [5]=1`).
 A 59-byte mailbox between the computers on ports A and B. The ARM does not interpret the payload; it
 queues it tagged by source port (`0x42` / `0xC2`) and delivers it to the other port as `0x43`
 (`ARM 0x92d4`, `0x99ac`; read). Refused (`0xFE` → SL4Api 11) unless both ports are connected. Serato sends
-and receives them (`SL4_send_bridge_packet` wrapper `Serato 0x1009ee46f`, callback `0x1009ee512`); what
-Serato puts in them was not traced.
+and receives them (`SL4_send_bridge_packet` wrapper `Serato 0x1009ee470`, callback `0x1009ee512`) for its
+changeover between two computers (`CUserIOSwapOverControl`, `Serato 0x1003bc0ec` and `0x1003bc71e`; read). Three
+packets, the rest of the 59 bytes zero:
+
+| bytes | meaning | sent |
+|---|---|---|
+| `00` (so an all-zero packet) | hello | once, as Serato opens the box |
+| `01 01 <decks>` | the decks this computer uses, the first in bit 7 | in answer to a hello, and when its decks change |
+| `01 01 00 01` | goodbye | as Serato lets go of the box |
+
+"OFF (Changeover)" shows for a deck once the other Serato has been heard from, not when a computer is only plugged in.
+A deck turned on in one Serato is turned OFF in the other. Never seen on a box.
 
 ### Sample rate
 
@@ -920,7 +930,7 @@ Every open question, with how a test run answers it, is in `docs/OPEN-QUESTIONS.
    messages (the ARM ring is 256 bytes).
 10. Whether `0x36` is cleared on re-enumeration (FX2 bit `0x06`) so a host must resend it after every
     connect, as on the SL 3.
-11. Bridge packets: what Serato sends, and whether a two-computer setup works without both hosts enabling
+11. Bridge packets: whether the box carries what Serato sends (read: "Bridge packets"), and whether a two-computer setup works without both hosts enabling
     reports.
 12. Is the 32-bit container with 24 valid bits (descriptor) what arrives, and is any byte constant?
 13. Whether capture's pad byte (byte 0 of each 32-bit sample) is always 0. **Answered:** yes [measured]

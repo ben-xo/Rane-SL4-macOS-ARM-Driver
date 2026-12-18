@@ -276,7 +276,7 @@ static int svc_int(io_service_t s, CFStringRef key) {
 }
 
 static int find_pid(int pid, box_t *out, int n, int max) {
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_sl4_service) */
     int vid = SL4_VID;
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &vid), pn = CFNumberCreate(NULL, kCFNumberIntType, &pid);
     CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);

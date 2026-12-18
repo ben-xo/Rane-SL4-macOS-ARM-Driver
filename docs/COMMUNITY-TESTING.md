@@ -2,7 +2,7 @@
 
 Tested on one SL 4 so far, on one Mac. Much of what the driver relies on was worked out from Rane's
 old driver and the SL 4's firmware, not seen on a box. If you have an SL 4, the test kit in the download
-checks the driver on yours in about 80 s, and asks you a few short questions. You send back one zip
+checks the driver on yours, and asks you a few short questions. You send back one zip
 file. Every answer settles a question in `docs/OPEN-QUESTIONS.md`.
 
 **Never test before a gig.** Keep the mixer's master, booth and headphone levels low. The kit plays quiet
@@ -22,9 +22,9 @@ tones.
 | Does it work on an Intel Mac, with Rane's own control panel? | Only Apple silicon has been tested | Intel Mac owners |
 
 What we don't ask of testers, and why:
-- **Two computers on the SL 4 at once** (one on USB A, one on USB B). The driver doesn't handle it yet: one
-  computer starting or stopping can switch the decks the other is playing through. If you use two computers,
-  say so in your issue.
+- **Two computers on the SL 4 at once** (one on USB A, one on USB B), except in the kit's optional DJ
+  changeover (section 4), which asks for it only if you have a second Mac. The driver is written for it, but
+  nobody has tried it yet. If you use two computers, say so in your issue.
 - **Firmware updates.** The kit never writes to the SL 4, and never runs a firmware tool. Firmware is updated
   only by the maintainers.
 
@@ -34,7 +34,7 @@ You need:
 - the SL 4, connected to the Mac by USB, with its decks cabled to your DJ mixer as you use them;
 - the driver installed from the download (`Install.command`, or `Español/Instalar.command`), version 1.4.2 or later;
 - headphones or speakers on the mixer, turned down;
-- Serato DJ Pro 2.5.5, only if you use it. The kit never opens or closes it.
+- Serato DJ Pro 2.5.5, only if you use it. The kit opens it for that step, and never closes it.
 
 ## 3. Running the test kit
 
@@ -59,10 +59,11 @@ If you close the window or press Control-C, the kit stops and still writes the z
 | PHONO / CD | Turn that channel down, then flip Deck 1's **PHONO / CD** switch and back. Type **y** | Nothing visible happens: the kit reads what the SL 4 reports |
 | Which socket? | Type **A** or **B**: which socket the USB cable is in, USB A or USB B | Either |
 | Power supply? | Type **y** or **n**: is a power supply plugged into the SL 4? | Either |
-| Serato (only if Serato DJ Pro 2.5.5 is installed) | Open the copy of Serato DJ Pro 2.5.5 the kit names, play a track through the SL 4, and type **y**. Then move the **SAMPLE RATE switch, on the back of the SL 4**, to the other side; wait 10 seconds; move it back. Then type **y** if Serato showed its sample-rate message each time and played on | Serato shows its message and carries on |
+| Serato (only if Serato DJ Pro 2.5.5 is installed) | Quit Serato if it's open; the kit then opens version 2.5.5. When its decks appear, type what Decks 1 and 2 show: **REL**, **ABS**, **INT** or **THRU**. Then play any track for about a minute, and type **y** if it played cleanly. Then type what Decks 3 and 4 showed. Then, with a track playing, move the **SAMPLE RATE switch, on the back of the SL 4**, to the other side; wait 10 seconds; move it back; type **y** if Serato showed its sample-rate message each time and played on | Each deck as you left it; the track plays cleanly; Serato shows its message and carries on |
 | The installer | Type **y** or **n**: was the installer's window in your Mac's language? | Yes |
 | USB A (optional, if you're on USB B) | Move the USB cable from USB B to USB A, then answer the tone question again. Type **n** to skip | The tone plays on USB A as on USB B |
 | Rane's control panel (Intel Macs only, optional) | If you have Rane's own SL 4 control panel, open it: does it show the SL 4, and do its THRU switches work? | Yes |
+| A DJ changeover (optional: an SL 4 with both USB ports working, and a second Mac with this driver and Serato DJ Pro 2.5.5) | Play a track on Deck 1 in Serato on this Mac. Connect the second Mac to the SL 4's other USB socket and open Serato there. Give it Deck 2 ("OFF (Changeover)" on this Mac), play a track on it there, then fade out Deck 1 and unplug this Mac. Answer **y** or **n** at each step, or **x** to stop. The kit keeps the driver's log meanwhile, with the packets the two Seratos send each other: they say only which decks are in use | Both tracks play with no click or gap, and the second Mac's keeps playing after this one is unplugged |
 
 ## 5. Sending the results
 
@@ -83,7 +84,8 @@ The zip holds:
   Mac's model;
 - `steps.txt` and `timings.txt`: how long each step took, and the whole run and the steps for you;
 - the diagnostic: which of the driver's and Rane's files are installed, the SL 4's USB details, `sl4panel`'s
-  status, Serato DJ Pro's version, the driver's log during the run, and how long the diagnostic took.
+  status, the USB hubs between it and the Mac (by their IDs), the process that runs the driver, Serato DJ Pro's
+  version, the driver's log and that process's errors during the run, and how long the diagnostic took.
 
 It never holds your name, your Mac's name, its serial number, anything from your home folder (a path there
 becomes `~`), the SL 4's serial number (only "RH.01.00", which every SL 4 has, or "other"), other devices'
@@ -103,7 +105,8 @@ names, or network details. Read the files before you attach them: they are plain
   the summary, and the question moves to "Answered" there. One tester's answer settles a question about their
   box; "every box" questions (USB-04, FMT-01, FW-01) need several.
 - BOX-02 needs the driver line "The box sent a report of a type the driver doesn't know", which only a driver
-  of 1.4.2 or later logs: check the driver's version in the summary before reading "none" as an answer.
+  of 1.4.2 or later logs: check the driver's version in the summary before reading "none" as an answer. 1.4.2
+  itself doesn't log an unknown note.
 - **macOS blocks the first command a tester opens**, because the download isn't notarized. Unzipping a
   downloaded zip passes its quarantine to every file in it, and Gatekeeper rejects each command ("no usable
   signature") and the pkg [measured: a quarantined copy of the SL 4 zip, `ditto -x -k`, `spctl -a`, macOS 27.0.1].
@@ -122,7 +125,9 @@ names, or network details. Read the files before you attach them: they are plain
 - Timings, from real runs only. The whole kit took 82 s on an SL 4 (the 1.4.2 kit run from the download's
   zip, 8 Dec 2026, 96 kHz: started 19:28:31, first step at the box 29 s in, results zip written 82 s in), with
   a tester who knew the steps and ended the tone step after 6 s; a first-time tester, reading each prompt,
-  will take longer. The texts say "about 80 s". The diagnostic alone is not yet timed on this model. The
+  will take longer. That was the 1.4.2 kit: 1.5.0's asks more about Serato, so the texts say "not yet timed on this
+  model" until it is timed. The diagnostic alone took 9.5 s
+  with no SL 4 attached and a day of test runs in the log (16 Dec 2026). The
   kit's own fixed parts: the silent stream is 10 s, as `sl4panel stream` is told.
 - The kit's design is `docs/TEST-DESIGN.md`'s: automatic checks first, prompts that lead with the instruction,
   generous waits, SKIP for a step nobody did, results printed as they come, and one zip.

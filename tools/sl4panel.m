@@ -5,14 +5,8 @@
  * Works while CoreAudio / Serato is streaming: everything goes through the SL4Device HAL plug-in
  * ('sl4s' status, 'sl4h' commands, 'sl4i' input safety offset), which holds the box.
  *
- *   sl4panel [status]           the box's and the driver's state
- *   sl4panel usb|thru [1-4]     each deck's (or one deck's) output: USB audio or analog thru
- *   sl4panel rate               the sample rate (chosen on the box; the computer cannot set it)
- *   sl4panel safety [ms]        the input safety offset setting
- *   sl4panel watch [seconds]    the box's reports as they arrive (default 60 s), after a state dump
- *   sl4panel stream [seconds] [1-4|aux]
- *                               stream for that long (default 10 s): silence, or a quiet tone on one of the
- *                               box's outputs (printed 1-4 and AUX); each input's peak every second
+ * Its commands and exit statuses are HELP, below: the same set in the SL 2's and SL 3's panels, but for what a box
+ * has. What was typed is checked before anything looks for a box, so wrong usage is 2 with or without one.
  *
  * The SL 4's PHONO/CD switches are not reported to the computer, so they are not shown.
  */
@@ -20,12 +14,14 @@
 #import <CoreAudio/CoreAudio.h>
 #import <IOKit/IOKitLib.h>
 #import <IOKit/usb/IOUSBLib.h>
+#import <IOKit/usb/IOUSBHostFamilyDefinitions.h>
 #import "SL4Passthrough.h"
 #include "SL4Status.h"   /* the driver's status packet ('sl4s') */
 #include <sys/time.h>
 #include <math.h>
 #include <signal.h>
 #include <stdatomic.h>
+#include <unistd.h>
 
 #ifndef SL4_VERSION
 #error "SL4_VERSION is set by the Makefile, from VERSION"
@@ -44,6 +40,39 @@
 #define SL4_MIDI_NOTE_OFF   0x80      /* channel 1: a deck's thru off (USB audio) */
 #define SL4_MIDI_NOTE_ON    0x90      /* channel 1: a deck's thru on (analog thru) */
 #define SL4_NOTE_THRU_DECK1 0x5C      /* decks 1-4: notes 0x5C-0x5F */
+#define SL4_NOTE_POWER      0x60      /* input P0.20: on with the power supply in (docs/OPEN-QUESTIONS.md, BOX-01) */
+
+static const char HELP[] =
+    "sl4panel: the Rane SL 4's status and controls. It works while Serato or any other app is using the box.\n"
+    "\n"
+    "Usage: sl4panel [command]\n"
+    "\n"
+    "  status                    Show the SL 4's and the driver's state. Also what you get with no command.\n"
+    "  rate                      Show the sample rate. It's set with the SAMPLE RATE switch on the SL 4. \"sr\" is the same.\n"
+    "  usb [1-4]                 Play the computer through a deck's output (USB audio). All four decks if none is given.\n"
+    "  thru [1-4]                Play a deck's input straight through its output (analogue thru). All four if none is given.\n"
+    "  watch [seconds]           Show what the SL 4 reports as it happens: thru, the power supply, the sample rate,\n"
+    "                            a computer on its other USB port. 60 seconds if none are given.\n"
+    "  stream [seconds] [1-4|aux]\n"
+    "                            Play silence, or a quiet tone on one deck or Aux, and show each input's level every\n"
+    "                            second. 10 seconds if none are given.\n"
+    "  safety [ms]               Show the input safety offset, or set it: 0.5 to 20 ms, while nothing is playing.\n"
+    "  --version                 Show this tool's version.\n"
+    "  --help                    Show this.\n"
+    "\n"
+    "Exit status: 0 it worked; 1 no SL 4, no driver, or the SL 4 didn't do it; 2 wrong usage; 3 the SL 4 went away,\n"
+    "or its sample rate changed during \"stream\".\n";
+/* What was typed wasn't a command: what is wrong with it, ending in the word at fault, in a line. */
+static int wrong(const char *what, const char *arg) {
+    fprintf(stderr, "sl4panel: %s \"%s\". \"sl4panel --help\" lists the commands.\n", what, arg);
+    return 2;
+}
+/* A number, the whole argument, above 0 and at most max; 0 if it isn't one. */
+static double number(const char *arg, double max) {
+    char *end;
+    double v = strtod(arg, &end);
+    return end != arg && *end == 0 && v > 0 && v <= max ? v : 0;
+}
 
 /* ANSI colours for warnings, used only when stdout is a terminal. */
 static const char *warn_on(void)  { return isatty(STDOUT_FILENO) ? "\033[31m" : ""; }
@@ -56,7 +85,7 @@ static bool sl4_on_usb(bool *boot_mode) {
     const int pids[] = { SL4_PRODUCT_ID, SL4_PRODUCT_ID_ALT };
     for (size_t i = 0; i < sizeof pids / sizeof pids[0]; i++) {
         /* Match USB devices with the SL 4's vendor and product IDs. */
-        CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+        CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_sl4_service) */
         if (!m) return false;
         int v = SL4_VENDOR_ID, p = pids[i];
         CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
@@ -89,7 +118,7 @@ static int deck_index(const char *arg) {
 
 /* Switch one deck's thru with a Hidi message (0x41): Note On of its note = analog thru, Note Off = USB
    audio, channel 1, velocity 0. True if the box queued it. */
-static bool set_thru(AudioObjectID dev, int deck, bool thru) {
+static bool send_thru(AudioObjectID dev, int deck, bool thru) {
     uint8_t req[SL4_REPORT] = { SL4_CMD_HIDI }, reply[SL4_REPORT];
     req[5] = 3;
     req[6] = thru ? SL4_MIDI_NOTE_ON : SL4_MIDI_NOTE_OFF;
@@ -111,20 +140,30 @@ static bool read_status(AudioObjectID dev, SL4StatusPacket *s) {
     return true;
 }
 
-static const char *rate_name(uint32_t hz) {
-    return hz == 48000 ? "48 kHz" : hz == 96000 ? "96 kHz" : "?";
-}
-
 static const char *port_name(uint8_t port) {
     return port == 1 ? "A" : port == 2 ? "B" : "?";
 }
 
-static void print_status(AudioObjectID dev) {
+static UInt32 u32(AudioObjectID o, AudioObjectPropertySelector what, AudioObjectPropertyScope scope) {
+    AudioObjectPropertyAddress a = { what, scope, kAudioObjectPropertyElementMain };
+    UInt32 v = 0, sz = sizeof v;
+    return AudioObjectGetPropertyData(o, &a, 0, NULL, &sz, &v) == noErr ? v : 0;
+}
+/* The latency the driver reports in one direction, in frames: the device's, its safety offset and the stream's. An app
+   adds its own buffer. */
+static UInt32 latency(AudioObjectID dev, AudioObjectPropertyScope scope) {
+    UInt32 stream = u32(dev, kAudioDevicePropertyStreams, scope);
+    return u32(dev, kAudioDevicePropertyLatency, scope) + u32(dev, kAudioDevicePropertySafetyOffset, scope) +
+           (stream ? u32(stream, kAudioStreamPropertyLatency, kAudioObjectPropertyScopeGlobal) : 0);
+}
+
+/* The status, printed; false if the driver doesn't give one. */
+static bool print_status(AudioObjectID dev) {
     /* Read the driver's status ('sl4s'). */
     SL4StatusPacket s;
     if (!read_status(dev, &s)) {
         printf("Error: Could not read SL 4 status from CoreAudio HAL.\n");
-        return;
+        return false;
     }
 
     /* Print it; a box in its firmware updater has no other status to show. */
@@ -137,7 +176,7 @@ static void print_status(AudioObjectID dev) {
         printf("  Firmware      : %sNOT RUNNING — the box is in its firmware updater%s\n", warn_on(), warn_off());
         printf("                  it passes no audio until its firmware is written again\n");
         printf("==================================================\n");
-        return;
+        return true;
     }
     printf("  Streaming I/O : %s\n", s.streaming ? "ACTIVE" : "IDLE");
     printf("  Sample Rate   : %u Hz (the device's)\n", s.sample_rate);
@@ -164,22 +203,31 @@ static void print_status(AudioObjectID dev) {
            s.port_b ? port_name(s.port_b) : "");
     for (int k = 0; k < SL4_DECKS; k++)
         printf("  Deck %d        : %s\n", k + 1, s.thru[k] ? "ANALOG THRU" : "USB AUDIO");
-    printf("  Note 0x60     : %s\n", s.note60 == 1 ? "on" : s.note60 == 0 ? "off" : "not known");
+    /* Its power supply (note 0x60), which the driver keeps as the box reports it. */
+    printf("  Ext. Power    : %s\n", !s.connected || s.note60 > 1 ? "not known" : s.note60 ? "yes" : "no");
     printf("  Captured Frms : %llu\n", s.cap_frames);
     printf("  Playback Frms : %llu\n", s.play_frames);
+    if (s.sample_rate)
+        printf("  Latency       : output %.1f ms, input %.1f ms (as the driver reports it)\n",
+               latency(dev, kAudioObjectPropertyScopeOutput) * 1000.0 / s.sample_rate,
+               latency(dev, kAudioObjectPropertyScopeInput) * 1000.0 / s.sample_rate);
     if (s.in_safety_us) {
         printf("  Input Safety  : %g ms\n", s.in_safety_us / 1000.0);
-        printf("  Early Read    : %s\n", s.early_read == 1 ? "working" : s.early_read == 2 ? "NOT WORKING (use an input safety offset of 8 ms)" : "not judged yet");
+        printf("  Early Read    : %s\n", s.early_read == 1 ? "working" : s.early_read == 2 ? "NOT WORKING (use an input safety offset of 8 ms)" :
+               s.early_read == 3 ? "not possible on this Mac's USB (the input safety offset allows for it)" : "not judged yet");
         printf("  Input Dropouts: %llu\n", s.in_dropouts);
+        if (s.in_lost) {
+            char at[16];
+            time_t t = (time_t)s.in_lost_at;
+            strftime(at, sizeof at, "%H:%M:%S", localtime(&t));
+            printf("  Input Lost    : %u time%s, last at %s\n", s.in_lost, s.in_lost == 1 ? "" : "s", at);
+        } else {
+            printf("  Input Lost    : none\n");
+        }
         printf("  USB Hubs      : %u%s\n", s.hub_depth, s.hub_depth ? "" : " (connected directly)");
     }
     printf("==================================================\n");
-}
-
-static int usage(void) {
-    printf("Usage: sl4panel [status | usb [1-4] | thru [1-4] | rate | safety [ms] | watch [seconds] |\n"
-           "                 stream [seconds] [1-4|aux]]\n");
-    return 2;
+    return true;
 }
 
 /* This process's reports queued by the driver since its last read ('sl4q'), or NULL. The first read
@@ -209,8 +257,8 @@ static void print_report(const uint8_t *b) {
                 if (note >= SL4_NOTE_THRU_DECK1 && note < SL4_NOTE_THRU_DECK1 + SL4_DECKS)
                     printf("note %02X %s (deck %d %s)  ", note, onoff, note - SL4_NOTE_THRU_DECK1 + 1,
                            (st & 0xF0) == 0x90 ? "thru" : "USB audio");
-                else if (note == 0x60)
-                    printf("note 60 %s (input P0.20)  ", onoff);
+                else if (note == SL4_NOTE_POWER)
+                    printf("note 60 %s (power supply %s)  ", onoff, (st & 0xF0) == 0x90 ? "in" : "out");
                 else
                     printf("%sstatus %02X note %02X velocity %02X: NOT A KNOWN SL 4 NOTE%s  ", warn_on(), st, note, vel, warn_off());
             }
@@ -225,19 +273,27 @@ static void print_report(const uint8_t *b) {
     fflush(stdout);
 }
 
-/* "watch [seconds]": ask the box for its state dump (F0 17 04 F7, the decks' thru and note 0x60), then
-   print every report it sends, as it arrives. Read-only apart from the dump request, which changes
-   nothing on the box. The driver passes on report types 0x40, 0x43, 0x46, 0x49 and 0x4B, and every
-   note in a 0x40; a report of another type is dropped before it reaches here. */
-static int watch(AudioObjectID dev, double secs) {
-    CFDataRef first = read_reports(dev);   /* registers this process: its queue starts now */
-    if (first) CFRelease(first);
-    printf("Watching the SL 4's reports for %.0f s (Ctrl-C to stop). First, its state dump:\n", secs);
-    fflush(stdout);
+/* Ask the box to report its state (F0 17 04 F7: the decks' thru and the power supply), which changes
+   nothing on it. True if it took the request. */
+static bool ask_state(AudioObjectID dev) {
     uint8_t req[SL4_REPORT] = { SL4_CMD_HIDI }, reply[SL4_REPORT];
     req[5] = 4; req[6] = 0xF0; req[7] = 0x17; req[8] = 0x04; req[9] = 0xF7;
-    if (!sl4h_command(dev, req, reply)) printf("(the box did not take the state dump request)\n");
-    for (double t = 0; t < secs; t += 0.01) {
+    return sl4h_command(dev, req, reply);
+}
+
+/* "watch [seconds]": the box's state, asked of it, then every report it sends, as it arrives. 3 if the box goes. The
+   driver passes on report types 0x40, 0x43, 0x46, 0x49 and 0x4B, and every note in a 0x40; a report of another type
+   is dropped before it reaches here. */
+static int watch(AudioObjectID dev, double secs) {
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    CFDataRef first = read_reports(dev);   /* registers this process: its queue starts now */
+    if (first) CFRelease(first);
+    printf("Watching the SL 4's reports for %.0f s (Ctrl-C to stop). First, its state now:\n", secs);
+    if (!ask_state(dev)) printf("(the box did not take the request for its state)\n");
+    struct timeval t0, t;
+    gettimeofday(&t0, NULL);
+    int turn = 0;
+    for (double elapsed = 0; elapsed < secs; turn++) {
         CFDataRef d = read_reports(dev);
         if (d) {
             const uint8_t *p = CFDataGetBytePtr(d);
@@ -245,6 +301,11 @@ static int watch(AudioObjectID dev, double secs) {
             CFRelease(d);
         }
         usleep(10000);
+        gettimeofday(&t, NULL);
+        elapsed = (double)(t.tv_sec - t0.tv_sec) + (t.tv_usec - t0.tv_usec) / 1e6;
+        /* The driver takes its device off the list as the box goes, so this one isn't found any more. Looked for every
+           0.2 s, and at once if it gives no reports. */
+        if ((!d || turn % 20 == 19) && sl4h_find_device() != dev) { printf("Stopped at %.1f s: the SL 4 went away.\n", elapsed); return 3; }
     }
     return 0;
 }
@@ -411,12 +472,91 @@ static int stream(AudioObjectID dev, double secs, int pair) {
     return rc;
 }
 
+/* "usb" and "thru" [1-4]: one deck's thru, or all four's. */
+static int set_thru(AudioObjectID dev, bool thru, int deck) {
+    for (int d = 0; d < SL4_DECKS; d++) {
+        if (deck >= 0 && d != deck) continue;
+        if (!send_thru(dev, d, thru)) {
+            printf("The SL 4 didn't answer: Deck %d may not have changed.\n", d + 1);
+            return 1;
+        }
+    }
+    char one[16];
+    snprintf(one, sizeof one, "Deck %d", deck + 1);
+    printf("%s on %s.\n", thru ? "Analogue thru" : "USB audio", deck < 0 ? "all four decks" : one);
+    return 0;
+}
+
+/* "rate": the rate. The box chooses it, and the driver's device follows. */
+static int rate(AudioObjectID dev) {
+    double hz = stream_rate(dev);
+    if (hz <= 0) { printf("Error: could not read the device's sample rate.\n"); return 1; }
+    printf("Sample rate: %.0f Hz\n", hz);
+    return 0;
+}
+
+/* "safety [ms]": the input safety offset setting. The driver takes it only with nothing streaming, and sets the
+   device up again with it (about half a second). */
+static int safety(AudioObjectID dev, double ms) {
+    AudioObjectPropertyAddress a = { kSL4PropInSafety, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    CFNumberRef n = NULL;
+    int us = (int)lround(ms * 1000.0);
+    if (us) {
+        n = CFNumberCreate(NULL, kCFNumberIntType, &us);
+        OSStatus e = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof n, &n);
+        CFRelease(n);
+        if (e) {
+            printf("Refused (error %d): the setting must be 0.5 to 20 ms, with nothing streaming.\n", (int)e);
+            return 1;
+        }
+    } else {
+        UInt32 sz = sizeof n;
+        if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &n) || !n) {
+            printf("This driver has no input safety offset setting.\n");
+            return 1;
+        }
+        CFNumberGetValue(n, kCFNumberIntType, &us);
+        CFRelease(n);
+    }
+    printf("Input safety offset setting: %g ms.\n", us / 1000.0);
+    return 0;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
-        if (argc >= 2 && (strcmp(argv[1], "--version") == 0 || strcmp(argv[1], "-v") == 0)) {
+        /* What was typed, checked whole before anything looks for a box. */
+        const char *cmd = argc < 2 ? "status" : argv[1];
+        enum { STATUS, RATE, USB, THRU, WATCH, STREAM, SAFETY } what;
+        double value = 0;   /* the seconds or the ms given; 0: none */
+        int deck = -1, most = 2;   /* for stream, 4 is Aux */
+        if (!strcmp(cmd, "--version") || !strcmp(cmd, "-v")) {
+            if (argc > 2) return wrong("it takes no", argv[2]);
             printf("sl4panel %s\n", SL4_VERSION);
             return 0;
         }
+        if (!strcmp(cmd, "--help") || !strcmp(cmd, "-h") || !strcmp(cmd, "help")) { fputs(HELP, stdout); return 0; }
+        if (!strcmp(cmd, "status")) what = STATUS;
+        else if (!strcmp(cmd, "rate") || !strcmp(cmd, "sr")) {
+            what = RATE;
+            if (argc >= 3) return wrong("the SL 4's SAMPLE RATE switch sets the rate, not", argv[2]);
+        } else if (!strcmp(cmd, "usb") || !strcmp(cmd, "thru")) {
+            what = cmd[0] == 'u' ? USB : THRU; most = 3;
+            if (argc >= 3 && (deck = deck_index(argv[2])) < 0) return wrong("the deck is 1 to 4, not", argv[2]);
+        } else if (!strcmp(cmd, "watch")) {
+            what = WATCH; most = 3;
+            value = argc >= 3 ? number(argv[2], 86400) : 60;
+            if (!value) return wrong("the seconds are a number, up to 86400, not", argv[2]);
+        } else if (!strcmp(cmd, "stream")) {
+            what = STREAM; most = 4;
+            value = argc >= 3 ? number(argv[2], 3600) : 10;
+            if (!value) return wrong("the seconds are a number, up to 3600, not", argv[2]);
+            if (argc >= 4 && (deck = strcasecmp(argv[3], "aux") ? deck_index(argv[3]) : 4) < 0) return wrong("the output is 1 to 4 or aux, not", argv[3]);
+        } else if (!strcmp(cmd, "safety")) {
+            what = SAFETY; most = 3;
+            if (argc >= 3 && (value = number(argv[2], 20)) < 0.5) return wrong("the offset is 0.5 to 20 ms, not", argv[2]);
+        } else return wrong("there is no command", cmd);
+        if (argc > most) return wrong("it takes no", argv[most]);
+
         /* No box on USB: say so before any CoreAudio call, so a run with no box never waits on coreaudiod
            or adds to its load (a slow or flooded coreaudiod can hold a client's first call for minutes). */
         bool boot_mode = false;
@@ -433,71 +573,14 @@ int main(int argc, const char *argv[]) {
                 printf("Error: an SL 4 is connected, but the SL 4 CoreAudio driver is not loaded in coreaudiod.\n");
             return 1;
         }
-        /* No command, or "status": print the status. */
-        if (argc < 2 || strcmp(argv[1], "status") == 0) {
-            print_status(dev);
-            return 0;
-        }
-        if (strcmp(argv[1], "usb") == 0 || strcmp(argv[1], "thru") == 0) {
-            /* "usb" / "thru" [deck]: each deck's (or one deck's) thru, notes 0x5C-0x5F. */
-            int only = argc >= 3 ? deck_index(argv[2]) : -1;
-            if (argc >= 3 && only < 0) return usage();
-            bool thru = strcmp(argv[1], "thru") == 0;
-            for (int k = 0; k < SL4_DECKS; k++) {
-                if (only >= 0 && k != only) continue;
-                if (!set_thru(dev, k, thru)) { printf("Error: the box did not take the command.\n"); return 1; }
-                printf("Deck %d: %s\n", k + 1, thru ? "analog thru" : "USB audio");
-            }
-        } else if (strcmp(argv[1], "rate") == 0 || strcmp(argv[1], "sr") == 0) {
-            /* "rate": show it. The SL 4 chooses its rate itself; the driver follows it. */
-            SL4StatusPacket s;
-            uint32_t hz = 0;
-            if (!sl4h_rate(dev, &hz) && read_status(dev, &s)) hz = s.box_rate;
-            printf("Sample rate: %s. The rate is chosen on the SL 4 (48 or 96 kHz); the computer cannot set it.\n", rate_name(hz));
-            if (argc >= 3) return 1;
-        } else if (strcmp(argv[1], "watch") == 0) {
-            /* "watch [seconds]": the box's reports as they arrive. */
-            double secs = argc >= 3 ? atof(argv[2]) : 60;
-            if (secs <= 0) return usage();
-            return watch(dev, secs);
-        } else if (strcmp(argv[1], "stream") == 0) {
-            /* "stream [seconds] [1-4|aux]": silence, or a quiet tone on one output, with the inputs' peaks. */
-            double secs = argc >= 3 ? atof(argv[2]) : 10;
-            int pair = -1;
-            if (argc >= 4) {
-                pair = strcasecmp(argv[3], "aux") == 0 ? 4 : deck_index(argv[3]);
-                if (pair < 0) return usage();
-            }
-            if (secs <= 0 || secs > 3600 || argc > 4) return usage();
-            return stream(dev, secs, pair);
-        } else if (strcmp(argv[1], "safety") == 0) {
-            /* "safety [ms]": the input safety offset setting. The driver takes it only with nothing
-               streaming, and sets the device up again with it (about half a second). */
-            AudioObjectPropertyAddress a = { kSL4PropInSafety, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-            if (argc >= 3) {
-                int us = (int)lround(atof(argv[2]) * 1000.0);
-                CFNumberRef n = CFNumberCreate(NULL, kCFNumberIntType, &us);
-                OSStatus e = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof n, &n);
-                CFRelease(n);
-                if (e) {
-                    printf("Refused (error %d): the setting must be 0.5 to 20 ms, with nothing streaming.\n", (int)e);
-                    return 1;
-                }
-                printf("Input safety offset setting: %g ms.\n", us / 1000.0);
-            } else {
-                CFNumberRef n = NULL;
-                UInt32 sz = sizeof n;
-                int us = 0;
-                if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &n) || !n) {
-                    printf("This driver has no input safety offset setting.\n");
-                    return 1;
-                }
-                CFNumberGetValue(n, kCFNumberIntType, &us);
-                CFRelease(n);
-                printf("Input safety offset setting: %g ms.\n", us / 1000.0);
-            }
-        } else {
-            return usage();
+        switch (what) {
+            case STATUS: return print_status(dev) ? 0 : 1;
+            case RATE:   return rate(dev);
+            case USB:    return set_thru(dev, false, deck);
+            case THRU:   return set_thru(dev, true, deck);
+            case WATCH:  return watch(dev, value);
+            case STREAM: return stream(dev, value, deck);
+            case SAFETY: return safety(dev, value);
         }
     }
     return 0;

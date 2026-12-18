@@ -71,6 +71,7 @@
 #define kSL4PropStatus      'sl4s'   /* CFDataRef (SL4StatusPacket out) */
 #define kSL4PropUnsolQueue  'sl4q'   /* CFDataRef (this client's queued 64B reports, oldest first) */
 #define kSL4PropMeters      'sl4m'   /* CFDataRef (20 Float32: peak level of inputs 1-10, then outputs 1-10) */
+#define kSL4PropAppDecks    'sl4d'   /* CFNumberRef: set by SL4Api inside Serato, which expects its decks back (app_decks); reads 1 from then until they go on thru */
 #define kSL4PropInSafety    'sl4i'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
 
 /* The box's HID protocol (docs/SL4-COMMANDS.md). Every command and reply is one 64-byte report:
@@ -89,6 +90,7 @@ enum {
     SL4_CMD_ENTER_UPDATER  = 0x17,   /* (!) invalidate the firmware and restart in the updater */
     SL4_CMD_REPORTS        = 0x36,   /* [5] = 1: send unsolicited reports (cleared at every connect) */
     SL4_CMD_CHALLENGE      = 0x37,   /* [5..12] challenge -> reply [5..12] response */
+    SL4_CMD_BRIDGE         = 0x42,   /* [5..63] a packet for the computer on the other port; refused (0xFE) with none */
     SL4_CMD_HIDI           = 0x41,   /* [5] length, [6..] MIDI-style messages */
     SL4_CMD_PORT_STATUS    = 0x45,   /* reply [5] this port's index (0 = A, 1 = B), [6] 1 = the other
                                         port has a computer */
@@ -107,6 +109,10 @@ enum {
     SL4_CMD_DBG_STALL      = 0xF3,   /* [5..6] ms, big-endian: hold the USB queue this long, once */
     SL4_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as errored */
     SL4_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
+    SL4_CMD_DBG_OLDCLOCK   = 0xF6,   /* [5] 1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this macOS has it */
+    SL4_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep n samples more (or fewer) in the box's playback reserve than DP_RESERVE */
+    SL4_CMD_DBG_OTHER      = 0xFA,   /* [5] 1: pretend a computer is on the other USB port; 0: it goes (dbg_other) */
+    SL4_CMD_DBG_PACKET     = 0xFB,   /* [5..63]: a bridge packet from that computer */
 };
 #define SL4_NDECKS     4          /* decks with a thru switch (notes 0x5C-0x5F); the fifth pair, Aux, has none */
 #define SL4_RATE_48K   48000
@@ -174,12 +180,21 @@ static double   dbg_dp_err_max;
 /* Test hooks */
 static _Atomic uint32_t dbg_stall_ms;      /* 0xF3: hold the USB queue (g_q) this many ms, once */
 static _Atomic uint32_t dbg_err_pkts;      /* 0xF4: treat this many more capture packets as errored */
+/* 0xFA: a pretend computer on the box's other USB port, to see an app's side of two computers with one. The box's answer
+   to 0x45 then says there is one, its coming and going are reported as the box does, the packets for it are kept here and
+   logged, and 0xFB hands clients one from it. The audio, the decks and every other command are the box's own. */
+static _Atomic bool     dbg_other;
 static _Atomic bool     dbg_no_early;      /* 0xF5: the early reader places nothing, as where it can't work */
+static _Atomic bool     dbg_old_clock;     /* 0xF6: the USB clock from frame numbers, whatever this macOS has */
+static _Atomic int      dbg_reserve;       /* 0xF8: samples more (or fewer) than DP_RESERVE in the box's playback reserve; from the next stream */
+static uint32_t dbg_fn_edges, dbg_fn_wide, dbg_fn_missed;   /* frame starts used; thrown away (interrupted); not found when looked for */
+static double   dbg_fn_width_max, dbg_fn_diff_max;          /* ms: the widest used; the furthest from currentMicroframeWithTime:, where there is one */
 
 static void dbg_er_reset(void);
 static void dbg_er_log(const char *what);
 static void dbg_reset(void) {
     dbg_er_reset();
+    dbg_fn_edges = dbg_fn_wide = dbg_fn_missed = 0; dbg_fn_width_max = dbg_fn_diff_max = 0;
     memset(dbg_capdelay_hist, 0, sizeof dbg_capdelay_hist);
     dbg_capdelay_min = dbg_capstamp_min = 1e9; dbg_capdelay_max = dbg_capstamp_max = -1e9;
     dbg_cap_pkt_err = 0; dbg_cap_pkt_odd = 0;
@@ -246,6 +261,10 @@ static float g_in_ring[RING_FRAMES * NCH];
    streaming and clk_reset (HAL threads, with streaming stopped) restarts it; GetZeroTimeStamp (the
    HAL's IO thread) reads it, so it is published under a sequence lock.
 
+   A period boundary once given keeps its host time (g_zts_*, under the same lock), though the line it
+   was on has had its rate corrected since. A HAL that asks again and gets another host time for
+   the same sample takes its clock for broken: macOS 12's then skips an IO cycle, at each correction.
+
    Capture begins some milliseconds after the timeline starts: the first captured frame sits at
    the timeline position matching its arrival (g_cap_base), and the box's rate is measured from
    that frame's time (g_rate_anchor). These and g_clk_last_fix are touched only on g_q. */
@@ -259,6 +278,8 @@ static _Atomic uint32_t g_clk_seq = 0;
 static uint64_t g_clk_host = 0;
 static double   g_clk_sample = 0;
 static double   g_clk_tpf = 0;
+static double   g_zts_sample = 0;    /* the latest period boundary when the line last changed ... */
+static uint64_t g_zts_host = 0;      /* ... and its host time, as GetZeroTimeStamp gave it */
 static uint64_t g_rate_anchor = 0;
 static uint64_t g_cap_base = 0;
 static uint64_t g_clk_last_fix = 0;  /* captured-frame count at the last clk_track correction */
@@ -266,23 +287,38 @@ static uint64_t g_clk_last_fix = 0;  /* captured-frame count at the last clk_tra
 /* Input safety offset. It covers the early read (see "Early read"), not completion delivery: at
    1.5 ms, ReadInput found every frame it was asked for at least 0.6 ms early, idle and under load
    (measured).
-   - g_in_safety_set_us is the setting: 'sl4i', kept in the plug-in's storage so it survives restarts.
-   - Where the early read turns out not to work (early_read_judge), the driver says so (the log and
-     the status) and IN_SAFETY_SAFE_US is the setting to choose; it doesn't change it by itself,
-     which would take the device away from apps holding it.
+   - g_in_safety_set_us is the setting somebody chose: 'sl4i', kept in the plug-in's storage so it survives
+     restarts; 0: none, and the driver chooses (in_safety_setting).
+   - The driver's choice is IN_SAFETY_DEFAULT_US, but IN_SAFETY_LATE_US on a Mac whose USB controller is an EHCI one
+     (g_late_input: USB 2 only, in older Macs). The early read is off there (cap_read_early): on an SL 2 at 48 kHz most
+     of what it placed was wrong, however long it waited after a packet's microframe, and what it placed rightly was
+     too little to help [measured with the SL 2; inferred for the SL 4, whose 96 kHz nobody has tried on one]. So the offset covers completion delivery. That is known when the box is opened, before
+     any app sees the device.
+   - Where the early read turns out not to work on another controller (early_read_judge), the driver says so (the
+     log and the status) and IN_SAFETY_SAFE_US is the setting to choose; it doesn't change it by itself then,
+     as a stream is running, and setting the device up again takes it away from apps holding it.
    - The HAL reads the offset only when it sets the device up, so g_in_safety_us, the value the
      property reports, changes only just before the device is listed (in_safety_apply): it is always
      the value the HAL is using. */
 #define IN_SAFETY_DEFAULT_US   1500
 #define IN_SAFETY_SAFE_US      8000   /* covers completion delivery, for where the early read doesn't work */
+#define IN_SAFETY_LATE_US      6000   /* the driver's choice on an EHCI controller: the smallest with no glitch, idle and busy, at
+                                         44.1 and 48 kHz, in 40 s tests (measured with an SL 2 on a 2010 MacBook Air,
+                                         macOS 12.7.6; for the SL 4, inferred, and 96 kHz not measured) */
 #define IN_SAFETY_MIN_US       500
 #define IN_SAFETY_MAX_US       20000
 #define IN_SAFETY_STORAGE_KEY  CFSTR("input safety offset us")
-static _Atomic int  g_in_safety_set_us = IN_SAFETY_DEFAULT_US;
+static _Atomic int  g_in_safety_set_us = 0;
 static _Atomic int  g_in_safety_us = IN_SAFETY_DEFAULT_US;
+static _Atomic bool g_late_input = false;   /* the box is on an EHCI controller (usb_open_hid) */
+static int in_safety_auto(void) { return atomic_load(&g_late_input) ? IN_SAFETY_LATE_US : IN_SAFETY_DEFAULT_US; }
+static int in_safety_setting(void) { int us = atomic_load(&g_in_safety_set_us); return us ? us : in_safety_auto(); }
+static _Atomic int  g_hal_safety_us = -1;   /* the input safety offset the HAL last read (kAudioDevicePropertySafetyOffset, input),
+                                               us; -1: not yet. It reads it as it sets the device up, which can be before the box is
+                                               open, so before a USB 2 controller is known (relist_if_hal_stale) */
 /* Just before the device is listed, so the HAL reads it as it sets the device up. */
 static void in_safety_apply(void) {
-    atomic_store(&g_in_safety_us, atomic_load(&g_in_safety_set_us));
+    atomic_store(&g_in_safety_us, in_safety_setting());
 }
 /* The setting, from and to the plug-in's storage (the HAL keeps it for the plug-in). */
 static void in_safety_load(void) {
@@ -297,6 +333,7 @@ static void in_safety_load(void) {
 static void in_safety_save(void) {
     if (!g_host) return;
     int us = atomic_load(&g_in_safety_set_us);
+    if (!us) { g_host->DeleteFromStorage(g_host, IN_SAFETY_STORAGE_KEY); return; }
     CFNumberRef n = CFNumberCreate(NULL, kCFNumberIntType, &us);
     if (!n) return;
     g_host->WriteToStorage(g_host, IN_SAFETY_STORAGE_KEY, n);
@@ -329,8 +366,16 @@ static UInt32 in_safety_frames(void) {
 static UInt32 out_safety_frames(void) {
     return (UInt32)(DP_OUT_SAFETY_MS * g_sr / 1000.0 + 0.5);
 }
+/* The box's playback reserve, in samples: what is sent is kept this far ahead of what the box captured (dp_packet_frames).
+   With none, the SL 2's playback ran dry by one sample in a stream's first seconds, and played a sample of silence, when
+   another box streamed on the same USB bus: its packets go first, so the SL 2's arrive later. Beside an SL 4 at 48 kHz that
+   was 13 streams of 15 with none, and 0 of 30 with two [measured with the SL 2: 2026-12-17]. The SL 4 hasn't shown it,
+   but its playback is balanced the same way (entry 17). Its endpoint holds two packets of up to 25 frames, so two samples
+   more fit with room to spare [read: docs/SL4-COMMANDS.md, "Endpoint setup in the FX2"]. Each sample plays this much
+   later, so it is in the latency reported. */
+#define DP_RESERVE 2
 static UInt32 out_latency_frames(void) {
-    return (UInt32)(DP_OUT_LATENCY_MS * g_sr / 1000.0 + 0.5);
+    return (UInt32)(DP_OUT_LATENCY_MS * g_sr / 1000.0 + 0.5) + DP_RESERVE;
 }
 /* The rest of the round trip, in the box (codecs, FPGA, FX2), reported so that a client's total (device
    and stream latency, both ways) matches the round trip measured through a loopback cable (rtlat),
@@ -380,16 +425,50 @@ static void clk_get(uint64_t *host, double *sample, double *tpf) {
     *tpf = t > 0 ? t : nominal_tpf();
 }
 
-static void clk_set(uint64_t host, double sample, double tpf) {
+/* The latest period boundary at time t on the line (host, sample, tpf), and its host time; *zs, *zh are left as they
+   are if it isn't later than the one they hold. */
+static void zts_advance(uint64_t t, uint64_t host, double sample, double tpf, double *zs, uint64_t *zh) {
+    double p = floor((sample + ((double)t - (double)host) / tpf) / ZTS_PERIOD_FRAMES) * ZTS_PERIOD_FRAMES;
+    if (p <= *zs) return;
+    *zs = p;
+    *zh = (uint64_t)((double)host + (p - sample) * tpf);
+}
+/* Change the line; restart: a new timeline, whose first boundary is its sample 0. */
+static void clk_set(uint64_t host, double sample, double tpf, bool restart) {
     atomic_fetch_add_explicit(&g_clk_seq, 1, memory_order_acq_rel);   /* odd: update in progress */
     atomic_thread_fence(memory_order_release);
+    if (restart) { g_zts_sample = 0; g_zts_host = host; }
+    else zts_advance(mach_absolute_time(), g_clk_host, g_clk_sample, g_clk_tpf, &g_zts_sample, &g_zts_host);
     g_clk_host = host; g_clk_sample = sample; g_clk_tpf = tpf;
     atomic_fetch_add_explicit(&g_clk_seq, 1, memory_order_release);   /* even: consistent again */
 }
 
+/* The latest period boundary and its host time, for GetZeroTimeStamp. Bounded like clk_get: after 64 tries, the last
+   answer, which is still a right one. */
+static _Atomic double g_zts_last_s;
+static _Atomic uint64_t g_zts_last_h;
+static void clk_zero(double *sample, uint64_t *host) {
+    for (int i = 0; i < 64; i++) {
+        uint32_t s1 = atomic_load_explicit(&g_clk_seq, memory_order_acquire);
+        uint64_t h = g_clk_host, zh = g_zts_host; double s = g_clk_sample, t = g_clk_tpf, zs = g_zts_sample;
+        atomic_thread_fence(memory_order_acquire);
+        if ((s1 & 1) || atomic_load_explicit(&g_clk_seq, memory_order_relaxed) != s1) continue;
+        zts_advance(mach_absolute_time(), h, s, t, &zs, &zh);
+        atomic_store_explicit(&g_zts_last_s, zs, memory_order_relaxed);
+        atomic_store_explicit(&g_zts_last_h, zh, memory_order_relaxed);
+        *sample = zs; *host = zh;
+        return;
+    }
+    *sample = atomic_load_explicit(&g_zts_last_s, memory_order_relaxed);
+    *host = atomic_load_explicit(&g_zts_last_h, memory_order_relaxed);
+}
+
 /* Start a new timeline: sample 0 is now, at the nominal rate. */
 static void clk_reset(void) {
-    clk_set(mach_absolute_time(), 0, nominal_tpf());
+    uint64_t now = mach_absolute_time();
+    clk_set(now, 0, nominal_tpf(), true);
+    atomic_store_explicit(&g_zts_last_s, 0, memory_order_relaxed);   /* no answer from the timeline before */
+    atomic_store_explicit(&g_zts_last_h, now, memory_order_relaxed);
 }
 
 /* Timeline position (in samples) at host time t. */
@@ -458,6 +537,7 @@ static os_unfair_lock g_st_lock = OS_UNFAIR_LOCK_INIT;
 #define ST_UNLOCK() os_unfair_lock_unlock(&g_st_lock)
 static _Atomic uint32_t g_thru_reports;   /* thru notes reported by the box (hid_read), to see a state dump arrive */
 static void rate_follow(uint32_t rate, const char *why);
+static void other_computer_gone(void);
 
 
 /* Reports for clients (see unsol_push) */
@@ -519,6 +599,8 @@ static IOReturn g_hid_read_err;   /* the last HID read error logged, so a repeat
    is logged once (docs/OPEN-QUESTIONS.md, BOX-02). Set in hid_read's completions; cleared by usb_open_hid
    before it queues the new pipe's first read. */
 static uint32_t g_unknown_reports[8];
+/* The same for the notes it doesn't know in a SL4_REPORT_HIDI report, a type it does know. */
+static uint32_t g_unknown_notes[8];
 /* Queue the next read after ms, if the pipe is still the one it was for (not closed or replaced). */
 static void hid_read_later(IOUSBHostPipe *pipe, int ms) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)ms * NSEC_PER_MSEC), g_q, ^{
@@ -561,6 +643,10 @@ static void hid_read(void) {
                         atomic_fetch_add(&g_thru_reports, 1);
                     } else if (note == SL4_NOTE_P020) {
                         ST_LOCK(); g_st.note60 = on; ST_UNLOCK();
+                    } else if (!(g_unknown_notes[note >> 5] & 1u << (note & 31))) {
+                        g_unknown_notes[note >> 5] |= 1u << (note & 31);
+                        LOG("The box sent a note the driver doesn't know: 0x%02x (%02x %02x %02x, "
+                            "passed on to clients; logged once a connection)", note, st, note, b[6 + i + 2]);
                     }
                 }
                 unsol_push(b);
@@ -569,6 +655,7 @@ static void hid_read(void) {
                    index (0 = A, 1 = B). */
                 ST_LOCK(); g_st.port_b = b[0] == SL4_REPORT_OTHER_CAME ? (b[5] ? 2 : 1) : 0; ST_UNLOCK();
                 unsol_push(b);
+                if (b[0] == SL4_REPORT_OTHER_GONE) other_computer_gone();
             } else if (!reply && b[0] == SL4_REPORT_RATE) {
                 /* The box changed its rate: the device follows it. */
                 unsol_push(b);
@@ -618,6 +705,17 @@ static void hid_read(void) {
    reply, and holds the refusal (0xFF, 0xFE, 0xFD) if it refused it. */
 static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_out, const uint8_t *client_tag) {
     if (!g_hpipe_out || !g_hid_sem) return false;
+#if SL4_DEBUG   /* a packet for the pretend computer: accepted, as the box does with one there */
+    if (cmd == SL4_CMD_BRIDGE && atomic_load(&dbg_other)) {
+        DBG_LOG("DBG bridge packet from this computer: %{public}.*P", (int)(plen > 8 ? 8 : plen), pl);
+        if (reply_out) {
+            memset(reply_out, 0, HID_REPORT_LEN);
+            reply_out[0] = cmd;
+            if (client_tag) memcpy(reply_out + 1, client_tag, 4);
+        }
+        return true;
+    }
+#endif
     /* One command at a time; clear any signal left by a reply to an earlier, abandoned command. */
     pthread_mutex_lock(&g_hid_mtx);
     while (dispatch_semaphore_wait(g_hid_sem, DISPATCH_TIME_NOW) == 0) {}   /* drop a late signal */
@@ -643,7 +741,11 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
     pthread_mutex_lock(&g_hout_mtx);
     if (g_hpipe_out && g_hbuf_out) {
         memcpy(g_hbuf_out.mutableBytes, buf, HID_REPORT_LEN);
-        ok = [g_hpipe_out sendIORequestWithData:g_hbuf_out bytesTransferred:&sent completionTimeout:0 error:&e];
+        @try {   /* the locks held here, and the caller's g_mutex, must be let go whatever happens */
+            ok = [g_hpipe_out sendIORequestWithData:g_hbuf_out bytesTransferred:&sent completionTimeout:0 error:&e];
+        } @catch (NSException *x) {
+            LOG_ERR("USB: sending command 0x%02x threw %{public}@: %{public}@", cmd, x.name, x.reason);
+        }
     }
     pthread_mutex_unlock(&g_hout_mtx);
     if (!ok) {
@@ -679,6 +781,7 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
         reply_out[0] = cmd;
         memcpy(reply_out + 1, &seq, 4);
     }
+    if (cmd == SL4_CMD_PORT_STATUS) DBG_DO(if (accepted && reply_out && atomic_load(&dbg_other)) reply_out[6] = 1);
     /* Give a client its own tag back in place of the driver's. */
     if (reply_out && client_tag) memcpy(reply_out + 1, client_tag, 4);
     pthread_mutex_unlock(&g_hid_mtx);
@@ -690,9 +793,12 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
    the enable at every connect, and drops reports raised while it is off. Enable them, then ask for a
    state dump (0x41 SysEx F0 17 04 F7), which reports the four decks' thru and note 0x60, so they are
    known before they change. */
-static void request_state(void) {
+static void reports_on(void) {
     uint8_t enable[1] = { 1 };   /* exactly 1: the box takes any other value as "off" */
     hid_cmd(SL4_CMD_REPORTS, enable, 1, NULL, NULL);
+}
+static void request_state(void) {
+    reports_on();
     uint8_t dump[5] = { 4, 0xF0, 0x17, 0x04, 0xF7 };
     hid_cmd(SL4_CMD_HIDI, dump, 5, NULL, NULL);
 }
@@ -759,47 +865,112 @@ static void refresh_hw_status(void) {
 
 /* Switch each deck to USB audio (Note Off) or analogue thru (Note On), notes 0x5C-0x5F through 0x41,
    one message each, every one with its status byte (the box doesn't take running status). The box
-   confirms each change with its own 0x40 report, which reaches clients. */
-static void set_thru(const uint8_t thru[SL4_NDECKS]) {
+   confirms each change with its own 0x40 report, which reaches clients.
+
+   Every change the driver makes by itself comes through here, and with a computer on each of the box's USB
+   ports it makes none: the box has one set of thru switches for both, and the DJs set them (docs/SL4-AUDIO-ENGINE.md,
+   section 6, "The rule for thru"). A client's own commands ('sl4h') don't come through here. The box is asked each
+   time, as a report can be missed; no answer counts as a computer being there. True if the decks were set. */
+static bool g_decks_owed;   /* not set only because the box didn't answer: the settle check tries again (g_mutex) */
+static uint8_t g_owed_thru[SL4_NDECKS];   /* ... these, if a stream is running by then */
+static _Atomic uint32_t g_thru_sets;      /* times the driver has set the decks (set_thru): the settle check leaves decks set after it began */
+static bool set_thru(const uint8_t thru[SL4_NDECKS]) {
+    uint8_t r[HID_REPORT_LEN];
+    bool said = false;
+    for (int i = 0; i < 3 && !said; i++) said = hid_cmd(SL4_CMD_PORT_STATUS, NULL, 0, r, NULL);   /* it may still be starting up */
+    if (said) {
+        uint8_t me = r[5] ? 2 : 1;
+        ST_LOCK(); g_st.port_a = me; g_st.port_b = r[6] ? (uint8_t)(3 - me) : 0; ST_UNLOCK();
+    }
+    g_decks_owed = !said;
+    if (!said) memcpy(g_owed_thru, thru, sizeof g_owed_thru);
+    if (!said || r[6]) {
+        LOG("The decks are left as they are: %{public}s", said ? "a computer is on the SL 4's other USB port"
+            : "the SL 4 didn't say whether a computer is on its other USB port");
+        return false;
+    }
     for (int i = 0; i < SL4_NDECKS; i++) {
         uint8_t pl[4] = { 0x03, thru[i] ? 0x90 : 0x80, (uint8_t)(SL4_NOTE_THRU_DECK1 + i), 0x00 };
         hid_cmd(SL4_CMD_HIDI, pl, 4, NULL, NULL);
         ST_LOCK(); g_st.thru[i] = thru[i] ? 1 : 0; ST_UNLOCK();
     }
+    atomic_fetch_add(&g_thru_sets, 1);
+    return true;
 }
-static void set_usb_switches(bool usb_mode) {
+static bool set_usb_switches(bool usb_mode) {
     uint8_t thru[SL4_NDECKS];
     memset(thru, usb_mode ? 0 : 1, sizeof thru);
-    set_thru(thru);
+    return set_thru(thru);
 }
 
-/* The decks' routing while a client is expected back. With nothing streaming the decks are on analogue
-   thru, so the turntables reach the mixer; while a client streams they are on USB audio. But a client
-   doesn't always stream without a break: Serato DJ Pro 2.5.5 stops and restarts its stream at launch and
-   around a reconnect, and after a replug restarts it by itself, taking each deck's thru state from the
-   box's reports to decide its own deck modes. Putting the decks on thru in those gaps sends the
-   turntables' timecode to the mixer, and after a replug puts Serato's decks in THRU. So the decks go on
-   thru only once no client has come back within a wait:
-   - after the last stream stops, STOP_WAIT_MS (thru_restore_later). A stream starting, or an unplug,
-     cancels it (g_thru_restore_gen).
-   - after a replug mid-stream, RESUME_WAIT_MS (connect_box). The routing at the unplug is remembered and
-     restored at connect and at the next stream start (g_resume_*), for a box back within
-     RESUME_MAX_GAP_S of the unplug (a replug, not a box plugged in again later).
-   All under g_mutex. */
+/* When the decks' thru is set. The driver sets it at two moments only; everything in between is the DJ's, by hand or
+   through an app (a client's command, or the box's own report):
+   - the first stream to start takes the decks off analogue thru: to USB audio, or, for Serato, to how it left them.
+   - STOP_WAIT_MS after the last one stops they go back on thru, so that turntables reach the mixer with no app running.
+   A stream that starts before then finds the decks as they are: an app's brief stop isn't its end (Serato DJ Pro 2.5.5
+   stops and restarts its stream at launch, around a reconnect and at a rate change), and a burst of thru there would
+   send timecode to the mixer. Nor does a second app's start, or one of two stopping, change them. And with a computer on
+   each of the box's ports the driver sets nothing at all (set_thru).
+
+   So there are two states, under g_mutex: the decks are on thru, or in use (g_decks_set). Two things take them into use
+   before a stream does:
+   - a replug mid-stream: the box forgets its decks without power. They are put back at connect, and again as the stream
+     restarts, as they were at the unplug (g_resume_*), for a box back within RESUME_MAX_GAP_S (a replug, not a box
+     plugged in again later).
+   - Serato asking for its decks (kSL4PropAppDecks, from SL4Api). Rane's driver never switched thru: an app set each deck,
+     the box kept it, and the app found it so when it asked again. Serato 2.5.5 asks about 100 ms before its stream starts,
+     and with the SL 4 again about 150 ms after. Told thru, then off thru as its audio started, it opened every deck on INT.
+     So it gets its decks back first (app_decks), as they were when its stream last stopped (g_app_thru, kept in the
+     plug-in's storage, so over a restart of the Mac too).
+   If no stream follows within RESUME_WAIT_MS, they go back on thru. */
 #define STOP_WAIT_MS     1000
 #define RESUME_WAIT_MS   5000
 #define RESUME_MAX_GAP_S 30
+static bool     g_decks_set;                    /* in use: off thru, or as the DJ has set them since */
+static uint32_t g_decks_wait;                   /* the latest wait for the decks to go back on thru: an older one does nothing. A
+                                                   stop, an unplug and Serato's asking each end the one under way */
 static uint64_t g_resume_since;                 /* host time of the unplug */
 static bool     g_resume_pending;
 static uint8_t  g_resume_thru[SL4_NDECKS];      /* each deck's thru state at the unplug: 1 = analogue thru */
-static uint32_t g_resume_window;                /* the latest fallback scheduled: an older one, or one whose
-                                                   box has gone again, does nothing */
-static uint32_t g_thru_restore_gen;             /* the latest stop's thru restore: a stream starting or an
-                                                   unplug moves it on, so a restore still waiting does nothing */
-/* The routing with nothing streaming: the remembered one while a client is expected back, else thru. */
-static void set_idle_routing(void) {
-    if (g_resume_pending) set_thru(g_resume_thru);
-    else set_usb_switches(false);
+static bool     g_app_here;                     /* Serato has asked for its decks since they were last on thru: note how it leaves them */
+static bool     g_resume_app;                   /* ... and had at the unplug */
+static uint8_t  g_app_thru[SL4_NDECKS];         /* each deck as Serato left it: 1 = analogue thru; at first USB audio */
+#define APP_THRU_STORAGE_KEY CFSTR("decks as serato left them")   /* bit d: deck d + 1 on thru */
+
+/* The decks with nothing streaming: on thru, or as they were at the unplug while a replug's stream is awaited. True if they
+   were set. With a computer on the other port they aren't (set_thru): the decks are the DJs', nothing is left to put back,
+   and they aren't in use. A box that didn't answer is different: after a replug it has just powered up, and has kept
+   nothing. The replug's decks stay owed, for the stream's restart and the settle check (g_decks_owed). */
+static bool set_idle_routing(void) {
+    g_decks_set = g_resume_pending;
+    g_app_here = g_resume_pending && (g_resume_app || g_app_here);
+    if (!g_resume_pending) return set_usb_switches(false);
+    if (set_thru(g_resume_thru)) return true;
+    if (!g_decks_owed) g_resume_pending = g_decks_set = g_app_here = false;
+    return false;
+}
+/* How Serato left its decks, from and to the plug-in's storage. A value that makes no sense is left out. */
+static void app_thru_load(void) {
+    CFPropertyListRef v = NULL;
+    if (!g_host || g_host->CopyFromStorage(g_host, APP_THRU_STORAGE_KEY, &v) != 0 || !v) return;
+    int bits = -1;
+    if (CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)v, kCFNumberIntType, &bits) && bits >= 0 && bits < 1 << SL4_NDECKS)
+        for (int d = 0; d < SL4_NDECKS; d++) g_app_thru[d] = (bits >> d) & 1;
+    CFRelease(v);
+}
+static void app_thru_note(void) {
+    uint8_t now[SL4_NDECKS];
+    ST_LOCK();
+    for (int d = 0; d < SL4_NDECKS; d++) now[d] = g_st.thru[d] ? 1 : 0;
+    ST_UNLOCK();
+    if (!memcmp(now, g_app_thru, sizeof now)) return;
+    memcpy(g_app_thru, now, sizeof now);
+    int bits = 0;
+    for (int d = 0; d < SL4_NDECKS; d++) bits |= now[d] << d;
+    CFNumberRef n = g_host ? CFNumberCreate(NULL, kCFNumberIntType, &bits) : NULL;
+    if (!n) return;
+    g_host->WriteToStorage(g_host, APP_THRU_STORAGE_KEY, n);
+    CFRelease(n);
 }
 
 static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {
@@ -864,7 +1035,7 @@ static void clk_track(uint64_t count_before, int frames, uint64_t ts) {
     /* Keep it within 0.5% of nominal, and re-anchor the line where it is now at that rate. */
     if (rate > nom_rate * 1.005) rate = nom_rate * 1.005;
     if (rate < nom_rate * 0.995) rate = nom_rate * 0.995;
-    clk_set(ts, here, 1.0 / rate);
+    clk_set(ts, here, 1.0 / rate, false);
 
 #if SL4_DEBUG
     static uint32_t dbg_n;
@@ -940,10 +1111,18 @@ static TxList   g_dp_tx[DP_SLOTS];            /* each slot's transaction list (T
 static bool     g_dp_started;
 static uint64_t g_dp_next_frame, g_dp_next_pos, g_dp_sent_cum, g_dp_in_cum;
 static double   g_dp_acc, g_dp_err;
+static int      g_dp_reserve, g_dp_reserve_left;   /* this stream's reserve (DP_RESERVE), and how much of it its first packets still carry */
 
 /* The USB frame clock: microframe g_dp_ref_uframe is associated with host time g_dp_ref_time.
    Written by dp_ref_refresh (g_q, or usb_open_all before streaming), read on any thread through
-   dp_ref_get (seqlock). */
+   dp_ref_get (seqlock).
+
+   Where that pair comes from depends on the macOS:
+   - macOS 26 and later: currentMicroframeWithTime:, which gives both.
+   - macOS 12 to 15 don't have that call. frameNumberWithTime: gives the 1 ms frame's number, and the time of the
+     call, not of the frame's start: anywhere in the frame, so up to 1 ms out. So the driver asks until the number
+     changes (fn_edge): the new frame started between the last two calls. That is as exact as a call is short, and
+     everything that uses the clock works the same on both. */
 static _Atomic uint32_t g_dp_ref_seq;
 static uint64_t g_dp_ref_uframe, g_dp_ref_time, g_dp_last_refresh;
 
@@ -966,19 +1145,101 @@ static void dbg_xf_done(void) {
 }
 #endif
 
-static void dp_ref_refresh(void) {
-    /* Ask the controller for the current microframe and its host time. */
-    IOUSBHostTime t = 0;
-    NSError *e = nil;
-    uint64_t uf = [g_dev currentMicroframeWithTime:&t error:&e];
-    if (!uf || !t) return;
-    /* Publish the pair under the seqlock (odd while it is being written). */
+/* Publish a pair under the seqlock (odd while it is being written). */
+static void dp_ref_publish(uint64_t uf, uint64_t t) {
     uint32_t s = atomic_load_explicit(&g_dp_ref_seq, memory_order_relaxed);
     atomic_store_explicit(&g_dp_ref_seq, s + 1, memory_order_relaxed);
     atomic_thread_fence(memory_order_release);
     g_dp_ref_uframe = uf; g_dp_ref_time = t;
     atomic_store_explicit(&g_dp_ref_seq, s + 2, memory_order_release);
     g_dp_last_refresh = mach_absolute_time();
+}
+
+/* Whether this macOS has currentMicroframeWithTime:. Asked of the open device, once a connection (usb_open_hid). */
+static bool g_has_microframes;
+
+#if SL4_DEBUG
+/* A frame start used as the reference: how tight it is, and, where the newer call exists (the older one forced by 0xF6),
+   how far it is from what that says. */
+static void dbg_fn_note(uint64_t uf, uint64_t t, uint64_t w) {
+    double tpm = ticks_per_ms();
+    dbg_fn_edges++;
+    if ((double)w / tpm > dbg_fn_width_max) dbg_fn_width_max = (double)w / tpm;
+    if (![g_dev respondsToSelector:@selector(currentMicroframeWithTime:error:)]) return;
+    IOUSBHostTime nt = 0;
+    uint64_t nuf = [g_dev currentMicroframeWithTime:&nt error:nil];
+    if (!nuf || !nt) return;
+    double d = fabs(((double)nt - (double)t) / tpm - ((double)nuf - (double)uf) / 8.0);
+    if (d > dbg_fn_diff_max) dbg_fn_diff_max = d;
+}
+#endif
+
+/* Frame starts found from the older call (macOS 12 to 15). Between two, the Mac's clock and the USB controller's drift
+   apart by about 0.1 us a ms at most (100 ppm), so one every FN_EVERY_MS is plenty. */
+#define FN_EVERY_MS   50.0
+#define FN_OVERDUE_MS 500.0     /* none found for this long: wait for the next, up to 1 ms */
+#define FN_AHEAD_MS   0.15      /* look for one only this shortly before it is due: the queue is held meanwhile. Most
+                                   completions run 0.05-0.1 ms before a frame starts [measured on macOS 27] */
+#define FN_WIDTH_MS   0.12      /* two calls further apart than this were interrupted: not used */
+static uint64_t g_fn_edge_at;   /* when the last one was found, 0 = none on this stream (g_q, or usb_open_all) */
+
+/* Ask for the frame number until it changes, for at most limit_ms: true with the new frame's first microframe, the
+   time it started (halfway between the two calls it changed between) and how far apart those were. */
+static bool fn_edge(double limit_ms, uint64_t *uf, uint64_t *start, uint64_t *width) {
+    IOUSBHostTime t0 = 0, t1 = 0;
+    uint64_t n0 = [g_dev frameNumberWithTime:&t0], end = t0 + (uint64_t)(limit_ms * ticks_per_ms());
+    if (!n0 || !t0) return false;
+    for (;;) {
+        uint64_t n1 = [g_dev frameNumberWithTime:&t1];
+        if (!n1 || t1 < t0) return false;
+        if (n1 == n0 + 1) {
+            *uf = 8 * n1; *width = t1 - t0; *start = t0 + *width / 2;
+            return true;
+        }
+        if (t1 > end) return false;
+        n0 = n1; t0 = t1;   /* the same frame, or more than one later (interrupted): go on from here */
+    }
+}
+
+static double dp_frame_at(uint64_t t);
+
+/* The frame clock from the older call. A stream's first reference is the tightest of three frame starts, within about
+   4 ms; after that, one every FN_EVERY_MS, when a frame is about to start anyway. One that isn't found, or that
+   was interrupted, leaves the reference as it is. */
+static void dp_ref_from_frames(void) {
+    uint64_t now = mach_absolute_time(), uf = 0, t = 0, w = 0;
+    double tpm = ticks_per_ms();
+    if (!g_fn_edge_at) {
+        uint64_t best = UINT64_MAX, buf = 0, bt = 0;
+        for (int i = 0; i < 3; i++)
+            if (fn_edge(1.3, &uf, &t, &w) && w < best) { best = w; buf = uf; bt = t; }
+        if (best == UINT64_MAX) return;
+        DBG_LOG("DBG frame clock from frame numbers: first frame start found within %.3f ms", (double)best / tpm);
+        DBG_DO(dbg_fn_note(buf, bt, best));
+        dp_ref_publish(buf, bt);
+        g_fn_edge_at = bt;
+        return;
+    }
+    double since = (double)(now - g_fn_edge_at) / tpm;
+    if (since < FN_EVERY_MS) return;
+    double f = dp_frame_at(now), ahead = 1.0 - (f - floor(f));   /* ms to the next frame's start */
+    bool overdue = since > FN_OVERDUE_MS;
+    if (ahead > FN_AHEAD_MS && !overdue) return;
+    if (!fn_edge(overdue ? 1.3 : ahead + 0.1, &uf, &t, &w)) { DBG_DO(dbg_fn_missed++); return; }
+    if ((double)w > FN_WIDTH_MS * tpm) { DBG_DO(dbg_fn_wide++); return; }
+    DBG_DO(dbg_fn_note(uf, t, w));
+    dp_ref_publish(uf, t);
+    g_fn_edge_at = t;
+}
+
+static void dp_ref_refresh(void) {
+    if (!g_has_microframes) { dp_ref_from_frames(); return; }
+    /* Ask the controller for the current microframe and its host time. */
+    IOUSBHostTime t = 0;
+    NSError *e = nil;
+    uint64_t uf = [g_dev currentMicroframeWithTime:&t error:&e];
+    if (!uf || !t) return;
+    dp_ref_publish(uf, t);
 }
 
 /* The microframe reference, consistently. Bounded so the IO thread never spins on a preempted
@@ -1021,14 +1282,17 @@ static int dp_packet_frames(void) {
     uint64_t h; double s, tpf;
     clk_get(&h, &s, &tpf);
     double rate = (ticks_per_ms() / 8.0) / tpf;   /* frames per 125 us microframe */
-    /* Steer: remove the sent-vs-captured difference over DP_CORR_S (8000 microframes a second). */
-    rate -= g_dp_err / (8000.0 * DP_CORR_S);
+    /* Steer: bring the sent-vs-captured difference to the reserve over DP_CORR_S (8000 microframes a second). */
+    rate -= (g_dp_err - g_dp_reserve) / (8000.0 * DP_CORR_S);
     /* Whole frames this packet, carrying the fraction to the next; within what a packet can hold. */
     g_dp_acc += rate;
     int n = (int)g_dp_acc;
     g_dp_acc -= n;
     if (n < 4) n = 4;
     if (n > PKT_MAX / FRAME_BYTES) n = PKT_MAX / FRAME_BYTES;
+    /* The reserve goes into the stream's first packets, a sample each. */
+    if (g_dp_reserve_left > 0 && n < PKT_MAX / FRAME_BYTES) { n++; g_dp_reserve_left--; }
+    if (g_dp_reserve_left < 0 && n > 4) { n--; g_dp_reserve_left++; }
     return n;
 }
 
@@ -1038,7 +1302,10 @@ static void dp_anchor(uint64_t F) {
     double x0 = clk_sample_at(usb_frame_time((double)F)) - DP_OUT_LATENCY_MS * g_sr / 1000.0;
     g_dp_next_frame = F;
     g_dp_next_pos = x0 > 0 ? (uint64_t)x0 : 0;
-    g_dp_sent_cum = 0; g_dp_in_cum = 0; g_dp_err = 0; g_dp_acc = 0;
+    g_dp_sent_cum = 0; g_dp_in_cum = 0; g_dp_acc = 0;
+    g_dp_reserve = DP_RESERVE;
+    DBG_DO(g_dp_reserve += atomic_load(&dbg_reserve));
+    g_dp_err = g_dp_reserve_left = g_dp_reserve;
     atomic_store(&g_dp_x0, g_dp_next_pos);
     atomic_store(&g_dp_F0, F);
 }
@@ -1166,13 +1433,16 @@ static void dp_start(uint32_t gen) {
         atomic_load(&g_dp_F0), DP_SLOTS, DP_OUT_LATENCY_MS, DP_OUT_SAFETY_MS);
 }
 
-/* A capture completion for USB frame fc placed `frames` frames: everything the box clocked since
-   the previous one, silence-filled frames included. Steer the predicted OUT sizes so that the frames sent through each USB frame
-   track the frames the box captured through it. */
-static void dp_track_capture(uint64_t fc, int frames) {
-    /* Count what the box captured since the schedule's anchor. */
-    if (!g_dp_started || fc < atomic_load(&g_dp_F0)) return;
-    g_dp_in_cum += frames;
+/* A capture completion for USB frame fc placed `frames` frames, and before them `filled` frames of silence for the
+   `missed` USB frames just before fc that carried no capture request. The box clocked all of them. Steer the predicted
+   OUT sizes so that the frames sent through each USB frame track the frames the box captured through it. */
+static void dp_track_capture(uint64_t fc, int frames, uint64_t missed, uint64_t filled) {
+    /* Count what the box captured since the schedule's anchor: of the filled frames, only those from F0 on. A stall
+       long enough to leave a gap also restarts the schedule (dp_submit), in the middle of that gap. */
+    uint64_t F0 = atomic_load(&g_dp_F0);
+    if (!g_dp_started || fc < F0) return;
+    if (missed > fc - F0) { filled = filled * (fc - F0) / missed; missed = fc - F0; }
+    g_dp_in_cum += (uint64_t)frames + filled;
     /* Compare it with what was sent through the same frame; dp_packet_frames steers by the gap. */
     DPEntry *e = &g_dp_sched[fc & (DP_SCHED_N - 1)];
     if (atomic_load_explicit(&e->frame, memory_order_acquire) != fc) return;   /* not sent */
@@ -1424,7 +1694,7 @@ static uint64_t g_er_at_fc[CAP_MAP_N], g_er_at_pos[CAP_MAP_N];   /* position at 
    transfer, not frame: an errored packet the early reader had placed shifts every frame after it, so
    one packet can make hundreds of frames differ, but only the few transfers they lie in.) If it doesn't, the log and the
    status say so, with the input dropouts. */
-enum { EARLY_UNKNOWN = 0, EARLY_WORKING = 1, EARLY_FAILED = 2 };
+enum { EARLY_UNKNOWN = 0, EARLY_WORKING = 1, EARLY_FAILED = 2, EARLY_NONE = 3 };   /* NONE: an EHCI controller (g_late_input) */
 static _Atomic uint32_t g_early_state;            /* this connection's latest judgement */
 static _Atomic uint64_t g_er_placed;              /* frames placed early in this stream */
 static uint64_t g_er_differ;                      /* g_q: of those, frames the completion found different */
@@ -1432,10 +1702,16 @@ static uint64_t g_er_xfers, g_er_xfers_differ;    /* g_q: transfers holding earl
 static _Atomic bool g_er_judged;                  /* this stream has been judged (set on g_q, read on the IO thread too):
                                                      a release build stops counting for the judgement then */
 static _Atomic uint64_t g_rd_frames;              /* frames ReadInput asked for in this stream, after the first capture */
+static _Atomic bool     g_rd_served;              /* this stream's input has caught up with ReadInput once: only after that
+                                                     is a read it can't fill late input (a dropout). Before, the stream is
+                                                     still starting: on a USB 2 controller, one cycle in every stream */
 static _Atomic uint64_t g_in_dropouts;            /* IO cycles in which some input frame wasn't captured in time
                                                      (ReadInput returned silence), since the device was set up: the
                                                      box connected, or the input safety offset changed (dropouts at
                                                      another offset say nothing about this one) */
+static _Atomic uint32_t g_in_lost;                /* gaps in capture filled with silence since the box connected: input that
+                                                     never came, which a longer input safety offset can't help */
+static _Atomic int64_t  g_in_lost_at;             /* when the last one was (time()) */
 #if SL4_DEBUG
 static _Atomic uint32_t dbg_er_restarts, dbg_er_torn, dbg_er_cc_differs, dbg_er_errored;
 static _Atomic uint64_t dbg_rd_early, dbg_rd_short;   /* ReadInput, after the first capture */
@@ -1519,6 +1795,7 @@ static void cap_read_early(void) {
 #if SL4_DEBUG
     if (atomic_load_explicit(&dbg_no_early, memory_order_relaxed)) return;   /* test hook 0xF5 */
 #endif
+    if (atomic_load_explicit(&g_late_input, memory_order_relaxed)) return;   /* an EHCI controller: nothing to rely on */
     /* Busy, then check the stream is running, both seq_cst: usb_stop_streaming clears g_io_running
        before cap_release waits for g_er_busy, so either cap_release waits for this read, or this read
        sees the stream stopped and touches no capture buffer. */
@@ -1635,6 +1912,7 @@ static uint64_t cap_frames_in(uint64_t uframes) {
    say so, once per connection. */
 static void early_read_judge(void) {
     atomic_store(&g_er_judged, true);
+    if (atomic_load(&g_late_input)) { atomic_store(&g_early_state, EARLY_NONE); return; }   /* nothing to judge */
     uint64_t placed = atomic_load(&g_er_placed);
     bool works = placed > 0 && g_er_xfers > 0 && g_er_xfers_differ * 20 <= g_er_xfers;   /* under 5% */
     uint32_t was = atomic_exchange(&g_early_state, works ? EARLY_WORKING : EARLY_FAILED);
@@ -1721,18 +1999,21 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
     bool xfer_early = false, xfer_differs = false;   /* this transfer held early-placed frames; any different */
     bool check_early = SL4_DEBUG || !atomic_load(&g_er_judged);   /* the same-frame check, until judged */
     uint64_t got = 0;                          /* frames placed by this completion, fill included */
+    uint64_t missed = 0, filled = 0;           /* USB frames with no capture request before it, and the fill for them */
     uint64_t ts = 0;                           /* bus time of the first of them */
 
     /* USB frames between the last completion and this one carried no capture request (they were
        refused after a stall): the box clocked them anyway, so fill them with silence. */
     if (before > 0 && fc > g_cap_next_fc) {
-        uint64_t missed = fc - g_cap_next_fc;
-        uint64_t n = cap_frames_in(8 * missed);
+        missed = fc - g_cap_next_fc;
+        uint64_t n = filled = cap_frames_in(8 * missed);
         ts = usb_frame_time((double)g_cap_next_fc);
         cap_fill_silence(ring_pos, n);
         got += n;
         LOG("Capture: %llu ms not captured (USB frames %llu-%llu), filled with silence",
             missed, g_cap_next_fc, fc - 1);
+        atomic_fetch_add(&g_in_lost, 1);
+        atomic_store(&g_in_lost_at, (int64_t)time(NULL));
     }
     g_cap_next_fc = fc + 1;
 
@@ -1797,7 +2078,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
 
     /* Playback: start after a few ms of capture, then steer it by what the box clocked. */
     if (!g_dp_started && before >= (uint64_t)(8 * g_sr / 1000)) dp_start(gen);
-    dp_track_capture(fc, (int)got);
+    dp_track_capture(fc, (int)(got - filled), missed, filled);
 
     /* After a second of capture, with ReadInput reading it: does the early read work here? (An app
        that only plays leaves ReadInput uncalled, and the early read unjudged.) */
@@ -1872,16 +2153,19 @@ static int svc_bcd(io_service_t svc) {
 }
 
 /* USB hubs between the box and the Mac: the USB devices among the box's ancestors (each hub is one;
-   the Mac's own ports belong to its controller). Reported in the status. */
+   the Mac's own ports belong to its controller). Reported in the status. And whether that controller is an
+   EHCI one (USB 2 only, in older Macs): see g_late_input. */
 static _Atomic uint32_t g_hub_depth;
-static uint32_t usb_hub_depth(io_service_t svc) {
+static uint32_t usb_hub_depth(io_service_t svc, bool *ehci) {
     uint32_t hubs = 0;
+    *ehci = false;
     io_registry_entry_t e = svc, parent;
     IOObjectRetain(e);
     for (int i = 0; i < 32 && IORegistryEntryGetParentEntry(e, kIOServicePlane, &parent) == KERN_SUCCESS; i++) {
         IOObjectRelease(e);
         e = parent;
-        if (IOObjectConformsTo(e, "IOUSBHostDevice")) hubs++;
+        if (IOObjectConformsTo(e, kIOUSBHostDeviceClassName)) hubs++;
+        if (IOObjectConformsTo(e, "AppleUSBEHCI")) *ehci = true;
     }
     IOObjectRelease(e);
     return hubs;
@@ -1890,7 +2174,9 @@ static uint32_t usb_hub_depth(io_service_t svc) {
 /* The attached SL 4 running its firmware (the caller releases it), or IO_OBJECT_NULL. */
 static io_service_t find_sl4_service(void) {
     /* Every USB device with the SL 4's vendor and product IDs. */
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+    /* The modern entry, which IOUSBHost opens. On an Intel Mac the box has an older one too (IOUSBDevice), a
+       separate object that IOUSBHost refuses; on Apple silicon one entry answers to both names. */
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
     if (!m) return IO_OBJECT_NULL;
     int v = VID, p = PID;
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
@@ -1932,6 +2218,8 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
     IORegistryEntryGetChildIterator(g_dev.ioService, kIOServicePlane, &it);
     io_service_t ch;
     while ((ch = IOIteratorNext(it))) {
+        /* Only the modern interface entries, as for the device (find_sl4_service). */
+        if (!IOObjectConformsTo(ch, kIOUSBHostInterfaceClassName)) { IOObjectRelease(ch); continue; }
         CFNumberRef n = IORegistryEntryCreateCFProperty(ch, CFSTR("bInterfaceNumber"), kCFAllocatorDefault, 0);
         if (n) {
             int idx = -1;
@@ -1962,7 +2250,7 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
    until then (*routed says whether it was sent here). */
 static uint64_t g_box_arrived;   /* host time the box last appeared (on_usb_added) */
 static uint64_t g_box_routed;    /* host time its routing was sent at open */
-static bool usb_open_hid(bool idle_routing, bool *routed) {
+static bool usb_open_hid_do(bool idle_routing, bool *routed) {
     if (routed) *routed = false;
     if (g_dev && g_hid && g_hpipe_in && g_hpipe_out) return true;
     NSError *e = nil;
@@ -1976,11 +2264,18 @@ static bool usb_open_hid(bool idle_routing, bool *routed) {
         if (!svc) return false;
         g_dev = [[IOUSBHostDevice alloc] initWithIOService:svc options:IOUSBHostObjectInitOptionsNone queue:g_q error:&e interestHandler:nil];
         g_hid_reconfigured = false;
-        uint32_t hubs = usb_hub_depth(svc);
+        bool ehci;
+        uint32_t hubs = usb_hub_depth(svc, &ehci);
+        atomic_store(&g_late_input, ehci);
         atomic_store(&g_hub_depth, hubs);
         if (hubs) LOG("Rane SL 4 is connected through %u USB hub%{public}s", hubs, hubs > 1 ? "s" : "");
+        if (ehci) LOG("The SL 4 is on a USB 2 (EHCI) controller, where input can't be read early: input safety offset %.1f ms",
+                      in_safety_setting() / 1000.0);
         IOObjectRelease(svc);
         if (!g_dev) { LOG("Failed to open IOUSBHostDevice: %{public}@", e); return false; }
+        g_has_microframes = [g_dev respondsToSelector:@selector(currentMicroframeWithTime:error:)];
+        DBG_DO(if (atomic_load(&dbg_old_clock)) g_has_microframes = false);
+        if (!g_has_microframes) LOG("This macOS gives USB frame numbers only: the USB clock is taken from when they change");
     }
     /* Configure it, unless already done, with its interfaces not offered to other drivers: the HID
        interface is HID-class, so macOS's HID driver would take it otherwise, whenever it got there
@@ -2027,6 +2322,7 @@ static bool usb_open_hid(bool idle_routing, bool *routed) {
     g_hbuf_out = out;
     pthread_mutex_unlock(&g_hout_mtx);
     memset(g_unknown_reports, 0, sizeof g_unknown_reports);   /* no read is queued on the new pipe yet */
+    memset(g_unknown_notes, 0, sizeof g_unknown_notes);
     hid_read();
     if (idle_routing) {
         set_idle_routing();
@@ -2037,6 +2333,30 @@ static bool usb_open_hid(bool idle_routing, bool *routed) {
     /* Connected. (Only a box with bcdDevice 0x0100 is opened, find_sl4_service.) */
     atomic_store(&g_hw_connected, true);
     return true;
+}
+
+/* Exceptions. Everything the driver does with USB while it holds g_mutex goes through usb_open_hid, usb_open_all,
+   usb_stop_streaming, usb_close_all or hid_cmd, and an Objective-C exception (a call this macOS doesn't have, a
+   closed object) ends in each of them: one that went further would leave g_mutex locked, and every later call into
+   the driver would wait for it for ever. In the first four the box is closed (usb_fault), the caller sees an ordinary
+   failure, and the next use opens the box from scratch. In hid_cmd only that command fails: the box stays open, and a
+   pipe that throws keeps throwing until the box is closed by an unplug. usb_guard: true if work finished. */
+static bool usb_guard(const char *what, dispatch_block_t work) {
+    @try {
+        work();
+        return true;
+    } @catch (NSException *x) {
+        LOG_ERR("USB: %{public}s threw %{public}@: %{public}@", what, x.name, x.reason);
+        return false;
+    }
+}
+static void usb_fault(void);
+
+static bool usb_open_hid(bool idle_routing, bool *routed) {
+    __block bool ok = false;
+    if (usb_guard("opening the box", ^{ ok = usb_open_hid_do(idle_routing, routed); })) return ok;
+    usb_fault();
+    return false;
 }
 static bool usb_ensure_hid(void) { return usb_open_hid(false, NULL); }
 
@@ -2143,7 +2463,7 @@ static void usb_release_audio(void) {
    failure, everything opened so far is released again. */
 static void thru_restore_later(void);
 
-static bool usb_open_all(void) {
+static bool usb_open_all_do(void) {
     if (!usb_ensure_hid()) return false;
     NSError *e = nil;
 
@@ -2186,23 +2506,30 @@ static bool usb_open_all(void) {
     }
 
     /* Buffers: the playback schedule's and capture's, each from its own interface. */
+    g_fn_edge_at = 0;
     dp_ref_refresh();   /* USB frame clock, used for bus times from the first capture on */
+    if (!g_has_microframes && !g_fn_edge_at) {
+        LOG("Not streaming: macOS's USB frame number didn't change within 4 ms, so there is no USB clock to play by");
+        usb_release_audio();
+        return false;
+    }
     if (!dp_alloc() || !cap_alloc()) {
         usb_release_audio();
         return false;
     }
 
-    /* Decks to USB audio, or as they were if this is the stream restarting after a replug. A thru restore
-       still waiting from the last stop is cancelled here, past every failure return above: a start that
-       fails leaves it to run, so the decks don't stay on USB audio with nothing streaming. */
-    g_thru_restore_gen++;
+    /* The decks: the first stream takes them off thru; any other finds them in use and leaves them (see g_decks_set). After a
+       replug they are sent again, as the box may have started up since they were put back. Here, past every failure above:
+       a start that fails leaves a wait for thru under way to run. With a computer on each port nothing is sent (set_thru),
+       but they count as in use all the same, so nothing changes them while this stream runs. */
+    g_decks_wait++;
     if (g_resume_pending) {
+        if (set_idle_routing()) LOG("Stream restarted after the replug: decks routed as before it");
         g_resume_pending = false;
-        set_thru(g_resume_thru);
-        LOG("Stream restarted after the replug: decks routed as before it");
-    } else {
+    } else if (!g_decks_set) {
         set_usb_switches(true);
     }
+    g_decks_set = true;
 
     /* A new timeline and an empty capture ring. */
     memset(g_in_ring, 0, sizeof(g_in_ring));
@@ -2210,6 +2537,7 @@ static bool usb_open_all(void) {
     atomic_store(&g_cap_early_head, 0);
     atomic_store(&g_er_placed, 0);
     atomic_store(&g_rd_frames, 0);
+    atomic_store(&g_rd_served, false);
     g_er_differ = 0;
     g_er_xfers = g_er_xfers_differ = 0;
     atomic_store(&g_er_judged, false);
@@ -2237,13 +2565,21 @@ static bool usb_open_all(void) {
     LOG("Streaming started on Rane SL 4 (%.0f Hz)", g_sr);
     return true;
 }
+static bool usb_open_all(void) {
+    __block bool ok = false;
+    if (usb_guard("starting the stream", ^{ ok = usb_open_all_do(); })) return ok;
+    usb_fault();
+    thru_restore_later();   /* the decks may already be on USB */
+    return false;
+}
 
 /* Stop streaming. box_attached false means the box is gone, so nothing is sent to it. */
 static _Atomic uint64_t g_stream_stopped_at;   /* host time the last stream stopped (rate_gap_wait) */
-static void usb_stop_streaming(bool box_attached) {
+static void usb_stop_streaming_do(bool box_attached) {
     dp_stop();   /* WriteMix stops touching the schedule */
     /* Nothing more to do if no stream is running. */
     if (!atomic_exchange(&g_io_running, false)) return;
+    if (g_app_here) app_thru_note();   /* how Serato leaves its decks */
     atomic_store(&g_stream_stopped_at, mach_absolute_time());
     atomic_fetch_add(&g_stream_gen, 1);   /* completions and retries of this stream now do nothing */
 #if SL4_DEBUG   /* this stream's results */
@@ -2252,6 +2588,10 @@ static void usb_stop_streaming(bool box_attached) {
             "sent-captured now %.1f, max %.1f frames | playback packets failed on USB %u of %u",
             atomic_load(&dbg_dp_written), atomic_load(&dbg_dp_late), atomic_load(&dbg_dp_unscheduled),
             dbg_dp_enq_fail, dbg_dp_resync, g_dp_err, dbg_dp_err_max, dbg_dp_pkt_fail, dbg_dp_pkts);
+    if (!g_has_microframes)
+        DBG_LOG("DBG frame clock from frame numbers: %u frame starts used, the widest %.3f ms; %u interrupted, %u not found; at most "
+                "%.3f ms from the microframe clock (0 = this macOS has none)",
+                dbg_fn_edges, dbg_fn_width_max, dbg_fn_wide, dbg_fn_missed, dbg_fn_diff_max);
     {
         const uint32_t *c = dbg_capdelay_hist;
         char hb[600] = ""; int o = 0;
@@ -2289,10 +2629,14 @@ static void usb_stop_streaming(bool box_attached) {
         LOG("Streaming stopped (box disconnected)");
     }
 }
+static void usb_stop_streaming(bool box_attached) {
+    if (usb_guard("stopping the stream", ^{ usb_stop_streaming_do(box_attached); })) return;
+    usb_fault();
+    if (box_attached) thru_restore_later();
+}
 
-/* The box is gone: stop streaming, then release the HID side (on g_q, like the audio side). */
-static void usb_close_all(void) {
-    usb_stop_streaming(false);
+/* Release the HID side: its pipes, its interface and the device. */
+static void usb_release_hid(void) {
     /* Abort the HID pipes, so the pending read completes and is not queued again. */
     if (g_hpipe_in)  [g_hpipe_in abortWithError:nil];
     if (g_hpipe_out) [g_hpipe_out abortWithError:nil];
@@ -2310,6 +2654,34 @@ static void usb_close_all(void) {
     atomic_store(&g_hw_connected, false);
 }
 
+/* After an exception (usb_guard): end the stream, if any, and close the box, each step whatever the one before it
+   did; then let go of every USB object still held, so the next use opens the box from scratch. */
+static void usb_fault(void) {
+    dp_stop();
+    atomic_store(&g_io_running, false);
+    atomic_fetch_add(&g_stream_gen, 1);
+    usb_guard("closing the audio interfaces", ^{ usb_release_audio(); });
+    usb_guard("closing the HID interface", ^{ usb_release_hid(); });
+    /* What a step that threw left: on g_q, as in the two functions above. */
+    if (g_q) dispatch_sync(g_q, ^{
+        dp_release();
+        cap_release();
+        g_cpipe = nil; g_ppipe = nil;
+        pthread_mutex_lock(&g_hout_mtx);
+        g_hpipe_in = nil; g_hpipe_out = nil;
+        g_hbuf_in = nil; g_hbuf_out = nil;
+        pthread_mutex_unlock(&g_hout_mtx);
+    });
+    g_cap = nil; g_play = nil; g_hid = nil; g_dev = nil;
+    atomic_store(&g_hw_connected, false);
+}
+
+/* The box is gone: stop streaming, then release the HID side (on g_q, like the audio side). */
+static void usb_close_all(void) {
+    usb_stop_streaming(false);
+    if (!usb_guard("closing the box", ^{ usb_release_hid(); })) usb_fault();
+}
+
 /* The device is published (in the plug-in's device list, so it shows in the system's device
    lists) only while a box is attached. A box in its firmware updater keeps it published so clients
    can read boot_mode from the 'sl4s' status. */
@@ -2324,7 +2696,7 @@ static bool device_published(void) {
 static void scan_attached(bool *audio, bool *bootloader) {
     *audio = *bootloader = false;
     /* Every USB device with the SL 4's vendor and product IDs. */
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
     if (!m) return;
     int v = VID, p = PID;
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
@@ -2374,17 +2746,52 @@ static void note_bootloader_device(void) {
 }
 
 static dispatch_queue_t g_hotplug_q;
+static void relist_if_hal_stale(void);
 
-/* After the last stream stops: the decks back on analogue thru STOP_WAIT_MS later, if no stream has
-   started, the box hasn't gone, and no later stop has taken over (see RESUME_WAIT_MS). Under g_mutex. */
-static void thru_restore_later(void) {
-    uint32_t gen = ++g_thru_restore_gen;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, STOP_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
+/* Put the decks back on thru ms from now, unless the wait is ended first (g_decks_wait), a stream runs or the box has
+   gone. why: what for, in the log, if they were set (set_thru). Under g_mutex. */
+static void decks_back_after(uint32_t ms, const char *why) {
+    uint32_t wait = ++g_decks_wait;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)ms * NSEC_PER_MSEC), g_hotplug_q, ^{
         pthread_mutex_lock(&g_mutex);
-        if (gen == g_thru_restore_gen && !atomic_load(&g_io_running) && atomic_load(&g_box_present) && usb_ensure_hid()) {
-            set_usb_switches(false);
-            LOG("Analogue thru restored");
+        if (wait == g_decks_wait && !atomic_load(&g_io_running)) {
+            g_resume_pending = false;
+            if (atomic_load(&g_box_present) && usb_ensure_hid() && set_idle_routing()) LOG("%{public}s", why);
+            /* The device set up again for the HAL, if a stream ran when the box opened and put that off (relist_device does
+               nothing while one runs). Here, not at the stop itself: an app's brief stop would lose the device. Also with a
+               computer on the other port, where set_idle_routing sends nothing. */
+            relist_if_hal_stale();
         }
+        pthread_mutex_unlock(&g_mutex);
+    });
+}
+static void thru_restore_later(void) { decks_back_after(STOP_WAIT_MS, "Analogue thru restored"); }
+
+/* Serato asks for its decks back (kSL4PropAppDecks), before it asks the box how they are. Decks in use stay as they are: those of
+   an app that streams already, or of a stream that has only just stopped. With a computer on each port nothing is sent. */
+static void app_decks(void) {
+    pthread_mutex_lock(&g_mutex);
+    if (atomic_load(&g_box_present) && usb_ensure_hid()) {
+        if (!g_decks_set) {
+            if (set_thru(g_app_thru))
+                LOG("Serato's decks put back as it left them: %{public}s %{public}s %{public}s %{public}s",
+                    g_app_thru[0] ? "thru" : "USB", g_app_thru[1] ? "thru" : "USB", g_app_thru[2] ? "thru" : "USB", g_app_thru[3] ? "thru" : "USB");
+            g_decks_set = true;
+        }
+        g_app_here = true;
+        if (!atomic_load(&g_io_running)) decks_back_after(RESUME_WAIT_MS, "No stream started within 5 s: decks back on thru");
+    }
+    pthread_mutex_unlock(&g_mutex);
+}
+
+/* The computer on the box's other USB port has gone. If nothing streams here, it was the last one off, and it can't put
+   the decks on thru any more: this one does, after the wait a replug gets (its cable may have been knocked), and then the
+   wait after a stop. set_thru asks the box once more, so if it has come back nothing is sent. */
+static void other_computer_gone(void) {
+    if (!g_hotplug_q) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESUME_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
+        pthread_mutex_lock(&g_mutex);
+        if (!atomic_load(&g_io_running) && atomic_load(&g_box_present) && !g_resume_pending) thru_restore_later();
         pthread_mutex_unlock(&g_mutex);
     });
 }
@@ -2405,11 +2812,20 @@ static void relist_device(void) {
         LOG("Device set up again: input safety offset %.1f ms", atomic_load(&g_in_safety_us) / 1000.0);
     });
 }
+/* ... if the HAL last read another offset than the driver's choice: after every open of the box, as the HAL can set the device up
+   before the box is open (when coreaudiod starts with it attached, after an install or a boot), so before g_late_input is known. */
+static void relist_if_hal_stale(void) {
+    if (!g_hotplug_q) return;
+    dispatch_async(g_hotplug_q, ^{
+        int read = atomic_load(&g_hal_safety_us);
+        if (read >= 0 && read != in_safety_setting()) relist_device();
+    });
+}
 /* ... if the setting differs from the offset the device was set up with. */
 static void relist_if_safety_changed(void) {
     if (!g_hotplug_q) return;
     dispatch_async(g_hotplug_q, ^{
-        if (atomic_load(&g_in_safety_us) != atomic_load(&g_in_safety_set_us)) relist_device();
+        if (atomic_load(&g_in_safety_us) != in_safety_setting()) relist_device();
     });
 }
 
@@ -2424,10 +2840,19 @@ static void relist_if_safety_changed(void) {
 #define SETTLE_DUMP_MS   200     /* time for a state dump's reports to arrive */
 static void settle_check(const char *why) {
     if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
-    /* The rate, streaming or not; and, with nothing streaming, a state dump for thru. */
+    /* The rate and the reports, streaming or not; and, with nothing streaming, a state dump for thru. The reports go on
+       again even with a stream running (after a replug, Serato's can be): if the first try at connect was lost, this Mac
+       would get none until the box connected again, not the SAMPLE RATE switch, the decks, the other computer coming and
+       going, nor Serato's changeover packets. The command touches neither the decks nor the audio. */
     pthread_mutex_lock(&g_mutex);
     bool idle = false;
-    uint32_t seen = atomic_load(&g_thru_reports);
+    /* Decks the box didn't answer about at a connection: now, with nothing streaming as when nothing does, and with a stream
+       as it started (set_thru asks who is on the ports again). */
+    if (g_decks_owed && usb_ensure_hid()) {
+        if (!atomic_load(&g_io_running)) set_idle_routing();
+        else if (set_thru(g_owed_thru)) LOG("%{public}s: the decks the SL 4 didn't answer about are set now", why);
+    }
+    uint32_t seen = atomic_load(&g_thru_reports), sets = atomic_load(&g_thru_sets);
     /* The routing the driver last knew, one bit per deck (bit d = deck d+1 on thru), for the block below. */
     uint32_t known = 0;
     ST_LOCK(); for (int d = 0; d < SL4_NDECKS; d++) if (g_st.thru[d]) known |= 1u << d; ST_UNLOCK();
@@ -2436,11 +2861,13 @@ static void settle_check(const char *why) {
         rate = read_box_rate();
         idle = !atomic_load(&g_io_running);
         if (idle) request_state();
+        else reports_on();
     }
     pthread_mutex_unlock(&g_mutex);
     if (rate) rate_follow(rate, why);
     if (!idle) return;
-    /* Once the dump has reported every deck, still idle: if the box has lost the routing, put it back. */
+    /* Once the dump has reported every deck, still idle: if the box has lost the routing, put it back. Not if the driver has set
+       the decks itself meanwhile (Serato's put back, the thru after a stop): those are the decks now, and the copy is old. */
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_DUMP_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
         if (!atomic_load(&g_box_present)) return;
         pthread_mutex_lock(&g_mutex);
@@ -2452,12 +2879,11 @@ static void settle_check(const char *why) {
             if ((g_st.thru[d] != 0) != k[d]) lost = true;
         }
         ST_UNLOCK();
-        if (atomic_load(&g_thru_reports) - seen >= SL4_NDECKS && !atomic_load(&g_io_running) && lost) {
+        if (atomic_load(&g_thru_reports) - seen >= SL4_NDECKS && !atomic_load(&g_io_running) && lost && atomic_load(&g_thru_sets) == sets &&
+            set_thru(k))
             LOG("%{public}s: the box had lost the decks' routing: put back (decks 1-4 %{public}s %{public}s "
                 "%{public}s %{public}s)", why, k[0] ? "thru" : "USB", k[1] ? "thru" : "USB",
                 k[2] ? "thru" : "USB", k[3] ? "thru" : "USB");
-            set_thru(k);
-        }
         pthread_mutex_unlock(&g_mutex);
     });
 }
@@ -2473,36 +2899,24 @@ static void connect_box(int attempt) {
     if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
     /* Open it (which reads its rate: the device follows it); unless a stream is already running, set thru. */
     pthread_mutex_lock(&g_mutex);
-    bool resuming = false, routed = false;
-    uint32_t window = 0;
+    bool routed = false;
     if (g_resume_pending && (double)(mach_absolute_time() - g_resume_since) > RESUME_MAX_GAP_S * 1000.0 * ticks_per_ms())
         g_resume_pending = false;   /* back long after the unplug: not the same session */
     /* The routing goes as soon as the box is open, before its status is read (usb_open_hid). */
     bool ok = usb_open_hid(!atomic_load(&g_io_running), &routed);
     if (ok && !atomic_load(&g_io_running)) {
         if (!routed) { set_idle_routing(); g_box_routed = mach_absolute_time(); }   /* thru, or as before the unplug */
-        resuming = g_resume_pending;
-        /* A fallback of its own: one left from an earlier replug (the box unplugged again before the
-           stream restarted) must not put the decks on thru early; on_usb_removed moves the window on too. */
-        if (resuming) window = ++g_resume_window;
+        /* Expecting a client back: if no stream starts meanwhile, thru after all. */
+        if (g_resume_pending) {
+            LOG("Decks routed as before the unplug; waiting %d s for the stream to restart (routed %.0f ms after the box appeared)",
+                RESUME_WAIT_MS / 1000, (double)(g_box_routed - g_box_arrived) / ticks_per_ms());
+            decks_back_after(RESUME_WAIT_MS, "No stream restarted within 5 s of the replug: decks back on thru");
+        }
     }
     pthread_mutex_unlock(&g_mutex);
-    /* Expecting a client back: if no stream has started after RESUME_WAIT_MS, thru after all. */
-    if (resuming) {
-        LOG("Decks routed as before the unplug; waiting %d s for the stream to restart (routed %.0f ms after the box appeared)",
-            RESUME_WAIT_MS / 1000, (double)(g_box_routed - g_box_arrived) / ticks_per_ms());
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESUME_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
-            pthread_mutex_lock(&g_mutex);
-            if (g_resume_pending && g_resume_window == window && !atomic_load(&g_io_running)) {
-                g_resume_pending = false;
-                if (atomic_load(&g_box_present) && usb_ensure_hid()) set_usb_switches(false);
-                LOG("No stream restarted within %d s of the replug: decks back on thru", RESUME_WAIT_MS / 1000);
-            }
-            pthread_mutex_unlock(&g_mutex);
-        });
-    }
     if (ok) {
         if (attempt > 0) LOG("Rane SL 4 opened on attempt %d", attempt + 1);
+        relist_if_hal_stale();   /* the HAL may have set the device up before the box was open, so before g_late_input was known */
         /* Check again once the box has surely finished starting up (see settle_check). */
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
                        ^{ settle_check("After connecting"); });
@@ -2535,6 +2949,8 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
         /* A new connection: its early read is judged afresh. */
         atomic_store(&g_early_state, EARLY_UNKNOWN);
         atomic_store(&g_in_dropouts, 0);
+        atomic_store(&g_in_lost, 0);
+        atomic_store(&g_in_lost_at, 0);
         atomic_store(&g_boot_mode, false);
         atomic_store(&g_box_present, true);
         g_box_arrived = mach_absolute_time();
@@ -2587,13 +3003,12 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
             for (int d = 0; d < SL4_NDECKS; d++) g_resume_thru[d] = g_st.thru[d] ? 1 : 0;
             ST_UNLOCK();
             g_resume_pending = true;
+            g_resume_app = g_app_here;
             g_resume_since = mach_absolute_time();
         }
-        /* Any fallback still waiting belongs to a replug that has just ended: the next replug restores
-           the routing and waits again. */
-        g_resume_window++;
-        g_thru_restore_gen++;   /* a thru restore still waiting is for a box that has gone */
+        g_decks_wait++;   /* a wait under way is for a box that has gone; the next replug waits again */
         usb_close_all();
+        g_decks_set = g_app_here = false;
         /* The device leaves the HAL's list with the box, and a client using it again after a
            replug sends a new StartIO: start counting clients from zero. */
         if (g_io_clients) LOG("%u client(s) were streaming when the box was unplugged", g_io_clients);
@@ -2645,11 +3060,11 @@ static void start_hotplug_monitor(void) {
     CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
 
     /* Notifications for the box arriving and leaving (both delivered on the hot-plug queue). */
-    CFMutableDictionaryRef m1 = IOServiceMatching(kIOUSBDeviceClassName);
+    CFMutableDictionaryRef m1 = IOServiceMatching(kIOUSBHostDeviceClassName);
     CFDictionarySetValue(m1, CFSTR(kUSBVendorID), vn);
     CFDictionarySetValue(m1, CFSTR(kUSBProductID), pn);
     kern_return_t k1 = IOServiceAddMatchingNotification(g_notify_port, kIOFirstMatchNotification, m1, on_usb_added, NULL, &g_added_iter);
-    CFMutableDictionaryRef m2 = IOServiceMatching(kIOUSBDeviceClassName);
+    CFMutableDictionaryRef m2 = IOServiceMatching(kIOUSBHostDeviceClassName);
     CFDictionarySetValue(m2, CFSTR(kUSBVendorID), vn);
     CFDictionarySetValue(m2, CFSTR(kUSBProductID), pn);
     kern_return_t k2 = IOServiceAddMatchingNotification(g_notify_port, kIOTerminatedNotification, m2, on_usb_removed, NULL, &g_removed_iter);
@@ -2692,6 +3107,7 @@ static OSStatus SL4_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerP
     g_log = os_log_create("com.rane.sl4", "HAL");
     g_host = inHost;
     in_safety_load();
+    app_thru_load();
     rate_load();
     in_safety_apply();
     mach_timebase_info(&g_tb);
@@ -2741,13 +3157,13 @@ static OSStatus SL4_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef 
         g_sr = (Float64)action;
         rate_save();
         clk_reset();
-        atomic_fetch_add(&g_zts_seed, 1);   /* new timeline for the HAL */
         /* The next stream start waits out the rest of the pause (rate_gap_wait), unless the restart
            below starts it here. */
         if (!was_streaming)
             atomic_store(&g_rate_gap_until, atomic_load(&g_stream_stopped_at) + (uint64_t)(RATE_GAP_MS * ticks_per_ms()));
         /* Restart the stream at the new rate. */
         if (was_streaming && !usb_open_all()) LOG("Could not restart streaming at %.0f Hz", g_sr);
+        atomic_fetch_add(&g_zts_seed, 1);   /* a new timeline for the HAL: after the restart, which begins it once more */
         LOG("Sample rate changed to %.0f Hz, the box's", g_sr);
     }
     pthread_mutex_unlock(&g_mutex);
@@ -3005,6 +3421,18 @@ static OSStatus vol_set_property(AudioObjectID oid, AudioObjectPropertySelector 
     return 0;
 }
 
+/* The driver's own properties, declared so that the HAL passes them on to clients (SL4Api.framework, sl4panel): one that
+   isn't here gives a client 'who?'. */
+static const AudioServerPlugInCustomPropertyInfo kCustomProps[] = {
+    { kSL4PropHIDCommand, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL4PropStatus,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL4PropUnsolQueue, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL4PropMeters,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL4PropAppDecks,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL4PropInSafety,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+};
+#define CUSTOM_PROPS_N (sizeof kCustomProps / sizeof *kCustomProps)
+
 static Boolean SL4_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr) {
     if (!addr) return false;
     AudioObjectPropertySelector s = addr->mSelector;
@@ -3059,6 +3487,7 @@ static Boolean SL4_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, 
             case kSL4PropStatus:
             case kSL4PropUnsolQueue:
             case kSL4PropMeters:
+            case kSL4PropAppDecks:
             case kSL4PropInSafety:
             case kAudioObjectPropertyCustomPropertyInfoList:
                 return true;
@@ -3095,7 +3524,7 @@ static Boolean SL4_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, 
 static OSStatus SL4_IsPropertySettable(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr, Boolean *outSettable) {
     *outSettable = false;
     if (oid == kObjDevice && (addr->mSelector == kAudioDevicePropertyNominalSampleRate || addr->mSelector == kSL4PropHIDCommand ||
-                              addr->mSelector == kSL4PropInSafety)) {
+                              addr->mSelector == kSL4PropAppDecks || addr->mSelector == kSL4PropInSafety)) {
         *outSettable = true;
     } else if ((oid == kObjStreamIn || oid == kObjStreamOut) &&
                (addr->mSelector == kAudioStreamPropertyVirtualFormat || addr->mSelector == kAudioStreamPropertyPhysicalFormat)) {
@@ -3214,8 +3643,9 @@ static OSStatus SL4_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObjec
             case kSL4PropStatus:
             case kSL4PropUnsolQueue:
             case kSL4PropMeters: *outSize = sizeof(CFDataRef); return 0;
+            case kSL4PropAppDecks:
             case kSL4PropInSafety: *outSize = sizeof(CFNumberRef); return 0;
-            case kAudioObjectPropertyCustomPropertyInfoList: *outSize = 5 * sizeof(AudioServerPlugInCustomPropertyInfo); return 0;
+            case kAudioObjectPropertyCustomPropertyInfoList: *outSize = sizeof kCustomProps; return 0;
         }
     }
     /* The input and output streams */
@@ -3302,6 +3732,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertySafetyOffset:
                 *(UInt32*)outData = (sc == kAudioObjectPropertyScopeInput) ? in_safety_frames() : out_safety_frames();
+                if (sc == kAudioObjectPropertyScopeInput) atomic_store(&g_hal_safety_us, atomic_load(&g_in_safety_us));
                 *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyIsHidden: *(UInt32*)outData = 0; *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyZeroTimeStampPeriod: *(UInt32*)outData = ZTS_PERIOD_FRAMES; *outSize = sizeof(UInt32); return 0;
@@ -3371,18 +3802,9 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             }
             case kAudioObjectPropertyCustomPropertyInfoList: {
-                /* Declares the custom properties so the HAL marshals them to clients
-                   (SL4Api.framework, sl4panel). Without this, clients get 'who?'. */
-                static const AudioServerPlugInCustomPropertyInfo all[5] = {
-                    { kSL4PropHIDCommand, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSL4PropStatus,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSL4PropUnsolQueue, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSL4PropMeters,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSL4PropInSafety,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                };
                 UInt32 n = inSize / sizeof(AudioServerPlugInCustomPropertyInfo);
-                if (n > 5) n = 5;
-                memcpy(outData, all, n * sizeof(AudioServerPlugInCustomPropertyInfo));
+                if (n > CUSTOM_PROPS_N) n = CUSTOM_PROPS_N;
+                memcpy(outData, kCustomProps, n * sizeof(AudioServerPlugInCustomPropertyInfo));
                 *outSize = n * sizeof(AudioServerPlugInCustomPropertyInfo);
                 return 0;
             }
@@ -3418,6 +3840,9 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.early_read = atomic_load(&g_early_state);
                 g_st.hub_depth = atomic_load(&g_hub_depth);
                 g_st.in_dropouts = atomic_load(&g_in_dropouts);
+                g_st.in_lost = atomic_load(&g_in_lost);
+                g_st.in_lost_at = (uint64_t)atomic_load(&g_in_lost_at);
+                g_st.in_safety_auto_us = (uint32_t)in_safety_auto();
                 SL4StatusPacket copy = g_st;
                 ST_UNLOCK();
                 pthread_mutex_unlock(&g_mutex);
@@ -3425,9 +3850,18 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *outSize = sizeof(CFDataRef);
                 return 0;
             }
+            case kSL4PropAppDecks: {
+                /* 1 from Serato's asking until its decks go on thru. */
+                pthread_mutex_lock(&g_mutex);
+                int live = g_app_here;
+                pthread_mutex_unlock(&g_mutex);
+                *(CFNumberRef*)outData = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &live);
+                *outSize = sizeof(CFNumberRef);
+                return 0;
+            }
             case kSL4PropInSafety: {
                 /* The input safety offset setting, in us (the status says what the HAL is using). */
-                int us = atomic_load(&g_in_safety_set_us);
+                int us = in_safety_setting();
                 *(CFNumberRef*)outData = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &us);
                 *outSize = sizeof(CFNumberRef);
                 return 0;
@@ -3564,6 +3998,43 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
             atomic_store(&dbg_no_early, c[5] != 0);
             DBG_LOG("DBG early capture read %{public}s", c[5] ? "off" : "on");
             return 0;
+        case SL4_CMD_DBG_OLDCLOCK:
+            /* For the box that is open, unless it is streaming, and for each one opened after it. */
+            atomic_store(&dbg_old_clock, c[5] != 0);
+            pthread_mutex_lock(&g_mutex);
+            if (g_dev && !atomic_load(&g_io_running))
+                g_has_microframes = !c[5] && [g_dev respondsToSelector:@selector(currentMicroframeWithTime:error:)];
+            pthread_mutex_unlock(&g_mutex);
+            DBG_LOG("DBG USB clock from %{public}s", g_has_microframes ? "microframes" : "frame numbers");
+            return 0;
+        case SL4_CMD_DBG_RESERVE:
+            atomic_store(&dbg_reserve, (int8_t)c[5]);
+            DBG_LOG("DBG playback reserve %+d samples beside the driver's own %d, from the next stream", (int8_t)c[5], DP_RESERVE);
+            return 0;
+        case SL4_CMD_DBG_OTHER: {
+            bool there = c[5] != 0;
+            if (atomic_exchange(&dbg_other, there) == there || !g_q) return 0;
+            DBG_LOG("DBG a pretend computer on the other USB port: %{public}s", there ? "plugged in" : "gone");
+            dispatch_async(g_q, ^{   /* where the box's own reports are handled */
+                ST_LOCK();
+                uint8_t port = g_st.port_a == 2 ? 0 : 1;   /* the other port's index */
+                g_st.port_b = there ? port + 1 : 0;
+                ST_UNLOCK();
+                uint8_t b[HID_REPORT_LEN] = { there ? SL4_REPORT_OTHER_CAME : SL4_REPORT_OTHER_GONE, 0x1C, 0xC5, 0x00, 0x0F, port };
+                unsol_push(b);
+                if (!there) other_computer_gone();
+            });
+            return 0;
+        }
+        case SL4_CMD_DBG_PACKET: {
+            if (!atomic_load(&dbg_other) || !g_q) return kAudioHardwareIllegalOperationError;
+            uint8_t p[HID_REPORT_LEN] = { SL4_REPORT_BRIDGE, 0x1C, 0xC5, 0x00, 0x0F };
+            memcpy(p + 5, c + 5, (size_t)(len > HID_REPORT_LEN ? HID_REPORT_LEN : len) - 5);
+            NSData *d = [NSData dataWithBytes:p length:sizeof p];
+            DBG_LOG("DBG bridge packet from the pretend computer: %{public}.*P", 8, p + 5);
+            dispatch_async(g_q, ^{ unsol_push(d.bytes); });
+            return 0;
+        }
     }
     return kAudioHardwareIllegalOperationError;
 }
@@ -3581,11 +4052,17 @@ static OSStatus SL4_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
         if (!n || CFGetTypeID(n) != CFNumberGetTypeID() || !CFNumberGetValue(n, kCFNumberIntType, &us) ||
             us < IN_SAFETY_MIN_US || us > IN_SAFETY_MAX_US) return kAudioHardwareIllegalOperationError;
         if (atomic_load(&g_io_running)) return kAudioHardwareIllegalOperationError;
-        atomic_store(&g_in_safety_set_us, us);
+        atomic_store(&g_in_safety_set_us, us == in_safety_auto() ? 0 : us);   /* what the driver would choose: leave it to it */
         atomic_store(&g_early_state, EARLY_UNKNOWN);
         in_safety_save();
         LOG("Input safety offset setting: %.1f ms", us / 1000.0);
         relist_if_safety_changed();
+        return 0;
+    }
+    /* 'sl4d': Serato asks for its decks back. The value says nothing more. */
+    if (oid == kObjDevice && addr->mSelector == kSL4PropAppDecks) {
+        if (inSize != sizeof(CFNumberRef) || !inData) return kAudioHardwareBadPropertySizeError;
+        app_decks();
         return 0;
     }
     /* 'sl4h': a client's HID command for the box (a CFData report); its reply is kept for the
@@ -3690,18 +4167,11 @@ static OSStatus SL4_StopIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UInt
 }
 
 /* The latest period boundary on the timeline (see g_clk_*) at or before now, and its host time.
-   Every answer lies on the same line, so the HAL never sees a timestamp out of line. */
+   A boundary has one host time, whenever it is asked for (clk_zero). */
 static OSStatus SL4_GetZeroTimeStamp(AudioServerPlugInDriverRef d, AudioObjectID oid, UInt32 cid, Float64 *outSampleTime, UInt64 *outHostTime, UInt64 *outSeed) {
-    /* The timeline position now. */
-    uint64_t h; double s, tpf;
-    clk_get(&h, &s, &tpf);
-    double pos = s + ((double)mach_absolute_time() - (double)h) / tpf;
-    double period = pos > 0 ? floor(pos / ZTS_PERIOD_FRAMES) * ZTS_PERIOD_FRAMES : 0;   /* latest period boundary */
-
-    /* That boundary, its host time on the line, and the seed (changed when the timeline restarts). */
-    *outSampleTime = period;
-    *outHostTime   = (uint64_t)((double)h + (period - s) * tpf);
-    *outSeed       = atomic_load(&g_zts_seed);
+    /* The boundary, and the seed (changed when the timeline restarts). */
+    clk_zero(outSampleTime, outHostTime);
+    *outSeed = atomic_load(&g_zts_seed);
     return 0;
 }
 
@@ -3728,12 +4198,14 @@ static OSStatus SL4_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID oi
         uint64_t done_head = atomic_load_explicit(&g_cap_head, memory_order_acquire);
         uint64_t early_head = atomic_load_explicit(&g_cap_early_head, memory_order_acquire);
         uint64_t head = early_head > done_head ? early_head : done_head;
-        /* After the first capture: count what ReadInput asked for, and the cycles it had to fill with
-           silence because the frames weren't captured in time. */
+        /* After the first capture: count what ReadInput asked for, and, once capture has caught up with it, the cycles it
+           had to fill with silence because the frames weren't captured in time. */
         if (done_head) {
             if (SL4_DEBUG || !atomic_load_explicit(&g_er_judged, memory_order_relaxed))
                 atomic_fetch_add_explicit(&g_rd_frames, frames, memory_order_relaxed);
-            if (pos + frames > head) atomic_fetch_add_explicit(&g_in_dropouts, 1, memory_order_relaxed);
+            if (pos + frames <= head) atomic_store_explicit(&g_rd_served, true, memory_order_relaxed);
+            else if (atomic_load_explicit(&g_rd_served, memory_order_relaxed))
+                atomic_fetch_add_explicit(&g_in_dropouts, 1, memory_order_relaxed);
         }
 #if SL4_DEBUG
         if (done_head) {   /* how much the early read gave, and the margin */

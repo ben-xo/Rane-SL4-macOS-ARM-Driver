@@ -26,7 +26,8 @@ typedef struct {
     uint32_t debug_build;    /* 1 = this driver was built with SL4_DEBUG (make plugin DEBUG=1) */
     /* Input health (see "Early read" and the input safety offset) */
     uint32_t in_safety_us;          /* the input safety offset the HAL is using, in us */
-    uint32_t early_read;            /* 0 = not judged yet on this connection, 1 = working, 2 = not working */
+    uint32_t early_read;            /* 0 = not judged yet on this connection, 1 = working, 2 = not working,
+                                       3 = not possible on this Mac's USB controller (the driver chose the input offset for it) */
     uint32_t hub_depth;             /* USB hubs between the box and the Mac: 0 = connected directly */
     uint64_t in_dropouts;           /* IO cycles in which input wasn't captured in time, since the device was
                                        set up (the box connected, or the input safety offset changed) */
@@ -36,6 +37,12 @@ typedef struct {
     uint32_t box_rate;              /* the box's sample rate (0x4A, 0x4B): 48000 or 96000, 0 = not known */
     uint8_t  note60;                /* the box's note 0x60 (its input P0.20): 1 = on, 0 = off, 0xFF = not known */
     uint8_t  reserved[3];
+    /* After those, so that older clients read the packet as before */
+    uint32_t in_lost;               /* times the Mac missed the box's input in mid-stream (a gap the driver filled
+                                       with silence: "ms not captured"), since the box connected */
+    uint64_t in_lost_at;            /* when it last did, in seconds since 1970; 0 = never */
+    uint32_t in_safety_auto_us;     /* the input safety offset the driver chooses with no setting, for this box's USB
+                                       controller, in us; 0 from a driver too old to say */
 } SL4StatusPacket;
 
 #endif

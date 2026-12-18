@@ -31,6 +31,8 @@ sudo rm -rf "/Applications/SL 4 Control Panel.app"
 sudo rm -rf "/Library/PreferencePanes/SL 4 Audio Control Panel.prefPane"   # installed by earlier versions
 sudo rm -rf "/Library/Extensions/SL4.10.9.kext"
 sudo rm -f "/usr/local/bin/sl4panel" "/usr/local/bin/sl4dump" "/usr/local/bin/sl4flash"
+# macOS's record that the package is installed, so nothing that asks macOS still finds it there.
+sudo pkgutil --forget com.pepelee.ranesl4.driver >/dev/null 2>&1 || true
 sudo launchctl kickstart -kp system/com.apple.audio.coreaudiod >/dev/null 2>&1 || sudo killall coreaudiod >/dev/null 2>&1 || true
 # AirPlayXPCHelper with it: one that was running before can loop re-registering with the new coreaudiod, keeping
 # coreaudiod busy and every app that uses audio slow. launchd starts it again; it ignores SIGTERM.

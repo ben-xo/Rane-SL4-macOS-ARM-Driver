@@ -39,7 +39,8 @@ make package STRICT=1   # build/RaneSL4-macOS-Universal.pkg and build/Rane-SL4-I
 For a test package with its own numeric version, pass it without changing `VERSION` (for example,
 `make package VERSION=1.4.3`). The package, driver, tools, control panel and test kit all receive that version.
 
-`build-pkg.sh` builds everything from source (the release driver, no debug code), fills the version into
+`make package` first runs `make hosttests`, every test that needs no box (the driver's code on stand-ins, the panels, the kit, the
+flasher's arguments), and stops at the first that fails. `build-pkg.sh` then builds everything from source (the release driver, no debug code), fills the version into
 the installer's pages, and draws the installer's background. On macOS 27, `pkgbuild` prints "write: Permission
 denied" four times on every build, even for a one-file payload; it exits 0 and the package checks out, so the
 lines are harmless. `make package` then runs
@@ -140,8 +141,8 @@ Check that what GitHub serves is what was committed:
     gh release download vX.Y.Z -R pepeleedj/Rane-SL4-macOS-ARM-Driver -D $D/check
     (cd $D/check && shasum -a 256 *)        # the same two lines as the notes'
 
-The README's download links point at the committed installers on `main` (`raw/main/<file>`), so they serve
-the new release as soon as its PR is merged; the file names must stay the same.
+The README's download links use `releases/latest/download/<file>`, so they serve the new release as soon as
+it is published; the file names must stay the same.
 
 ## 6. Install it
 

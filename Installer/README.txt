@@ -25,9 +25,9 @@ macOS 12 to 14: right-click the command -> Open, then Open.
 WHICH ONE DO I RUN?
 -------------------
 - Install.command installs the driver; Uninstall.command removes it.
-- Test-Kit.command: to help test the driver with your SL4. Guided,
-  about 80 s: automatic checks, a quiet tone and a few short
-  questions. It writes a zip on your Desktop that already holds the
+- Test-Kit.command: to help test the driver with your SL4. Guided:
+  automatic checks, a quiet tone and a few short questions; not yet
+  timed on this model. It writes a zip on your Desktop that already holds the
   diagnostic: attach the zip to the "SL 4 test report" form on GitHub.
 - Diagnostic-Capture.command. For when something's wrong: no questions,
   one text file on your Desktop to attach to a Bug report. It works before
@@ -54,7 +54,8 @@ GitHub issues: https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues
 - Architecture: a user-space CoreAudio driver (a HAL plug-in on IOUSBHost)
   plus a native SL4Api.framework bridge. It uses NO active kernel
   extensions (.kext), so it does NOT need the Mac's security lowered (SIP /
-  Reduced Security). No restart needed.
+  Reduced Security). No restart needed, except on an Intel Mac that had
+  Rane's original driver loaded.
 - If Rane's original driver is installed, the installer removes it: this
   driver replaces it. It removes its kext, the "SL 4 Audio Control Panel"
   pane and the SL4SettingsService service.
@@ -97,8 +98,9 @@ GitHub issues: https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues
 
 3. HOW TO INSTALL IT ON ANY MAC
 -------------------------------
-There are two ways to install it, and both install exactly the same. No
-restart needed.
+There are two ways to install it, and both install exactly the same.
+No restart needed, except on an Intel Mac that had Rane's original
+driver loaded.
 
 OPTION A (recommended, and quicker):
 1. Double-click "Install.command". The first time, macOS blocks it,
@@ -175,7 +177,7 @@ yours. Never test before a gig.
    master, booth and headphone levels low.
 2. Double-click "Test-Kit.command". It checks the driver by itself, then
    asks a few short questions. Press Return without typing anything to
-   skip a question. It takes about 80 s.
+   skip a question. How long it takes is not yet timed on this model.
 3. At the end, a zip of results appears on your Desktop, and a Finder
    window opens with it selected. Open a new issue with the "SL 4 test
    report" form, attach the zip, and send it:

@@ -74,7 +74,9 @@ unchanged except where listed here. Read `docs/SL2-AUDIO-ENGINE.md` §1–§8 th
 ### 1. Timeline clock (`clk_*`)
 
 As the SL 2's. The box's packets carry 5–7 frames per microframe at 48 kHz and 11–13 at 96 kHz (Rane's kext
-accepts exactly those); the clock tracks the box's real count from capture either way.
+accepts exactly those); the clock tracks the box's real count from capture either way. Its USB frame reference comes from
+`currentMicroframeWithTime:`, or, on macOS 12 to 15, which don't have it, from when `frameNumberWithTime:`'s number changes
+(entry 20).
 
 ### 2. Capture
 
@@ -93,6 +95,12 @@ latency is unchanged. Throughout a stream, a packet that isn't whole frames with
 (or 12) is treated as errored and filled with silence at the nominal size (`cap_bytes_live`), the window
 Rane's kext keeps to (5–7 or 11–13 frames); the early reader leaves such a packet to the completion. Entry
 9 below.
+
+**On a USB 2 (EHCI) controller the driver chooses a 6 ms input safety offset by itself, with the early read off**
+(`g_late_input`), as the SL 2's does. Only older Macs have one; every other Mac keeps 1.5 ms. It is decided when the box is
+opened, before the device is listed, so no app sees it change; a setting somebody chose comes first. The 6 ms was measured
+with the SL 2, on a 2010 MacBook Air with macOS 12.7.6 (`docs/SL2-AUDIO-ENGINE.md` there); with an SL 4 on such a Mac, not
+yet.
 
 ### 3. Playback: deep schedule with late writes (`dp_*`)
 
@@ -153,22 +161,42 @@ As the SL 2's, with:
   (`F0 17 04 F7`: the four decks' thru and note `0x60`), and the rate (`0x4A`).
 - **The settle check** (2 s after connecting, 4 s after a wake): with nothing streaming, the decks'
   routing from a state dump is put back if the box lost it (the box itself forces every deck to thru
-  while its input P0.20 is high and no USB port is active); the rate as above.
+  while its input P0.20 is high and no USB port is active); the rate as above; and the box's reports switched on
+  again (`0x36`), streaming or not, in case the first try at connect was lost.
 - **The routing across a replug mid-stream** is kept for all four decks, as on the SL 2 (entry 53 there).
-- **Thru at stream stop** waits 1 s (`STOP_WAIT_MS`), and a stream starting within it cancels it, as a
-  replug mid-stream waits 5 s for the stream to restart (`RESUME_WAIT_MS`): entry 12.
+- **The decks' thru is set at two moments only** (`g_decks_set`), as on the SL 2. The first stream to start takes the
+  decks off thru: to USB audio or, for Serato, to how it left them (entry 25). 1 s after the last one stops
+  (`STOP_WAIT_MS`) they go back on thru. Nothing in between changes them: a second client, one of two stopping, a stop
+  shorter than that second, a rate change or a replug (which waits 5 s for the stream to restart, `RESUME_WAIT_MS`:
+  entry 12). What the DJ or an app sets meanwhile stays. Neither moment sends anything with a computer on each port.
 - **Two computers**: each of the box's USB ports is a separate USB device, both `1CC5:000F` with the same
   serial. The driver opens the first one it finds; a Mac connected to both ports gets one SL 4 device.
   The other computer's coming and going reaches clients as `0x46`/`0x49` reports and updates `port_b`
   in the status.
+- **The rule for thru, settled (2026-12-17).** With a computer on each port, the driver never touches the decks: the
+  box has one set of thru switches for both. The rule for two computers is the same for every app,
+  Serato too. With one computer, the first stream takes the decks from thru to USB audio (for Serato, to how it left
+  them: entry 25), and the last one off puts them back after a delay. In between, each deck is set by hand, and stays
+  so across a brief interruption. When the other computer leaves
+  with nothing streaming here, that was the last one off, so the decks go on thru, 6 s later.
+- **A changeover between two DJs** is done in Serato DJ Pro 2.5.5, not by the driver. Rane's steps (the SL 4 owner's
+  manual for Serato DJ, page 10, "Two Computer Connection" and "DJ Changeover",
+  <https://www.ranecommercial.com/legacy/pdf/sl4_manual_dj.pdf>): the second computer is plugged in, the first DJ gives
+  up a deck's USB source, the second takes it and mixes in, and the first computer is unplugged. A source can be used
+  on one computer at a time. The two copies of Serato tell each other by bridge packets (`docs/SL4-COMMANDS.md`, "Bridge
+  packets") [read], which the driver and SL4Api pass on in both directions [read]. The rule above fits each step, as
+  none of them needs the driver to switch a deck. Never tried with two computers.
 
-### 7. The HID path for clients (`sl4h`, `sl4s`, `sl4q`, `sl4m`, `sl4i`)
+### 7. The HID path for clients (`sl4h`, `sl4s`, `sl4q`, `sl4m`, `sl4i`, `sl4d`)
 
 As the SL 2's: `'sl4h'` passes any command to the box and gives the reply back to the process that sent
 it (refusals `0xFF`, `0xFE` and `0xFD` included); `'sl4q'` gives every client process the box's
 unsolicited reports (`0x40`, `0x43`, `0x46`, `0x49`, `0x4B`), unchanged; `'sl4s'` is `SL4StatusPacket`
-(`plugin/SL4Status.h`: the SL 2's layout, then the box's rate and note `0x60`); `'sl4m'` is 20 peak
-levels (inputs 1–10, outputs 1–10). The driver adds no reports of its own (c.f. the SL 2's `0x4F` rate
+(`plugin/SL4Status.h`: the SL 2's layout, then the box's rate and note `0x60`, then the input lost and the input safety
+offset the driver would choose); `'sl4m'` is 20 peak levels (inputs 1–10, outputs 1–10). `'sl4d'` is written by SL4Api
+inside Serato DJ Pro 2.5.5, before Serato asks the box about its decks: a write puts the decks back as Serato left them,
+unless they are in use or a computer is on the other port (`app_decks`, entry 25). A read gives 1 from that write until
+the decks go on thru again, else 0. The driver adds no reports of its own (c.f. the SL 2's `0x4F` rate
 event: the SL 4's own `0x4B` serves).
 
 ### 8. SL4Api (`tools/SL4Api.m`)
@@ -252,7 +280,8 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      (`devprobe`'s "Latency (out)") plus 32 frames plus 0.6 ms.
    - Found with `rtlat` in the first hardware session. Commit `5ba8099`.
 8. *Withdrawn before release:* leaving the decks' routing to the clients while a computer is on the box's
-   other USB port came out of 1.4.0 untested; "Still open" item 2 says what it needs.
+   other USB port came out of 1.4.0 untested; "Still open" item 2 says what it needs. Only the code was withdrawn:
+   the rule stands (§6, "The rule for thru").
 9. **Every stream began with the end of the previous stream's audio, and about 1 in 20 with its input
    and output 5–14 frames apart for 2 s.**
    - Cause: selecting capture's alternate setting 1 makes the box's FX2 reset its endpoint and commit
@@ -315,7 +344,9 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      - A box that has just powered up passes thru until the host routes it [measured: the THRU lamps
        flash on at a replug; read: the box forces thru while its input P0.20 is high and no USB port is
        active]. The driver routed it only after its status queries: 72 ms after it appeared, or 272 ms
-       when the first open was refused [measured].
+       when the first open was refused [measured]. macOS refused it at 5 of 36 replugs and 1 of 39 other
+       connects, and the second try always worked [measured: one box, the driver logs kept from 2026-12-03 to
+       2026-12-17]; what holds the box isn't known.
    - Fix: thru at a stop waits 1 s (`STOP_WAIT_MS`, `thru_restore_later`), and a stream starting or an
      unplug cancels it. At connect the routing goes as soon as the HID pipes are open, before the status
      queries (`usb_open_hid`). The time before the box enumerates can't be shortened from the Mac.
@@ -416,20 +447,32 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
      completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
    - Commit `18da0a5`.
-17. **The audio slips by one sample while another Rane box is being stress-tested on the same Mac.** Open: the cause.
-   Seen on the SL 2, not on the SL 4.
-   - Symptom: seen on the SL 2, on a debug build at 48 kHz, with an SL 3 and an SL 4 being tested on the same Mac:
-     hwtest's 30 s glitch test had 1 glitch, and `dptest.sh` failed straight after it. Both passed when they ran again
-     with the other boxes idle (the SL 2's `docs/SL2-AUDIO-ENGINE.md`, bug catalogue entry 87). The SL 4's own glitch tests in
-     that run passed [measured: `validate-20261216-092355`].
-   - What brings it on: the SL 4's stress test (`tools/latency/stopstress.sh`: streams started and stopped, each with a
-     20 ms stall of its own USB queue). Of the SL 2's 30 s glitch tests at 48 kHz, 8 of 10 beside it had one glitch,
-     and 0 of 10 without it, turn about. Each came 1 to 4 s into the SL 2's stream, though the stress test ran
-     throughout. USB reported no failed playback packet on the SL 2, and the SL 4's driver logged nothing unusual at
-     those moments [measured: `glitch-pairs-20261216-170421`].
+17. **The audio slips by one sample while another Rane box streams on the same USB bus.** Open: the cause. Seen on the
+   SL 2, not on the SL 4.
+   - Symptom: on the SL 2, hwtest's 30 s glitch test at 48 kHz had 1 glitch, and `dptest.sh` failed straight after it,
+     with an SL 3 and an SL 4 being tested on the same Mac. Both passed when they ran again with the other boxes idle (the
+     SL 2's `docs/SL2-AUDIO-ENGINE.md`, bug catalogue entry 87). The SL 4's own glitch tests in that run passed
+     [measured: `validate-20261216-092355`], and again beside both boxes' tests on 2026-12-17 [measured:
+     `validate-20261217-083351`].
+   - What brings it on: a second box streaming, on the same USB bus, with the SL 2 at 48 kHz. An SL 4 that only streams does
+     it as often as one in its stress test (`tools/latency/stopstress.sh`). Streams of the SL 2 with a glitch, of 15 each
+     [measured: `glitch-conditions-20261217-091622`]:
+
+     | Beside the SL 2 | SL 2 at | With a glitch |
+     |---|---|---|
+     | Nothing, before and after the rest | 48 kHz | 0 of 15, 0 of 15 |
+     | The SL 4's stress test | 48 kHz | 10 of 15 |
+     | The SL 4 streaming without a break | 48 kHz | 10 of 15 |
+     | The SL 3's stress test | 48 kHz | 1 of 15 |
+     | The SL 4's stress test | 44.1 kHz | 0 of 15 |
+     | The SL 4's stress test, the SL 2 on another USB bus of the Mac | 48 kHz | 0 of 15 |
+     | The SL 4's stress test, the SL 2 on its released driver, 1.4.6 | 48 kHz | 11 of 15 |
+
+   - USB reported no failed playback packet on the SL 4 in any of its streams there, and its driver logged nothing unusual
+     [measured: the same run].
    - What it is: the sound carries on at the same level, exactly one sample later [measured: the same entry].
-   - Cause: not known; the SL 2's entry gives a candidate. Whether another box's streams do the same to the SL 4
-     hasn't been tested.
+   - Cause: not known. Whether another box's streams can do the same to the SL 4 isn't known either: its tests beside
+     the others passed, but it hasn't had a run like the SL 2's.
    - Diagnostics, debug builds only, no change to behaviour (the SL 2's): the playback completion counts the packets
      whose status isn't success (`dbg_dp_count`), which nothing in the driver looked at. The result line at stream stop
      ends "playback packets failed on USB N of M", and the first 8 in a stream are logged with their status and time.
@@ -437,6 +480,169 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      acknowledged.
    - Test: `make plugin` before and after gives the same file, byte for byte. On an SL 4, 280 streams of the stress
      test counted 0 failed of 2,832,576 packets [measured: the same run].
+   - Since: the SL 2's cause was its playback running dry by one sample, and two samples more in reserve cured it beside
+     an SL 4 (13 streams of 15 slipped with none, 0 of 30 with two; its entry 87). The SL 4 keeps the same two (`DP_RESERVE`):
+     its playback is balanced the same way, and its endpoint holds two packets of up to 25 frames, so there is room. Each
+     sample plays 0.02 ms later at 48 kHz, and the latency reported includes them. `sl4dbg reserve <n>` *(hook)* sets more or
+     fewer. Test: `make faulttest` checks the first packets and the latency reported. On an SL 4 beside another box: not
+     yet run.
+
+18. **A note from the box that the driver doesn't know left no trace.**
+    - Symptom: none seen, which is the fault. Firmware 1.02 sends only the five notes the driver knows [read], but one
+      from other firmware, or from a fault, would have gone unnoticed.
+    - Cause: `hid_read` logged a report of an unknown type (from 1.4.2), but passed over an unknown note in a `0x40`
+      report, a type it does know.
+    - Fix: each such note is logged once a connection, in every build. Clients still get every note. The code runs only
+      when the box sends a report, so the audio path is as it was: in the release build only `hid_read`'s completion
+      and `usb_open_hid` have different instructions [measured: both slices' disassembly, before and after].
+    - Test: `make reporttest` (`tools/test-reports.m`, the driver's own source on a stand-in for the box). hwtest's "no
+      unknown reports from the box" fails on any since the driver started. Not run on a box.
+
+19. **With a computer on each USB port, the driver switched decks the other one was playing through.**
+    - Symptom: not seen: nobody has tried two computers. On a pretend box, this Mac being plugged in, or its last stream
+      stopping, put every deck on thru, and its first stream took every deck off it.
+    - Cause: the driver switches the decks by itself at a connection, a stream's start, after the last stop, after a replug
+      and in the settle check. The box has one set of thru switches for both ports.
+    - Fix: every change the driver makes by itself goes through `set_thru`, which first asks the box who is there
+      (`0x45`). With a computer on each port, or no answer after three tries, it sends nothing. An app's own commands go
+      through as before. If the box didn't answer at a connection, the settle check tries again, with a stream
+      running too. After a replug the box has just powered up and kept nothing, so a silence then doesn't count as a computer
+      on the other port for the replug's decks: they stay owed for the stream's restart and the check (`g_owed_thru`).
+    - The other computer leaving (`0x46`) with nothing streaming here leaves nobody to put the decks on thru, so the driver
+      does, after the wait a replug gets and then the one after a stop (`other_computer_gone`).
+    - It replaces the code withdrawn before 1.4.0 (entry 8), which went by a status learned from reports.
+    - Test: `make thrutest` (`tools/test-thru.m`, the driver's own source on a pretend box with two ports). Not run with
+      two computers.
+
+20. **On macOS 12 to 15 no stream started.**
+    - Symptom: seen with the SL 2 (its entry 89, on macOS 12.7.6): the box opened, and the first app to play or record
+      through it got nothing. The log, under CoreFoundation: "-[IOUSBHostDevice currentMicroframeWithTime:error:]:
+      unrecognized selector". Every release since 1.3.0 has it, as this driver's USB clock came from the same call.
+    - Cause: Apple's headers for macOS 12.3, 13.3, 14.5 and 15.5 don't have that call, and the newer ones don't say which
+      macOS it is for, so the compiler gives no warning.
+    - Fix: the SL 2's. The driver asks whether the call is there. Where it isn't, `frameNumberWithTime:` gives the 1 ms
+      frame's number and the time of the call, anywhere in the frame, so the driver asks until the number changes, which is
+      the frame's start (`fn_edge`). Everything that uses the clock is as it was, and so is the latency it reports.
+    - Test: `make faulttest` measures the clock against a stand-in's own frames. `sl4dbg oldclock 1` *(hook)* uses it on any
+      macOS, and the log at the stream's stop says how far it was from `currentMicroframeWithTime:`. With an SL 4: not yet run.
+
+21. **An exception from a USB call left the driver locked.**
+    - Symptom: seen with the SL 2 (its entry 90), after entry 20's exception: the driver answered nothing, an unplug went
+      unnoticed, and its panel hung, until the audio system was restarted.
+    - Cause: the exception left `StartIO` with `g_mutex` locked, and every other way into the driver waits for it.
+    - Fix: the SL 2's. Every USB call made under `g_mutex` is in `usb_open_hid`, `usb_open_all`, `usb_stop_streaming`,
+      `usb_close_all` or `hid_cmd`, and an exception ends there (`usb_guard`): it is logged and the caller gets an error. In
+      the first four the box is closed, and the next use opens it again; in `hid_cmd` only that command fails. The driver is built with `-fobjc-arc-exceptions`, so the interrupted
+      function's interfaces are released too.
+    - Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a connect, a rate
+      change and a command; the locks are free afterwards and the next stream starts.
+
+22. **On Intel Macs the driver couldn't open the box.**
+    - Symptom: seen with the SL 2 (its entry 91): "Failed to open IOUSBHostDevice", 0xE00002C7, at every connect. This driver
+      looked for the box the same way.
+    - Cause: the box was looked for as an `IOUSBDevice`. On Apple silicon one registry entry answers to that name and to
+      `IOUSBHostDevice`; on Intel they are two objects, and IOUSBHost opens only the second.
+    - Fix: the SL 2's. The driver, `sl4flash`, `sl4panel` and SL4Api all look for `IOUSBHostDevice`, and the driver opens only
+      `IOUSBHostInterface` children. `scan_attached` too: while it asked for the older entry, it could count a box that had
+      just gone. The diagnostic lists what each name gives.
+    - Test: the SL 2's tester confirmed that a build with the driver's part opens the SL 2 on macOS 12.7.6. On an SL 4 and an
+      Intel Mac: not yet run.
+
+23. **On macOS 12 the audio would be full of gaps: an IO cycle skipped about every 46 ms.**
+    - Symptom: seen with the SL 2 (its entry 92), on macOS 12.7.6 once a stream could start (entry 20): about 600 glitches in
+      an 8 s test. This driver's timeline is the same.
+    - Cause: `GetZeroTimeStamp` worked the latest period boundary's host time out again at each call, from the line as it was
+      by then. `clk_track` corrects the line's rate as capture runs, so the same boundary came back some microseconds off, and
+      macOS 12's HAL then skipped an IO cycle.
+    - Fix: the SL 2's. A boundary once given keeps its host time (`clk_zero`, `g_zts_*`); the next one is on the corrected
+      line. The line and its corrections are unchanged. A correction reaches the HAL at the next boundary: 16384 frames,
+      0.34 s at 48 kHz and 0.17 s at 96 kHz.
+    - Test: `make faulttest` asks while the rate is being corrected: each boundary has one host time. It fails on the code
+      before. Not yet run with an SL 4.
+
+24. **After long USB stalls close together, playback could stay silent.**
+    - Symptom: seen with the SL 2 (its entry 93), on macOS 12.7.6: during stalls of 10 to 200 ms, playback stopped for 33 s
+      while the stream went on, every sample from the apps counted late. This driver's playback schedule is the same.
+    - Cause: a stall that runs the 128 ms schedule dry restarts it (`dp_anchor`), and capture restarts too (`cap_submit`). If
+      capture's first frame is the schedule's first or later, its completion brings the silence filled in for the whole gap,
+      and `dp_track_capture` counted all of it as captured since the restart. So `dp_packet_frames` sent extra samples to
+      catch up on audio the box had never been short of, and every write came too late.
+    - Fix: the SL 2's. Of the filled frames, only those from the restart on count.
+    - Not specific to macOS 12: the code is the same everywhere, and in every release since 1.3.0. The SL 2 hasn't seen it
+      on macOS 26 or 27.
+    - Test: `make faulttest`, on the driver's own code: after a 124 ms gap at 48 kHz, sent and captured stay within 18
+      samples; without the fix they end 11,523 apart. With an SL 4: not yet run.
+
+25. **Serato DJ Pro 2.5.5 opened every deck on INT, however it had been left.**
+    - Symptom: a deck left on THRU opened on INT or REL; one left on INT opened as it was [measured: 16 openings, four ways of
+      leaving four decks, 2026-12-17]. With the SL 2 each deck opened as the opposite (its entry 94).
+    - Cause: Serato counts on the box to keep each deck's thru, as Rane's driver leaves it alone. This driver puts the decks
+      on thru when nothing streams and on USB audio when a stream starts. Serato asks about the decks about 100 ms before its
+      stream starts, and with the SL 4 asks again 135 to 215 ms after it [measured: SL4Api's trace]. By then every deck was
+      off thru, and that answer is the one it goes by.
+    - Fix: the SL 2's. SL4Api, inside Serato, first asks the driver for the decks as Serato left them (`kSL4PropAppDecks`,
+      `ask_for_decks`). The driver puts them back (`app_decks`), leaves them alone when the stream starts, and notes them
+      when it stops, in the plug-in's storage, so over a restart of the Mac too (`app_thru_note`). They go on thru after
+      that, as for any app, or if no stream starts within 5 s. SL4Api knows Serato by its identifier,
+      `com.serato.seratodj`, so a control panel asking the same leaves the turntables on thru. With another app streaming
+      already, the decks are in use and stay as they are. With a computer on each port nothing is put back (entry 19).
+    - Known limit: the decks are noted as the stream stops. A Mac that loses power or crashes in mid-stream opens them as
+      they were at the stop before.
+    - Test: `make faulttest`, "The decks", and the recorded openings: for each of the four ways the recorded run left the decks, the
+      opening's question, stream start and second round of questions, with every deck as it was left and nothing sent as the
+      stream starts. Without the fix all four fail. With Serato and an SL 4: not yet run.
+
+26. **A short stop of an app's audio took a deck off thru.**
+    - Symptom: seen with the SL 2 (its entry 95), by reading: with a deck put on thru by hand while an app streams, the app
+      stopping and starting again within a second put the deck on USB audio, and what played through it went silent.
+    - Cause: every stream's start sent the decks to USB audio, also while the thru of the last stop was still waiting, with
+      the decks as the DJ had them.
+    - Fix: the SL 2's. The decks are on thru or in use (`g_decks_set`), and only a start that finds them on thru sets them.
+      A wait for thru (`decks_back_after`) is ended by a stream's start, an unplug or Serato's asking. With a computer on
+      each port, a stream's start sends nothing but counts the decks as in use, so the other computer leaving in mid-stream
+      changes nothing until the last stop.
+    - Test: `make faulttest`, "The decks": a brief stop, a second app, a rate change and a replug each leave a deck on thru;
+      what Serato left is kept, read at start-up, and a value that makes no sense left out. `make thrutest`, "Serato, with
+      a computer on each port": its asking and its stream send nothing, and the other leaving in mid-stream changes nothing.
+
+27. **On a USB 2 controller, every stream's start counted as an input dropout.**
+    - Symptom: seen with the SL 2 (its entry 96) on a Mac whose USB controller is EHCI (USB 2 only): "Input Dropouts" grew by one
+      with every stream, however long, with no gap in the audio, 20 of 20 streams on macOS 12.7.6. The Control Panel would have
+      told the owner to raise the input safety offset, which doesn't help. This driver counts the same way.
+    - Cause: a dropout was any read capture couldn't fill, from the stream's first capture on. On such a controller nothing is
+      read early, and the stream's first read comes before its input has caught up with it: the stream is starting.
+    - Fix: the SL 2's. A read capture can't fill counts only once capture has filled one in this stream (`g_rd_served`).
+    - Test: `make faulttest`, "Input dropouts": no dropout before capture has caught up, one for a short read after; both fail on
+      the code before. With an SL 4 on such a Mac: not yet run.
+
+28. **The settle check could undo decks the driver had just set.**
+    - Symptom: none seen; found by the code review for 1.5.0 [read]. Serato opening 2 s after the SL 4 is plugged in, or 4 s
+      after the Mac wakes, would get every deck on thru for the session: entry 25 again. The same for the thru restore after
+      a stop landing then.
+    - Cause: the settle check notes the decks, asks the box for a state dump, and 200 ms later puts the noted decks back if the
+      box reports others. It didn't see that the driver had set them itself in between: Serato's decks put back, or the thru
+      after a stop.
+    - Fix: the SL 2's (its entry 97). The driver counts its own settings of the decks (`g_thru_sets`, in `set_thru`, only
+      when it sends them), and the put-back does nothing if the count has moved since the check began.
+    - Test: `make faulttest`: Serato asks during the settle check's dump, and its decks stay; it fails on the code before.
+
+29. **On a USB 2 controller, the HAL kept the 1.5 ms input offset after coreaudiod started with the box attached.**
+    - Symptom: after an install on the Monterey Mac, the round trip at 64 frames was 8.8 to 9.1 ms, the 1.5 ms figure, while
+      the driver logged and reported 6 ms, and the glitch test found 33 to 61 glitches at 48 kHz, each a jump of about half
+      a period of the tone. Set up again at 6 ms: 13.3 ms, and 1 glitch; at 8 ms, none [measured, 2026-12-17].
+    - Cause: the HAL reads the input offset as it sets the device up. When coreaudiod starts with the box attached, that can
+      be before the box is open, so before the driver knows it is on a USB 2 controller (`g_late_input`), and it reads
+      1.5 ms. The driver set the device up again only for an open on a later attempt, and compared its own two values, not
+      what the HAL had read.
+    - Fix: the SL 2's (its entry 98). The driver notes the input offset the HAL last read (`g_hal_safety_us`), and after
+      every open of the box sets the device up again if that isn't its choice (`relist_if_hal_stale`). A stream running then
+      puts that off (a device can't be set up again under it), so it is tried again once nothing has streamed for a second,
+      where the decks go back on thru (also with a computer on the other port, where nothing is sent to the box): not at the
+      stop itself, as an app's brief stop would lose the device.
+    - Why setting it up again, not a configuration change: `relist_device`'s comment says a configuration change doesn't have
+      the HAL read the offsets again. That was never measured; testing it is for 1.5.1.
+    - Test: `make faulttest`: the HAL reads 1.5 ms, the box opens on USB 2, and the HAL then reads 6 ms; with a stream running
+      at the open, it reads 6 ms a second after the stream stops. Each fails on the code before.
 
 ## Testing
 
@@ -474,13 +680,8 @@ was checked later, at 48 and 96 kHz. Left to check on a box:
      on it)".
 2. **Port A, and two computers on ports A and B**: the port status, `0x46`/`0x49`, Serato's bridge
    packets, and the decks' routing. The box has one routing for both ports, and the driver routes the
-   decks by itself (USB audio at stream start, thru at stream stop and at connect), so with a computer
-   on each port, one starting or stopping switches the decks the other is playing through. The fix
-   needs to track which computer set the routing: route at stream start and stop unless the other
-   computer changed it since (a `0x40` thru report the driver didn't cause), hand it back when that
-   computer leaves (`0x46` with nothing streaming here), re-read the port status (`0x45`) in the settle
-   check, and test it with two computers. One Mac cabled to both of the box's ports needn't be
-   designed for.
+   decks by itself, but not with a computer on each port (§6, "The rule for thru", entry 19). Left to do: test it
+   with two computers. One Mac cabled to both of the box's ports needn't be designed for.
 3. **A real firmware update** with `sl4flash` (the box should stay recoverable over USB, per the
    analysis of Rane's code). With 1.02 the only firmware there is, it would only rewrite what is there.
 4. **An Intel Mac**, and Rane's own SL 4 control panel there.

@@ -4,7 +4,9 @@ VERSION ?= $(shell tr -d '[:space:]' < VERSION)
 ifeq ($(VERSION),)
 $(error no version: VERSION is missing or empty)
 endif
-CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -DSL4_VERSION=\"$(VERSION)\"
+# -Werror=unguarded-availability: a call that Apple's headers mark as newer than macOS 12 stops the build. What they
+# don't mark, check-macos-calls looks for in the built binaries
+CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -Werror=unguarded-availability -DSL4_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics and its debug commands
 # (tools/latency/bin/sl4dbg: test hooks); make install DEBUG=1 also installs it
 PLUGIN_DEFS = $(if $(DEBUG),-DSL4_DEBUG=1)
@@ -18,9 +20,12 @@ endif
 
 all: plugin api panel dump flash controlpanel
 
+# -fobjc-arc-exceptions: the driver catches exceptions from USB calls and carries on (usb_guard), so what the
+# interrupted function held has to be released too, or a leaked interface would keep the box busy
 plugin:
-	$(CC) $(ARCH) -bundle $(CFLAGS) $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL4Device.m -o SL4Device
+	$(CC) $(ARCH) -bundle $(CFLAGS) -fobjc-arc-exceptions $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL4Device.m -o SL4Device
 	tools/check-kernel-buffers.sh SL4Device
+	tools/check-macos-calls.sh SL4Device
 
 # every buffer the driver and sl4flash hand to the kernel is page-safe: the transaction lists aligned in
 # the built driver (check-txlists, docs/SL4-AUDIO-ENGINE.md bug catalogue entry 11), and no IO buffer
@@ -32,6 +37,12 @@ check-kernel-buffers:
 check-txlists:
 	tools/check-txlists.sh SL4Device
 
+# macos-calls: the program that looks the calls up on a Mac with macOS 12, for tools/macos12-calls.txt; it builds for
+# that Mac, and runs there (tools/macos-calls.m)
+macos-calls:
+	@mkdir -p build
+	$(CC) $(ARCH) -fobjc-arc -O2 -mmacosx-version-min=12.0 -framework Foundation tools/macos-calls.m -o build/macos-calls
+
 # build the driver and install it into the installed driver bundle, then restart coreaudiod
 # (tools/install-sl4.sh; asks for administrator approval). The release package must be installed first.
 # make install DEBUG=1 installs a debug build; make install puts a release build back.
@@ -40,15 +51,19 @@ install: plugin
 
 api:
 	$(CC) $(ARCH) -dynamiclib $(CFLAGS) -install_name /Library/Frameworks/SL4Api.framework/Versions/A/SL4Api -current_version $(VERSION) -compatibility_version 1.0.0 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin tools/SL4Api.m -o SL4Api
+	tools/check-macos-calls.sh SL4Api
 
 panel:
 	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Itools -Iplugin tools/sl4panel.m tools/SL4Passthrough.m -o sl4panel
+	tools/check-macos-calls.sh sl4panel
 
 dump:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/sl4dump.m tools/SL4Passthrough.m -o sl4dump
+	tools/check-macos-calls.sh sl4dump
 
 flash:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sl4flash.m tools/SL4Passthrough.m -o sl4flash
+	tools/check-macos-calls.sh sl4flash
 
 # flashargstest: sl4flash's argument rules (exactly one action, and the options that go with it), on a
 # build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sl4flash-args.sh);
@@ -61,39 +76,75 @@ flashargstest:
 # driver-log check, with stand-ins: no box, no app opened, nothing installed (tools/kit/kittest.sh)
 kittest:
 	tools/kit/kittest.sh
+	tools/kit/test-changeover.sh
 
 # mixtest: what the driver does to the clients' mix (plugin/SL4Mix.h: data that isn't audio silenced,
 # the conversion to the box's samples), on the host: no box needed (tools/test-mix.c)
 mixtest:
 	@T=$$(mktemp -d) && $(CC) -O2 -Wall -Werror -Iplugin tools/test-mix.c -o $$T/test-mix && $$T/test-mix; rc=$$?; rm -rf $$T; exit $$rc
 
-# paneltest: `sl4panel stream` shows a NaN at an input wherever it is in a buffer (hwtest's "input peaks" relies on
-# it), on the panel's own code with CoreAudio's calls replaced: no box needed (tools/test-panel-peaks.m)
+# reporttest: what the driver does with the reports the box sends, on a stand-in for its HID interface: a type or a note
+# it doesn't know is logged once a connection, and a late reply isn't taken for one (tools/test-reports.m)
+reporttest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-reports.m -o build/test-reports
+	build/test-reports
+
+# faulttest: the driver against a stand-in box whose USB calls throw: no lock stays held, and the next stream starts; and its
+# USB clock on macOS 12 to 15, from frame numbers (tools/test-usb-faults.m)
+faulttest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -fobjc-arc-exceptions -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-usb-faults.m -o build/test-usb-faults
+	build/test-usb-faults
+
+# thrutest: when the driver switches the decks by itself, on a pretend box with two USB ports: never with a computer on
+# each (tools/test-thru.m)
+thrutest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-thru.m -o build/test-thru
+	build/test-thru
+
+# controlpaneltest: the control panel's "On External Power" row, on a stand-in driver (tools/controlpanel/test-control-panel.sh)
+controlpaneltest:
+	tools/controlpanel/test-control-panel.sh
+
+# paneltest: on the panel's own code with CoreAudio's calls replaced, so no box is needed: `sl4panel stream` shows a NaN
+# at an input wherever it is in a buffer (hwtest's "input peaks" relies on it; tools/test-panel-peaks.m), and each
+# command's output and exit status (tools/test-panel-commands.m)
 paneltest:
 	@mkdir -p build
 	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-peaks.m tools/SL4Passthrough.m -o build/test-panel-peaks
 	build/test-panel-peaks
+	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-commands.m -o build/test-panel-commands
+	build/test-panel-commands
 
 # SL 4 Control Panel.app (SwiftUI, universal), in the repository root
 controlpanel:
 	tools/controlpanel/build-app.sh
 
 # the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION)
-package:
+# hosttests: every test that needs no box and is safe with one attached (the driver's code on stand-ins, the panels, the kit, the
+# flasher's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
+# (flashstandintest isn't among them: it refuses while a Rane device is attached.)
+hosttests: mixtest flashargstest kittest reporttest faulttest thrutest paneltest controlpaneltest
+
+package: hosttests
 	Installer/build-pkg.sh $(VERSION)
 	tools/check-package.sh build/$(PKG_FILE) $(VERSION)
 
 # sl4apitest: checks SL4Api as Serato DJ Pro 2.5.5 uses it (run the x86_64 slice with arch -x86_64)
 apitest:
-	$(CC) $(ARCH) -O2 tools/sl4apitest.c -o sl4apitest
+	$(CC) $(ARCH) -O2 -mmacosx-version-min=12.0 tools/sl4apitest.c -o sl4apitest
+	tools/check-macos-calls.sh sl4apitest
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
 LATENCY_TOOLS = rtlat sinetest chancheck chtone chrec devprobe setrate sl4dbg volctl meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
+	tools/check-macos-calls.sh $^
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h
 	@mkdir -p tools/latency/bin
-	$(CC) -O2 -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
+	$(CC) $(ARCH) -O2 -mmacosx-version-min=12.0 -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
 
 # a whole validation pass in one window (tools/validate.sh, docs/TEST-DESIGN.md goal 1a): it installs the
 # debug build and then the release package itself (it asks for administrator approval once), captures the driver's log,
@@ -122,4 +173,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash flashargstest mixtest paneltest controlpanel package apitest latency hwtest validate validate-together clean kittest
+.PHONY: hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest
