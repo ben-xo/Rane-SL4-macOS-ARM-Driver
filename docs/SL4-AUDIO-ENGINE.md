@@ -7,9 +7,9 @@ as the SL 3 driver is, with the SL 4's hardware in its place: the design, the re
 catalogue apply as they stand, and this document gives the SL 4's differences and its own catalogue. The
 SL 4's protocol is in `docs/SL4-COMMANDS.md`.
 
-> **Tested on one SL 4** (firmware 1.02, its USB port B), at 48 and 96 kHz: "Results" below. The SL 4's
-> other facts come from Rane's driver, API and firmware (static analysis, `docs/SL4-COMMANDS.md`); "Still
-> open" at the end lists what is left to check on a box.
+> What was measured on a box is in "Results" below. The SL 4's other facts come from Rane's driver, API and
+> firmware (static analysis, `docs/SL4-COMMANDS.md`); "Still open" at the end lists what is left to check on a
+> box.
 
 > **Fixing a playback or capture bug? Start here.**
 > 1. Build and install a debug driver: `make install DEBUG=1`, and the test tools: `make latency`.
