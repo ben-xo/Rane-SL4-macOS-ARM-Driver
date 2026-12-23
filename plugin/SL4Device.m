@@ -975,6 +975,7 @@ static void app_thru_load(void) {
         for (int d = 0; d < SL4_NDECKS; d++) g_app_thru[d] = (bits >> d) & 1;
     CFRelease(v);
 }
+static bool g_app_thru_unsaved;   /* g_app_thru differs from what storage holds: the last write failed (tried again at the next stop) */
 static void app_thru_note(void) {
     uint8_t now[SL4_NDECKS];
     ST_LOCK();
@@ -984,14 +985,16 @@ static void app_thru_note(void) {
     /* With a computer on the other port the switches are the other DJ's too (the box reports every change to both): what
        they show isn't how this Serato left its decks, so the last value noted alone stays kept. */
     if (shared) return;
-    if (!memcmp(now, g_app_thru, sizeof now)) return;
+    if (!memcmp(now, g_app_thru, sizeof now) && !g_app_thru_unsaved) return;
     memcpy(g_app_thru, now, sizeof now);
+    /* Stored too, for the next session: a write that fails is logged once and tried again at the next stop. */
     int bits = 0;
     for (int d = 0; d < SL4_NDECKS; d++) bits |= now[d] << d;
     CFNumberRef n = g_host ? CFNumberCreate(NULL, kCFNumberIntType, &bits) : NULL;
-    if (!n) return;
-    g_host->WriteToStorage(g_host, APP_THRU_STORAGE_KEY, n);
-    CFRelease(n);
+    OSStatus st = n ? g_host->WriteToStorage(g_host, APP_THRU_STORAGE_KEY, n) : kAudioHardwareUnspecifiedError;
+    if (n) CFRelease(n);
+    if (st != 0 && !g_app_thru_unsaved) LOG_ERR("Serato's decks couldn't be stored for the next session (%d): tried again at the next stop", (int)st);
+    g_app_thru_unsaved = st != 0;
 }
 
 static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {

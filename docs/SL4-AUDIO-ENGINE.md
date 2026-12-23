@@ -736,6 +736,17 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`: the stand-in completes the HID read still queued after an unplug whose abort throws, with a
       report; on the code before, a segmentation fault.
 
+38. **A failed store of Serato's decks was silent, and not tried again.**
+    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review, thru-serato-11). After a restart, Serato's decks would
+      come up from an older stored value with no trace why.
+    - Cause: `app_thru_note` noted the decks in memory, then ignored `WriteToStorage`'s result; the next stop saw no change and
+      wrote nothing.
+    - Fix: the SL 2's (its entry 106). The write's result is checked; a failure is logged once and the write is tried again at
+      the next stop, the decks changed or not (`g_app_thru_unsaved`). The in-memory value is Serato's decks for this session
+      either way.
+    - Test: `make faulttest`: a stand-in store that fails, then works, stores the value at the next stop; it fails on the code
+      before.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
