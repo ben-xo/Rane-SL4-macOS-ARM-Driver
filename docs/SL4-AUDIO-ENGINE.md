@@ -143,6 +143,12 @@ channel order, confirmed on a box).
 
 ### 5. Sample-rate changes
 
+The rate policy is `plugin/engine/rate.inc.m`, the same in the four drivers: the host owns the rate (the SL 2 and
+SL 3: `RATE_BY_BOX 0`) or the box does (the SL 4: `RATE_BY_BOX 1`). On the SL 4 the device follows the box's rate
+(`rate_follow`): read with 0x4A at connect (`rate_at_connect`) and in the settle check (`rate_reconcile`), and reported
+by the box when its SAMPLE RATE switch moves (0x4B); a client's other rate is refused (`request_sample_rate`), and the
+HAL's configuration change (`config_change`) switches the device with IO stopped.
+
 The SL 4 chooses its rate itself, 48 or 96 kHz, from the SAMPLE RATE switch on its back panel (an input on
 its main processor, P0.29), and the host cannot set it: `0x30`/`0x31` don't exist (`0xFF`), and the USB
 Audio Class sampling-frequency SET is STALLed (`docs/SL4-COMMANDS.md`, FX2 0x1AD6). So the device publishes

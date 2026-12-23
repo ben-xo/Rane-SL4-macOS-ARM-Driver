@@ -23,6 +23,7 @@ static void keep(const char *fmt, ...) {
 typedef void (^Done)(IOReturn, NSUInteger);
 static bool box_answers;
 static uint8_t box_refuses;   // the box answers with this refusal (0: with the command)
+static uint32_t box_rate;     // the rate the box answers 0x4A with (0: zeros, as to any command)
 static uint8_t last_cmd[HID_REPORT_LEN];
 static Done pending;       // the read the driver keeps queued
 static NSMutableData *pending_buf;
@@ -59,6 +60,7 @@ static void box_note(uint8_t status, uint8_t note) { box_sends(SL4_REPORT_HIDI, 
         uint8_t r[HID_REPORT_LEN] = {0};
         memcpy(r, last_cmd, 5);
         if (box_refuses) r[0] = box_refuses;
+        if (r[0] == SL4_CMD_GET_RATE && box_rate) { r[5] = box_rate >> 16; r[6] = box_rate >> 8; r[7] = box_rate; }
         NSData *d = [NSData dataWithBytes:r length:sizeof r];
         dispatch_async(g_q, ^{ from_box(d.bytes); });
     }
@@ -178,6 +180,20 @@ int main(void) { @autoreleasepool {
     }
     check("each of the driver's own properties is declared, once", size == got && there == sizeof own / sizeof *own && got == sizeof own / sizeof *own * sizeof *listed);
 
+
+    // The rate (engine/rate.inc.m), owned by the box on the SL 4: in the settle check, the device follows the box's rate
+    // (taken at once while the HAL hasn't listed the device); a box that doesn't answer changes nothing; a client's other
+    // rate is refused, and the configuration change takes only a rate the box has.
+    box_answers = true; box_rate = 96000; g_sr = 48000.0; atomic_store(&g_hal_listed, false);
+    pthread_mutex_lock(&g_mutex); rate_reconcile("Test"); pthread_mutex_unlock(&g_mutex);
+    check("the box at 96 kHz, the device not listed: followed at once", g_sr == 96000.0 && g_st.box_rate == 96000);
+    box_answers = false; g_sr = 48000.0; g_st.box_rate = 0;
+    pthread_mutex_lock(&g_mutex); rate_reconcile("Test"); pthread_mutex_unlock(&g_mutex);
+    check("the box not saying: nothing changes", g_sr == 48000.0 && g_st.box_rate == 0 && last_cmd[0] == SL4_CMD_GET_RATE);
+    box_answers = true; box_rate = 0;
+    check("a client's other rate, and a rate the box hasn't: refused",
+          request_sample_rate(96000.0) == kAudioDeviceUnsupportedFormatError && request_sample_rate(48000.0) == kAudioHardwareNoError &&
+          config_change(kObjDevice, 44100) == kAudioHardwareBadObjectError && g_sr == 48000.0);
 
     printf("test-reports: %s\n", failed ? "FAIL" : "PASS");
     return failed != 0;

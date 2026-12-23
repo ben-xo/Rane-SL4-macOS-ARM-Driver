@@ -92,6 +92,7 @@ plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0d
 plugin/engine/capture-progress.inc.m               whole    091a786b58c3893413fb46b9e90c9a87 all
 plugin/engine/playback-start.inc.m                 whole    135e8d696e14ade6ba0700aee3efba00 all
 plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59fcfb35e17bd8 all
+plugin/engine/rate.inc.m                           whole    5d3cd27d4b1c7bccd0de581da4d14c79 all
 tools/controlpanel/build-app.sh                    body     8c63f63e346927acb8d5c8f06999780f all
 
 # The shared bodies, and the names each one's device block sets.

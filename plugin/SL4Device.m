@@ -249,7 +249,6 @@ static pthread_mutex_t g_unsol_mtx = PTHREAD_MUTEX_INITIALIZER;
    stays at 96 kHz doesn't make every connect a configuration change; 48 kHz until a box is read. */
 #define RATE_STORAGE_KEY CFSTR("sample rate")
 static Float64  g_sr = SL4_RATE_48K;
-static bool rate_valid(double r) { return r == SL4_RATE_48K || r == SL4_RATE_96K; }
 static UInt32   g_io_clients = 0;
 #define IO_CLIENTS_MAX 64
 static UInt32   g_io_cids[IO_CLIENTS_MAX];   /* the client IDs counted in g_io_clients (g_mutex); cleared with
@@ -362,23 +361,6 @@ static void in_safety_save(void) {
     g_host->WriteToStorage(g_host, IN_SAFETY_STORAGE_KEY, n);
     CFRelease(n);
 }
-/* The sample rate, from and to the plug-in's storage. */
-static void rate_load(void) {
-    CFPropertyListRef v = NULL;
-    if (!g_host || g_host->CopyFromStorage(g_host, RATE_STORAGE_KEY, &v) != 0 || !v) return;
-    double r = 0;
-    if (CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)v, kCFNumberDoubleType, &r) &&
-        rate_valid(r))
-        g_sr = r;
-    CFRelease(v);
-}
-static void rate_save(void) {
-    if (!g_host) return;
-    CFNumberRef n = CFNumberCreate(NULL, kCFNumberDoubleType, &g_sr);
-    if (!n) return;
-    g_host->WriteToStorage(g_host, RATE_STORAGE_KEY, n);
-    CFRelease(n);
-}
 static UInt32 in_safety_frames(void) {
     return (UInt32)(atomic_load(&g_in_safety_us) * g_sr / 1e6 + 0.5);
 }
@@ -479,6 +461,11 @@ static os_unfair_lock g_st_lock = OS_UNFAIR_LOCK_INIT;
 #define ST_UNLOCK() os_unfair_lock_unlock(&g_st_lock)
 static _Atomic uint32_t g_thru_reports;   /* thru notes reported by the box (hid_read), to see a state dump arrive */
 static void rate_follow(uint32_t rate, const char *why);
+/* engine/rate.inc.m, below the globals it uses */
+static void rate_load(void);
+static void rate_at_connect(void);
+static void rate_at_stream_start(void);
+static void rate_reconcile(const char *why);
 static void other_computer_gone(void);
 
 
@@ -763,12 +750,6 @@ static void request_state(void) {
     box_read_state();
 }
 
-/* The box's sample rate (0x4A), or 0 if it doesn't answer. */
-static uint32_t read_box_rate(void) {
-    uint8_t r[HID_REPORT_LEN];
-    if (!hid_cmd(SL4_CMD_GET_RATE, NULL, 0, r, NULL)) return 0;
-    return (uint32_t)r[5] << 16 | (uint32_t)r[6] << 8 | r[7];
-}
 
 /* Switch each deck to USB audio (Note Off) or analogue thru (Note On), notes 0x5C-0x5F through 0x41,
    one message each, every one with its status byte (the box doesn't take running status). The box
@@ -2016,10 +1997,8 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
         if (routed) *routed = true;
     }
     refresh_hw_status();
-    /* The box's rate: the device follows it. */
-    uint32_t rate = read_box_rate();
-    if (rate) rate_follow(rate, "Connect");
-    else LOG("The SL 4 did not report its sample rate (0x4A): the device stays at %.0f Hz", g_sr);
+    /* The box's rate: the device follows it (rate_at_connect). */
+    rate_at_connect();
     /* Connected. (Only a box running its firmware is opened, find_box_service.) */
     atomic_store(&g_hw_connected, true);
     return true;
@@ -2163,6 +2142,7 @@ static void thru_restore_later(void);
 
 static bool usb_open_all_do(void) {
     if (!usb_ensure_hid()) return false;
+    rate_at_stream_start();   /* nothing on the SL 4, whose box owns its rate */
     NSError *e = nil;
 
     /* Transfers the last stop left queued and still not completed. */
@@ -2490,16 +2470,14 @@ static void settle_box(const char *why, uint32_t gen) {
     /* The routing the driver last knew, one bit per deck (bit d = deck d+1 on thru), for the block below. */
     uint32_t known = 0;
     ST_LOCK(); for (int d = 0; d < SL4_NDECKS; d++) if (g_st.thru[d]) known |= 1u << d; ST_UNLOCK();
-    uint32_t rate = 0;
     /* On the box open now (settle_check doesn't open one). */
     if (atomic_load(&g_hw_connected)) {
-        rate = read_box_rate();
+        rate_reconcile(why);
         idle = !atomic_load(&g_io_running);
         if (idle) request_state();
         else reports_on();
     }
     pthread_mutex_unlock(&g_mutex);
-    if (rate) rate_follow(rate, why);
     if (!idle) return;
     /* Once the dump has reported every deck, still idle: if the box has lost the routing, put it back. Not if the driver has set
        the decks itself meanwhile (Serato's put back, the thru after a stop): those are the decks now, and the copy is old. */
@@ -2599,75 +2577,22 @@ static void rate_gap_wait(void) {
     LOG("Stream start held %.0f ms after the rate change, %d ms after the stream stopped", ms, RATE_GAP_MS);
 }
 
-/* Sample-rate changes go through the HAL's configuration-change handshake (and, on trial in a debug build, a new
-   input safety offset: relist_device): when the box's rate is not the device's, rate_follow calls RequestDeviceConfigurationChange with the box's rate as the
-   action, and the HAL calls this with IO stopped, then re-reads the device's rate and formats. The
-   HAL caches the rate, so a plug-in must not change it any other way: the HAL would keep rendering at
-   the cached rate into a box clocked at the new one. */
+/* The rate, made to agree between the device and the box (engine/rate.inc.m): the box owns it on the SL 4, which has
+   48 and 96 kHz on its SAMPLE RATE switch and no command that sets it; read with 0x4A (3 bytes, big-endian), reported
+   by the box when it changes (0x4B, hid_report), and followed through the HAL's configuration-change handshake
+   (rate_follow). It has no rate event of its own and no set command. */
+#define RATE_BY_BOX      1
+#define RATES            (Float64)SL4_RATE_48K, (Float64)SL4_RATE_96K
+#define CMD_GET_RATE     SL4_CMD_GET_RATE
+#define RATE_GET_BYTES   3
+#define CMD_SET_RATE     0
+#define EVT_SAMPLE_RATE  0
+#define BOX_NAME         "the SL 4"
+#include "engine/rate.inc.m"
+
+/* The HAL's configuration change: a new rate, or on trial a new input safety offset (config_change, engine/rate.inc.m). */
 static OSStatus SL4_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) {
-#if ENGINE_DEBUG
-    /* A new input safety offset (relist_device, on trial): IO is stopped; the HAL reads what changed when this returns. */
-    if (id == kObjDevice && action == CFG_SAFETY) {
-        in_safety_apply();
-        atomic_store(&g_in_dropouts, 0);
-        LOG("Device set up again: input safety offset %.1f ms (by a configuration change)", atomic_load(&g_in_safety_us) / 1000.0);
-        return kAudioHardwareNoError;
-    }
-#endif
-    if (id != kObjDevice || !rate_valid((double)action)) return kAudioHardwareBadObjectError;
-    pthread_mutex_lock(&g_mutex);
-    if ((Float64)action != g_sr) {
-        /* Stop any stream still running at the old rate. */
-        bool was_streaming = atomic_load(&g_io_running);
-        if (was_streaming) usb_stop_streaming(true);
-        /* Switch the rate and start a new timeline at it. */
-        g_sr = (Float64)action;
-        rate_save();
-        clk_reset();
-        /* The next stream start waits out the rest of the pause (rate_gap_wait), unless the restart
-           below starts it here. */
-        if (!was_streaming)
-            atomic_store(&g_rate_gap_until, atomic_load(&g_stream_stopped_at) + (uint64_t)(RATE_GAP_MS * ticks_per_ms()));
-        /* Restart the stream at the new rate. */
-        if (was_streaming && !usb_open_all()) LOG("Could not restart streaming at %.0f Hz", g_sr);
-        atomic_fetch_add(&g_zts_seed, 1);   /* a new timeline for the HAL: after the restart, which begins it once more */
-        LOG("Sample rate changed to %.0f Hz, the box's", g_sr);
-    }
-    pthread_mutex_unlock(&g_mutex);
-    return kAudioHardwareNoError;
-}
-
-/* The box reports its rate (0x4A at connect and in the settle check, 0x4B when it changes): note it,
-   and if the device runs at another rate, ask the HAL to switch the device to it (it then stops IO
-   and calls SL4_PerformDeviceConfigurationChange). The request is made off the caller's thread and
-   locks, as the HAL may call back at once. why says where the rate came from, for the log. */
-static void rate_follow(uint32_t rate, const char *why) {
-    if (!rate_valid((double)rate)) {
-        LOG("%{public}s: the box reported a sample rate of %u Hz, which the SL 4 doesn't have: ignored", why, rate);
-        return;
-    }
-    ST_LOCK(); g_st.box_rate = rate; ST_UNLOCK();
-    if ((Float64)rate == g_sr) return;
-    /* The device not in the HAL's list (a box connecting): the HAL reads the rate when it sets the
-       device up, so just take it. */
-    if (!atomic_load(&g_hal_listed) && !atomic_load(&g_io_running)) {
-        LOG("%{public}s: the box runs at %u Hz", why, rate);
-        g_sr = rate;
-        rate_save();
-        return;
-    }
-    LOG("%{public}s: the box runs at %u Hz: switching the device from %.0f Hz", why, rate, g_sr);
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        if (g_host) g_host->RequestDeviceConfigurationChange(g_host, kObjDevice, (UInt64)rate, NULL);
-    });
-}
-
-/* A client asks for a rate. The SL 4's rate is chosen on the box, not by the host: only the box's
-   rate, which the device already runs at, is accepted. */
-static OSStatus request_sample_rate(Float64 rate) {
-    if (rate == g_sr) return kAudioHardwareNoError;
-    LOG("A client asked for %.0f Hz: the SL 4's sample rate is set on the box (now %.0f Hz)", rate, g_sr);
-    return kAudioDeviceUnsupportedFormatError;
+    return config_change(id, action);
 }
 static OSStatus SL4_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) { return kAudioHardwareNoError; }
 
