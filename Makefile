@@ -73,6 +73,11 @@ flashargstest:
 	tools/firmware/test-sl4flash-args.sh
 	tools/firmware/test-rane-attached.sh
 
+# dumpargstest: sl4dump's argument rules, --help and --version, on a build that stops after parsing them: looks for no
+# device (tools/test-sl4dump-args.sh)
+dumpargstest:
+	tools/test-sl4dump-args.sh
+
 # kittest: the shared test-kit code (the Serato step, the diagnostic's Serato list) and validate's Serato step and
 # driver-log check, with stand-ins: no box, no app opened, nothing installed (tools/kit/kittest.sh)
 kittest:
@@ -130,7 +135,7 @@ controlpanel:
 # hosttests: every test that needs no box and is safe with one attached (the driver's code on stand-ins, the panels, the kit, the
 # flasher's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
 # (flashstandintest isn't among them: it refuses while a Rane device is attached.)
-hosttests: mixtest flashargstest kittest reporttest faulttest thrutest paneltest controlpaneltest
+hosttests: mixtest flashargstest dumpargstest kittest reporttest faulttest thrutest paneltest controlpaneltest
 
 package: hosttests
 	Installer/build-pkg.sh $(VERSION)
@@ -177,4 +182,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest
+.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest

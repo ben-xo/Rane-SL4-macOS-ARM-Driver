@@ -3,6 +3,7 @@
  * sl4dump — read what can be read safely from a Rane SL 4, and compare it with a firmware image.
  *
  *   sl4dump [--image FILE] [--save-table FILE]
+ *   sl4dump --help | --version   say what it does, or its version, and look for no box
  *     --image FILE       a firmware image (from tools/firmware/extract-sl4-firmware.py) to compare
  *                        the box with
  *     --save-table FILE  (a box in its updater) save the first page of its table sector to FILE
@@ -101,14 +102,51 @@ static int dump_updater(io_service_t svc, const image_t *im, const char *save) {
     return same ? 0 : 1;
 }
 
+static void dump_usage_to(FILE *out) {
+    fprintf(out, "usage: sl4dump [--image FILE] [--save-table FILE]\n"
+                 "       sl4dump --help | --version\n");
+}
+/* A usage error: why, then the usage, on stderr; exit status 2. */
+static int dump_usage(const char *why) {
+    fprintf(stderr, "sl4dump: %s\n\n", why);
+    dump_usage_to(stderr);
+    return 2;
+}
+/* --help: what it does, the usage, each option, and the exit statuses, on stdout. */
+static void dump_help(void) {
+    printf("sl4dump: read what can be read safely from a Rane SL 4, and compare it with a firmware image. It only\n"
+           "reads: it never writes or restarts the box. A running box is read through the driver (its version, build\n"
+           "stamp, USB port and sample rate); a box in its firmware updater is read its summary table.\n"
+           "\n");
+    dump_usage_to(stdout);
+    printf("\n"
+           "  --image FILE       a firmware image (from tools/firmware/extract-sl4-firmware.py) to compare the box with\n"
+           "  --save-table FILE  (a box in its updater) save the first page of its table sector to FILE\n"
+           "  --help             this\n"
+           "  --version          the version of the driver sl4dump came with\n"
+           "\n"
+           "Exit status: 0 read (and, with --image, matching); 1 no box, a failed read, or a mismatch; 2 bad\n"
+           "arguments.\n");
+}
+
 int main(int argc, char **argv) {
   @autoreleasepool {
+    /* The arguments: nothing below runs until they are valid. */
     const char *image = NULL, *save = NULL;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--image") && i + 1 < argc) image = argv[++i];
+        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { dump_help(); return 0; }
+        else if (!strcmp(argv[i], "--version")) { printf("sl4dump %s\n", SL4_VERSION); return 0; }
+        else if (!strcmp(argv[i], "--image") && i + 1 < argc) image = argv[++i];
         else if (!strcmp(argv[i], "--save-table") && i + 1 < argc) save = argv[++i];
-        else { fprintf(stderr, "usage: %s [--image FILE] [--save-table FILE]\n", argv[0]); return 2; }
+        else if (!strcmp(argv[i], "--image") || !strcmp(argv[i], "--save-table")) return dump_usage("no file given after the option");
+        else return dump_usage("unknown argument");
     }
+#ifdef SL4DUMP_ARGS_ONLY
+    /* The argument test's build (tools/test-sl4dump-args.sh): report what was parsed and stop, before any image is
+       read or any device is looked for. */
+    printf("image %s; save-table %s\n", image ? image : "-", save ? save : "-");
+    return 0;
+#endif
     image_t im = {0};
     if (image && !load_image(image, &im)) return 1;
 

@@ -5,7 +5,7 @@
  *
  *   sl4flash --update | --check | --leave-updater [options]
  *   Exactly one action. With none, sl4flash prints its usage and does nothing: it never writes the box
- *   unless told to by name.
+ *   unless told to by name. --help (or -h) and --version print and exit at once, whatever else is given.
  *     --update         write the firmware if the image is newer than what the box runs (asks first)
  *     --check          check the image and the box and say what --update would do; change nothing
  *                      (--dry-run is the same). A running box is only asked 0x01, 0x13, 0x45, 0x0a
@@ -766,11 +766,11 @@ static int leave_updater(uint64_t updater_id, const devtable_t *dev, bool yes) {
 
 /* tools/sl4dump.m includes this file for the image, USB and updater helpers above, without main. */
 #ifndef SL4FLASH_NO_MAIN
-/* The usage, on stderr: the three actions first, since one must be named. */
-static int usage(const char *argv0, const char *why) {
-    if (why) fprintf(stderr, "%s: %s\n\n", argv0, why);
-    fprintf(stderr,
+/* The usage: the three actions first, since one must be named. */
+static void usage_to(FILE *out, const char *argv0) {
+    fprintf(out,
         "usage: %s --update | --check | --leave-updater [options]\n"
+        "       %s --help | --version\n"
         "actions (exactly one; with none, nothing is done):\n"
         "  --update         write the firmware into the SL 4, if the image is newer than what it runs\n"
         "                   (saves the box's summary table first, and asks before writing)\n"
@@ -781,8 +781,36 @@ static int usage(const char *argv0, const char *why) {
         "                   (asks first)\n"
         "options, with any action: --firmware PATH, --wait SECONDS\n"
         "options with --update or --leave-updater (the actions that can change the box): --yes; and with\n"
-        "--update only: --force\n", argv0);
+        "--update only: --force\n", argv0, argv0);
+}
+/* A usage error: why, then the usage, on stderr; exit status 2. */
+static int usage(const char *argv0, const char *why) {
+    fprintf(stderr, "%s: %s\n\n", argv0, why);
+    usage_to(stderr, argv0);
     return 2;
+}
+/* --help: what it does, the usage, each option, and the exit statuses, on stdout. */
+static void help(const char *argv0) {
+    printf("sl4flash: write the Rane SL 4's firmware into its ARM's flash over USB, with Rane's own update sequence.\n"
+           "\n"
+           "It checks the image as Rane's updater does before anything is sent, saves the box's summary table, and\n"
+           "asks before writing. A box left in its firmware updater (bcdDevice 0x9900) can be written again.\n"
+           "\n");
+    usage_to(stdout, argv0);
+    printf("\n"
+           "  (no action)      nothing: sl4flash changes the box only when told to by name\n"
+           "  --firmware PATH  the firmware image, or a directory holding it (*.bin, recognised by its header); the\n"
+           "                   default is %s\n"
+           "  --wait SECONDS   wait up to this long for a box to be connected\n"
+           "  --force          (--update only) write an image that is not newer than the firmware the box runs, or\n"
+           "                   that is not Rane's known 1.02 build (it must still pass every check Rane makes)\n"
+           "  --yes            don't ask before changing the box\n"
+           "  --help           this\n"
+           "  --version        the version of the driver sl4flash came with\n"
+           "\n"
+           "The image comes from your own copy of Rane's driver: tools/firmware/extract-sl4-firmware.py. Exit status:\n"
+           "0 done, or nothing to do; 1 failed or refused; 2 bad arguments (no action included); 3 (--check) the box\n"
+           "would be written. See tools/firmware/README.md.\n", kDefaultFirmware);
 }
 
 int main(int argc, char **argv) {
@@ -793,7 +821,9 @@ int main(int argc, char **argv) {
     bool check = false, force = false, yes = false, leave = false;
     int actions = 0, waitsecs = 0;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--update")) actions++;   /* the one action that is neither --check nor --leave-updater */
+        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { help(argv[0]); return 0; }
+        else if (!strcmp(argv[i], "--version")) { printf("sl4flash %s\n", SL4_VERSION); return 0; }
+        else if (!strcmp(argv[i], "--update")) actions++;   /* the one action that is neither --check nor --leave-updater */
         else if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) { check = true; actions++; }
         else if (!strcmp(argv[i], "--leave-updater")) { leave = true; actions++; }
         else if (!strcmp(argv[i], "--force")) force = true;
