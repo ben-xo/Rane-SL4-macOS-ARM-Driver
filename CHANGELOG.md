@@ -12,6 +12,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - README.md, README.txt and LEEME.txt advise users of older USB 2 Macs: memory-heavy background work (a video export, a large copy) can cause brief input dropouts, so close it while playing; the driver's 6 ms stays, as a longer offset doesn't help. Measured with an SL 2, not with an SL 4.
 
 ### Fixed
+- The driver no longer tells the HAL the device's DeviceIsAlive changed while the device is being added, which left a "the object is not valid" line in coreaudiod's log at each connect (bug catalogue entry 41).
 - `sl4flash`: when it can't save its backup of the box's table, it says why (no permission, disk full) and removes the partial file, so a short file is never taken for a backup.
 - The SL 4 Control Panel on macOS 12: the input and output meters line up in one column, as on macOS 13 and later; each started where its deck's name ended.
 - On a Mac with a USB 3 controller, a busy moment no longer loses the SL 4's input ("N ms not captured"): the driver keeps 256 ms of capture requests queued, not 64, so a stall in the Mac's USB completions up to about 250 ms loses nothing (bug catalogue entry 31).
