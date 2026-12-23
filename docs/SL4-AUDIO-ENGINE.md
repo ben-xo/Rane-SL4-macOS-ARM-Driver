@@ -231,6 +231,11 @@ As the SL 2's, with:
 
 ### 7. The HID path for clients (`sl4h`, `sl4s`, `sl4q`, `sl4m`, `sl4i`, `sl4d`)
 
+How the driver reads what comes back on the HID IN pipe is `plugin/engine/hid-rules.inc.m`, the same in the four drivers:
+a refusal is 0xFD to 0xFF (`reply_refused`); a reply is its command, or a refusal, with its request's tag
+(`reply_is_awaited`); anything else is the box's own report when its tag bytes are Rane's vendor ID and 00 (1C C5 00,
+as the SL 4 sends them) or zero (`report_is_boxs`), and otherwise a reply that came after `hid_cmd` gave up.
+
 As the SL 2's: `'sl4h'` passes any command to the box and gives the reply back to the process that sent
 it (refusals `0xFF`, `0xFE` and `0xFD` included); `'sl4q'` gives every client process the box's
 unsolicited reports (`0x40`, `0x43`, `0x46`, `0x49`, `0x4B`), unchanged; `'sl4s'` is `SL4StatusPacket`

@@ -524,9 +524,11 @@ static uint64_t *unsol_cursor(pid_t pid) {
     return &g_unsol_readers[oldest].cursor;
 }
 
-/* A reply that says the box did not do the command: 0xFF it doesn't have it, 0xFE its main processor
-   refused the arguments, 0xFD its firmware updater is busy with the other USB port's update. */
-static bool reply_refused(uint8_t op) { return op >= 0xFD; }
+/* How the driver reads what comes back on the HID IN pipe (reply_refused, reply_is_awaited, report_is_boxs), shared
+   with the other drivers; under the name it uses for the EEPROM write, which the SL 4 doesn't have (it is
+   flash-based: docs/SL4-COMMANDS.md), so the rule for it never applies here. */
+#define CMD_EEPROM_WRITE 0x02
+#include "engine/hid-rules.inc.m"
 
 /* ============================================================================
  * USB & HID Engine
@@ -589,10 +591,10 @@ static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
         /* A packet from the computer on the other port, for this computer's clients. */
         unsol_push(b);
     }
-    /* A report of the box's own (its IDs where a reply has its tag) of a type not known here:
-       not for clients. Logged once per type while the pipe is open, so a test can see whether
-       a control the driver doesn't follow (a PHONO / CD switch, say) sends one. */
-    else if (b[1] == 0x1C && b[2] == 0xC5 && b[3] == 0x00 && (b[4] == 0x0F || b[4] == 0x10)) {
+    /* A report of the box's own (report_is_boxs) of a type not known here: not for clients. Logged once per type while
+       the pipe is open, so a test can see whether a control the driver doesn't follow (a PHONO / CD switch, say) sends
+       one. */
+    else if (report_is_boxs(b)) {
         if (first_seen(g_unknown_reports, b[0])) {
             LOG("The box sent a report of a type the driver doesn't know: 0x%02x, "
                 "%02x %02x %02x %02x %02x %02x %02x %02x (not passed on; logged once a type)",
@@ -615,11 +617,10 @@ static void hid_read(void) {
             uint32_t rseq = 0;
             memcpy(&rseq, b + 1, 4);
 
-            /* The awaited reply: its command (or a refusal) with its tag. (The box's own reports carry
+            /* The awaited reply (reply_is_awaited): its command, or a refusal, with its tag. (The box's own reports carry
                1C C5 00 0F in place of a tag, so they can't look like a reply.) */
             pthread_mutex_lock(&g_reply_mtx);
-            bool reply = atomic_load(&g_waiting) && rseq == g_wait_seq &&
-                         (b[0] == g_wait_cmd || reply_refused(b[0]));
+            bool reply = atomic_load(&g_waiting) && reply_is_awaited(b, rseq, g_wait_cmd, g_wait_seq);
             if (reply) {
                 /* Hand it to hid_cmd and wake it. */
                 memcpy(g_reply_buf, b, HID_REPORT_LEN);
@@ -721,7 +722,7 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
         }
         if (got) {
             if (reply_out) memcpy(reply_out, g_reply_buf, HID_REPORT_LEN);
-            accepted = !reply_refused(g_reply_buf[0]);
+            accepted = !reply_refused(g_reply_buf);
         } else {
             accepted = false;
             if (reply_out) memset(reply_out, 0, HID_REPORT_LEN);
@@ -3411,7 +3412,7 @@ static OSStatus SL4_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
             pthread_mutex_lock(&g_mutex);
             answered = usb_ensure_hid() && hid_cmd(req[0], req + 5, HID_MAX_ARGS, reply, req + 1);
             pthread_mutex_unlock(&g_mutex);
-            if (reply_refused(reply[0])) answered = true;
+            if (reply_refused(reply)) answered = true;
 
             /* Keep the reply for this client's next read of 'sl4h', in its own slot or else the
                slot used least recently. */
