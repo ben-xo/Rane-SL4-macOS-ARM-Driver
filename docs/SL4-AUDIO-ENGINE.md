@@ -168,6 +168,11 @@ Audio Class sampling-frequency SET is STALLed (`docs/SL4-COMMANDS.md`, FX2 0x1AD
 
 ### 6. Connect, disconnect and status
 
+What the driver reads from a box it has just opened (`hw_read_version` first, then the routing, then `refresh_hw_status`:
+the USB link, the serial, the USB ports, the reports turned on and the state dump) is `plugin/engine/hw-status.inc.m`,
+the same in the four drivers. The SL 4's own part follows its include: `version_is_loader` (never: its 1.02 is a
+firmware) and `box_read_state` (the state dump); its open then reads the box's rate (0x4A), which the device follows.
+
 Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
 `plugin/engine/usb-close.inc.m`, the same in the four drivers. `plugin/SL4Device.m` includes it, then defines the SL 4's
 own part of it (`usb_match_pid`, `svc_kind`, `box_stand_in`). The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again

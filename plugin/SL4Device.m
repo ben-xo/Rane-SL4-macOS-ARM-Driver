@@ -149,6 +149,7 @@ enum {
 static os_log_t g_log;
 #define LOG(fmt, ...) os_log(g_log, "[SL4] " fmt, ##__VA_ARGS__)
 #define LOG_ERR(fmt, ...) os_log_error(g_log, "[SL4] " fmt, ##__VA_ARGS__)
+#define LOG_BOX(fmt, ...) LOG("Rane SL 4" fmt, ##__VA_ARGS__)   /* a line that starts with the box's name (fmt continues it) */
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
    "DBG" log lines) and the 'sl4h' debug commands (SL4_CMD_DBG_*, from 0xF0 up: test hooks,
@@ -738,19 +739,27 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
     return accepted;
 }
 
-/* Thru state arrives as unsolicited 0x40 reports (parsed in hid_read), which the box sends only once
-   0x36 has enabled them; enabling them also lets the port and rate reports through. The box clears
-   the enable at every connect, and drops reports raised while it is off. Enable them, then ask for a
-   state dump (0x41 SysEx F0 17 04 F7), which reports the four decks' thru and note 0x60, so they are
-   known before they change. */
-static void reports_on(void) {
-    uint8_t enable[1] = { 1 };   /* exactly 1: the box takes any other value as "off" */
-    hid_cmd(SL4_CMD_REPORTS, enable, 1, NULL, NULL);
+/* What the driver reads from a box it has just opened, and turning its reports on (hw_read_version,
+   refresh_hw_status, reports_on), shared with the other drivers; under the names it uses for the commands. */
+#define CMD_VERSION     SL4_CMD_VERSION
+#define CMD_PORT_SPEED  SL4_CMD_PORT_SPEED
+#define CMD_PORT_STATUS SL4_CMD_PORT_STATUS
+#define CMD_REPORTS     SL4_CMD_REPORTS
+#include "engine/hw-status.inc.m"
+
+/* The SL 4's own part of it. version_is_loader: never; the SL 4's firmware updater is told from USB (svc_kind) and
+   never opened, and its 1.02 is a running firmware. box_read_state: thru state arrives as unsolicited 0x40 reports
+   (parsed in hid_read), which the box sends only once 0x36 has enabled them (which also lets the port and rate reports
+   through); a state dump (0x41 SysEx F0 17 04 F7) reports the four decks' thru and note 0x60, so they are known before
+   they change. request_state: both, for the settle check. */
+static bool version_is_loader(uint8_t maj, uint8_t min) { return false; }
+static void box_read_state(void) {
+    uint8_t dump[5] = { 4, 0xF0, 0x17, 0x04, 0xF7 };
+    hid_cmd(SL4_CMD_HIDI, dump, 5, NULL, NULL);
 }
 static void request_state(void) {
     reports_on();
-    uint8_t dump[5] = { 4, 0xF0, 0x17, 0x04, 0xF7 };
-    hid_cmd(SL4_CMD_HIDI, dump, 5, NULL, NULL);
+    box_read_state();
 }
 
 /* The box's sample rate (0x4A), or 0 if it doesn't answer. */
@@ -758,65 +767,6 @@ static uint32_t read_box_rate(void) {
     uint8_t r[HID_REPORT_LEN];
     if (!hid_cmd(SL4_CMD_GET_RATE, NULL, 0, r, NULL)) return 0;
     return (uint32_t)r[5] << 16 | (uint32_t)r[6] << 8 | r[7];
-}
-
-/* The open box's firmware version, read first at each open (usb_open_hid_do), before the routing; the status fields
-   the open reads afresh start cleared. */
-static void hw_read_version(void) {
-    /* Firmware version via HID command 0x01, as Rane's SL4Api reads it (reply[5] = major, reply[6] =
-       minor, 01 02 = 1.02, a 32-bit build stamp at reply[7..10]). bcdDevice is only a mode marker
-       (0x0100 = running firmware, 0x9900 = the firmware updater), not the version. */
-    uint8_t r[64];
-    uint8_t maj = 0, min = 0;   /* 0.00, not the previous box's, if this one doesn't answer */
-    for (int attempt = 0; attempt < 2; attempt++) {   /* the box may still be starting up */
-        if (hid_cmd(SL4_CMD_VERSION, NULL, 0, r, NULL)) {
-            maj = r[5];
-            min = r[6];
-            break;
-        }
-    }
-    ST_LOCK();
-    g_st.version_maj = maj; g_st.version_min = min;
-    g_st.port_a = g_st.port_b = 0;
-    g_st.usb_link = 0;
-    g_st.box_rate = 0;
-    g_st.note60 = 0xFF;
-    memset(g_st.phono, 0, sizeof g_st.phono);   /* the SL 4 doesn't report its PHONO/CD switches */
-    ST_UNLOCK();
-}
-/* The rest of the open box's status, after the routing: its link, serial, ports, state and rate. */
-static void refresh_hw_status(void) {
-    uint8_t r[64];
-    /* USB speed (0x0a: 1 = full speed, 2 = high speed). At full speed the box offers only its HID
-       interface, so there is no audio: say so, as the only other sign is a failed stream start. */
-    if (hid_cmd(SL4_CMD_PORT_SPEED, NULL, 0, r, NULL)) {
-        ST_LOCK(); g_st.usb_link = r[5]; ST_UNLOCK();
-        if (r[5] == 1)
-            LOG("The SL 4 is on a full-speed (USB 1.1) link: no audio. Connect it to a USB 2.0 high-speed port.");
-    }
-    /* Serial from the USB iSerialNumber string. It is the same on every SL 4 ("RH.01.00"): the box
-       has no command that gives a per-unit serial. */
-    CFTypeRef ser = IORegistryEntryCreateCFProperty(g_dev.ioService, CFSTR("USB Serial Number"), kCFAllocatorDefault, 0);
-    if (ser) {
-        char sb[sizeof g_st.serial] = {0};
-        if (CFGetTypeID(ser) == CFStringGetTypeID() && CFStringGetCString((CFStringRef)ser, sb, sizeof sb, kCFStringEncodingUTF8)) {
-            ST_LOCK(); memcpy(g_st.serial, sb, sizeof sb); ST_UNLOCK();
-        }
-        CFRelease(ser);
-    }
-    /* Which of the box's two USB ports this Mac is on, and whether a computer is on the other (0x45:
-       [5] this port's index, 0 = A, 1 = B; [6] 1 if the other port is connected). Numbered 1 = A,
-       2 = B in the status, as Rane's SL4Api numbers them. */
-    if (hid_cmd(SL4_CMD_PORT_STATUS, NULL, 0, r, NULL)) {
-        uint8_t me = r[5] ? 2 : 1;
-        ST_LOCK(); g_st.port_a = me; g_st.port_b = r[6] ? (uint8_t)(3 - me) : 0; ST_UNLOCK();
-    }
-    /* The reports, and the thru and note 0x60 state. */
-    request_state();
-    /* The box's rate: the device follows it. */
-    uint32_t rate = read_box_rate();
-    if (rate) rate_follow(rate, "Connect");
-    else LOG("The SL 4 did not report its sample rate (0x4A): the device stays at %.0f Hz", g_sr);
 }
 
 /* Switch each deck to USB audio (Note Off) or analogue thru (Note On), notes 0x5C-0x5F through 0x41,
@@ -2048,6 +1998,13 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
     memset(g_unknown_reports, 0, sizeof g_unknown_reports);   /* no read is queued on the new pipe yet */
     memset(g_unknown_notes, 0, sizeof g_unknown_notes);
     hid_read();
+    /* The status fields only the SL 4 has start cleared for this connection: its rate, note 0x60, the PHONO/CD
+       switches it doesn't report. */
+    ST_LOCK();
+    g_st.box_rate = 0;
+    g_st.note60 = 0xFF;
+    memset(g_st.phono, 0, sizeof g_st.phono);
+    ST_UNLOCK();
     /* The version first, as the SL 2 and SL 3 drivers read it (they need it to tell their bootstrap from the firmware);
        then the routing, then the rest of the status. */
     hw_read_version();
@@ -2057,6 +2014,10 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
         if (routed) *routed = true;
     }
     refresh_hw_status();
+    /* The box's rate: the device follows it. */
+    uint32_t rate = read_box_rate();
+    if (rate) rate_follow(rate, "Connect");
+    else LOG("The SL 4 did not report its sample rate (0x4A): the device stays at %.0f Hz", g_sr);
     /* Connected. (Only a box running its firmware is opened, find_box_service.) */
     atomic_store(&g_hw_connected, true);
     return true;
@@ -2459,8 +2420,6 @@ static void other_computer_gone(void) {
         pthread_mutex_unlock(&g_mutex);
     });
 }
-
-#define LOG_BOX(fmt, ...) LOG("Rane SL 4" fmt, ##__VA_ARGS__)
 
 /* The box arriving and leaving, the settle check and setting the device up again (connect_box, on_usb_added,
    on_usb_removed, settle_check, on_power, relist_device ..), shared with the other drivers. */
