@@ -534,6 +534,9 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       `usb_close_all` or `hid_cmd`, and an exception ends there (`usb_guard`): it is logged and the caller gets an error. In
       the first four the box is closed, and the next use opens it again; in `hid_cmd` only that command fails. The driver is built with `-fobjc-arc-exceptions`, so the interrupted
       function's interfaces are released too.
+    - Not covered: USB calls made in blocks on the USB queue, the completions' re-queues and the clock's frame calls. libdispatch
+      ends the process on an exception that leaves a block, so one there would stop the driver's host process; every method called
+      there is one `check-macos-calls` finds on macOS 12 (the SL 2's 1.5.0 review, driver-core-6).
     - Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a connect, a rate
       change and a command; the locks are free afterwards and the next stream starts.
 
