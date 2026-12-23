@@ -725,6 +725,16 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`: on EHCI, a new setting leaves the state "not possible"; on another controller, "not judged" until
       the next stream. On a USB 2 box: `sl4panel status` right after a connect.
 
+37. **A HID read that completed after its pipe's abort threw could read through a released buffer.**
+    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review, driver-core-2). The driver's host process would crash.
+    - Cause: `hid_read`'s completion read `g_hbuf_in` first and checked that its pipe was still the open one after. When
+      `abortWithError:` throws, `usb_fault` releases the HID side with the read still queued, and a report from the box then
+      completes it: a NULL buffer, or the next connection's.
+    - Fix: the SL 2's (its entry 105). The completion returns first if it was aborted or its pipe is no longer the open one,
+      before it reads anything.
+    - Test: `make faulttest`: the stand-in completes the HID read still queued after an unplug whose abort throws, with a
+      report; on the code before, a segmentation fault.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the

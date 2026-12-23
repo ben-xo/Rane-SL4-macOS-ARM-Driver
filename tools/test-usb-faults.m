@@ -218,6 +218,13 @@ int main(void) { @autoreleasepool {
         usb_close_all();
         pthread_mutex_unlock(&g_mutex);
         check(open && thrown && all_unlocked() && nothing_held(), "an unplug with nothing streaming lets go of everything", idle[i]);
+        // The HID read queued before it completes after (with a report, as the box can send one): nothing of the closed
+        // connection is read (its buffer is gone). Where the abort didn't throw, it took the read, as a real one does.
+        Done done = pending; pending = nil;
+        bool kept = done != nil;
+        if (done) dispatch_sync(g_q, ^{ done(kIOReturnSuccess, HID_REPORT_LEN); });
+        check((kept || strcmp(idle[i], "abortWithError:") != 0) && all_unlocked() && nothing_held(),
+              "  and the HID read it had queued completes after it, harmlessly", idle[i]);
         check(stream_runs(), "  and the next stream starts", "");
     }
 
