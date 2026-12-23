@@ -694,6 +694,15 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       without a word.
     - Test: both builds and `make faulttest`. On a box with a USB 2 controller: hwtest's restarts with no such line.
 
+34. **On a USB 2 controller, a stall over about 120 ms could still break the output.**
+    - Symptom: not seen on the SL 4; with entry 32, playback held 128 ms on EHCI, so a longer stall emptied it there.
+    - Cause: 128 and capture's 64 were kept for EHCI as all that was known to work, and for refusals later explained as the stop's
+      own (entry 33).
+    - Fix: the SL 2's (its entry 102). 256 for both on every controller (`DP_SLOTS`, `CAP_NXF`); the far-ahead guards (`DP_FAR`,
+      `CAP_FAR`) stay for a controller that takes less. Shown first with the SL 2 on the 2010 MacBook Air with the debug hooks: 256
+      and 256, no refusal and no glitch; with a 150 ms stall, no playback restart, the input late as silence (no early read on EHCI).
+    - Test: `make faulttest`: 256 for both on EHCI too. On a USB 2 box: `sl4dbg stall 150` during a stream, no playback restart.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
