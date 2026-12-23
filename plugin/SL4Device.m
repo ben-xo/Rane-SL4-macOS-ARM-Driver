@@ -2383,6 +2383,16 @@ static void usb_stop_streaming(bool box_attached) {
     if (box_attached) thru_restore_later();
 }
 
+static _Atomic bool g_hal_listed; /* the HAL was last told the device is in the list (notify_device_list_changed) */
+/* The box's own part of closing it, and of finding it: what the code shared with the other SL drivers below calls.
+   usb_forget_box: what is reset when the box is closed (nothing on the SL 4: it has no bootstrap loader).
+   svc_is_loader: the USB device is the box in its firmware updater (bcdDevice 0x9900). device_list_told: as the HAL
+   is told the device list changed, note whether the device is in it, before the HAL can act on it (rate_follow). */
+static void usb_forget_box(void) { }
+static bool svc_is_loader(io_service_t s) { return svc_bcd(s) == BCD_UPDATER; }
+static bool device_published(void);
+static void device_list_told(void) { atomic_store(&g_hal_listed, device_published()); }
+
 /* Release the HID side: its pipes, its interface and the device. */
 static void usb_release_hid(void) {
     /* Abort the HID pipes, so the pending read completes and is not queued again. */
@@ -2400,6 +2410,7 @@ static void usb_release_hid(void) {
     if (g_hid)  { [g_hid destroy]; g_hid = nil; }
     if (g_dev)  { [g_dev destroy]; g_dev = nil; }
     atomic_store(&g_hw_connected, false);
+    usb_forget_box();
 }
 
 /* After an exception (usb_guard): end the stream, if any, and close the box, each step whatever the one before it
@@ -2422,6 +2433,7 @@ static void usb_fault(void) {
     });
     g_cap = nil; g_play = nil; g_hid = nil; g_dev = nil;
     atomic_store(&g_hw_connected, false);
+    usb_forget_box();
 }
 
 /* The box is gone: stop streaming, then release the HID side (on g_q, like the audio side). */
@@ -2431,22 +2443,21 @@ static void usb_close_all(void) {
 }
 
 /* The device is published (in the plug-in's device list, so it shows in the system's device
-   lists) only while a box is attached. A box in its firmware updater keeps it published so clients
-   can read boot_mode from the 'sl4s' status. */
+   lists) only while a box is attached. A box in its bootloader or firmware updater keeps it published so
+   clients can read boot_mode from the driver's status property. */
 static _Atomic bool g_unlisted;   /* briefly out of the list, to be set up again (relist_device) */
 #if ENGINE_DEBUG
 #define CFG_SAFETY 1   /* the configuration change action for a new input safety offset (a rate change's action is the rate) */
 #endif
-static _Atomic bool g_hal_listed; /* the HAL was last told the device is in the list (notify_device_list_changed) */
 static bool device_published(void) {
     if (atomic_load(&g_unlisted)) return false;
     return atomic_load(&g_box_present) || atomic_load(&g_boot_mode);
 }
 
-/* Which boxes are attached now: running firmware and/or firmware updater. */
+/* Which boxes are attached now: running firmware and/or bootloader. */
 static void scan_attached(bool *audio, bool *bootloader) {
     *audio = *bootloader = false;
-    /* Every USB device with the SL 4's vendor and product IDs. */
+    /* Every USB device with the driver's vendor and product IDs (VID, PID). */
     CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
     if (!m) return;
     int v = VID, p = PID;
@@ -2457,11 +2468,11 @@ static void scan_attached(bool *audio, bool *bootloader) {
     CFRelease(vn); CFRelease(pn);
     io_iterator_t it = 0;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) != KERN_SUCCESS) return;
-    /* Tell them apart by bcdDevice. */
+    /* Tell them apart (svc_is_loader). */
     io_service_t s;
     while ((s = IOIteratorNext(it))) {
-        if (svc_bcd(s) == BCD_UPDATER) *bootloader = true;
-        else                           *audio = true;
+        if (svc_is_loader(s)) *bootloader = true;
+        else                  *audio = true;
         IOObjectRelease(s);
     }
     IOObjectRelease(it);
@@ -2478,9 +2489,9 @@ static void notify_device_list_changed(void) {
     AudioObjectPropertyAddress alive = {
         kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain
     };
-    atomic_store(&g_hal_listed, device_published());
+    device_list_told();
     /* The device's own change only when it goes: while it is being added the HAL doesn't know it yet, and
-       logs "PropertiesChanged: the object is not valid" [measured on the Sixty-series driver: macOS 27.0.1]. */
+       logs "PropertiesChanged: the object is not valid" [measured on one of the Rane drivers: macOS 27.0.1]. */
     if (!device_published()) g_host->PropertiesChanged(g_host, kObjDevice, 1, &alive);
     g_host->PropertiesChanged(g_host, kObjPlugIn, 2, plug);
 }
@@ -2699,7 +2710,7 @@ static void connect_box(int attempt) {
         LOG("Rane SL 4: could not open the box after %d attempts", CONNECT_TRIES);
 }
 
-/* Hot-plug: SL 4 USB devices appeared (on the hot-plug queue). */
+/* Hot-plug: the box's USB devices appeared (on the hot-plug queue). */
 static void on_usb_added(void *refcon, io_iterator_t iter) {
     /* Which kinds arrived: running firmware and/or firmware updater (draining also re-arms the
        iterator). */
