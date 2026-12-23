@@ -11,6 +11,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - The test kit's "Connect the SL 4" prompt says that typing n skips it, and a skip is recorded as one, not as the SL 4 not being seen.
 
 ### Fixed
+- The SL 4 Control Panel on macOS 12: the input and output meters line up in one column, as on macOS 13 and later; each started where its deck's name ended.
 - On a Mac with a USB 3 controller, a busy moment no longer loses the SL 4's input ("N ms not captured"): the driver keeps 256 ms of capture requests queued, not 64, so a stall in the Mac's USB completions up to about 250 ms loses nothing (bug catalogue entry 31).
 - On a Mac with a USB 3 controller, a busy moment up to about 250 ms no longer breaks the SL 4's output either: the driver keeps 256 ms of playback queued, not 128. A longer one could leave Serato in REL playing late for the rest of the set (bug catalogue entry 32).
 - On a Mac with a USB 2 controller, the driver no longer logs "Capture enqueue refused" as a stream stops: it was the stop's own abort, not a limit of the controller, and hwtest's restarts failed on it (bug catalogue entry 33).
