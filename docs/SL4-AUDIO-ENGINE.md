@@ -73,6 +73,8 @@ unchanged except where listed here. Read `docs/SL2-AUDIO-ENGINE.md` §1–§8 th
 
 ### 1. Timeline clock (`clk_*`)
 
+Its code is `plugin/engine/clock.inc.m`, the same in the four Rane drivers, which `plugin/SL4Device.m` includes.
+
 As the SL 2's. The box's packets carry 5–7 frames per microframe at 48 kHz and 11–13 at 96 kHz (Rane's kext
 accepts exactly those); the clock tracks the box's real count from capture either way. Its USB frame reference comes from
 `currentMicroframeWithTime:`, or, on macOS 12 to 15, which don't have it, from when `frameNumberWithTime:`'s number changes
