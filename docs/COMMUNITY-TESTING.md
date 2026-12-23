@@ -1,7 +1,7 @@
 # Testing the SL 4 driver: how you can help <!-- per-device: the driver -->
 
 <!-- per-device { -->
-Tested on one SL 4 so far, on one Mac. Much of what the driver relies on was worked out from Rane's
+Tested on one SL 4 so far, on two Macs. Much of what the driver relies on was worked out from Rane's
 old driver and the SL 4's firmware, not seen on a box. If you have an SL 4, the test kit in the download
 checks the driver on yours, and asks you a few short questions. You send back one zip
 file. Every answer settles a question in `docs/OPEN-QUESTIONS.md`.
@@ -22,7 +22,7 @@ tones.
 | Does every box send its audio in the same format? | The driver reads capture early, relying on it | everyone (automatic) |
 | Does Serato DJ Pro 2.5.5 follow the SAMPLE RATE switch every time? | It needs the driver's help to notice | Serato DJ Pro 2.5.5 users |
 | Does USB A work as USB B does? | On USB A the box connects and streams, but nobody has heard its audio there yet | anyone who can move the cable |
-| Does it work on an Intel Mac, with Rane's own control panel? | Only Apple silicon has been tested | Intel Mac owners |
+| Does it work on an Intel Mac, with Rane's own control panel? | The driver on one Intel Mac (a 2010 MacBook Air, macOS 12.7.6): the kit's steps done, none failed. Rane's control panel there: not yet tried | Intel Mac owners |
 
 What we don't ask of testers, and why:
 - **Two computers on the SL 4 at once** (one on USB A, one on USB B), except in the kit's optional DJ
