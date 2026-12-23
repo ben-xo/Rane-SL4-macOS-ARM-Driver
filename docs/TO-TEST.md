@@ -32,6 +32,7 @@ tested").
 - Long USB stalls close together: playback comes back, sent and captured within 18 samples (bug catalogue entry 24).
 - Serato DJ Pro 2.5.5 opening each deck as it was left (bug catalogue entry 25).
 - A replug with coreaudiod's log open: no "the object is not valid" line (bug catalogue entry 41).
+- An unplug while streaming and while idle: the log says "disconnected", and the box opens again when plugged back in (bug catalogue entry 42).
 - The Control Panel while a box is plugged in: "The SL 4 isn't ready" shows for no more than a moment while the
   driver lists it.
 

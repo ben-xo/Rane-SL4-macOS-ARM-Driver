@@ -265,6 +265,7 @@ static bool stream_live(uint32_t gen) {
 static _Atomic bool g_hw_connected = false;
 static _Atomic bool g_boot_mode = false;     /* a box in its firmware updater is attached: no audio */
 static _Atomic bool g_box_present = false;   /* a box with running firmware is attached */
+static _Atomic uint64_t g_dev_regid;         /* registry entry ID of the device g_dev opened, 0 if none */
 static uint32_t g_ref_count = 0;
 
 /* Capture ring buffer (Float32 interleaved, NCH channels), indexed by timeline position */
@@ -1996,6 +1997,9 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
         io_service_t svc = find_sl4_service();
         if (!svc) return false;
         g_dev = [[IOUSBHostDevice alloc] initWithIOService:svc options:IOUSBHostObjectInitOptionsNone queue:g_q error:&e interestHandler:nil];
+        uint64_t rid = 0;
+        IORegistryEntryGetRegistryEntryID(svc, &rid);
+        atomic_store(&g_dev_regid, g_dev ? rid : 0);
         g_hid_reconfigured = false;
         bool ehci;
         uint32_t hubs = usb_hub_depth(svc, &ehci);
@@ -2473,24 +2477,8 @@ static void other_computer_gone(void) {
    on_usb_removed, settle_check, on_power, relist_device ..), shared with the other drivers. */
 #include "engine/lifecycle.inc.m"
 
-/* The SL 4's own part of it. open_device_removed: which device the driver has open is known from g_dev's service,
-   compared with each terminated one. box_adopt, note_other_device: the SL 4 has one model. box_loader_open: the SL 4
-   has no loader the driver opens (its firmware updater is never opened). */
-static bool open_device_removed(io_iterator_t iter, bool *removed) {
-    pthread_mutex_lock(&g_mutex);
-    io_service_t open_svc = g_dev ? g_dev.ioService : IO_OBJECT_NULL;
-    if (open_svc) IOObjectRetain(open_svc);
-    pthread_mutex_unlock(&g_mutex);
-    io_service_t s;
-    bool ours = false;
-    while ((s = IOIteratorNext(iter))) {
-        if (open_svc && IOObjectIsEqualTo(s, open_svc)) ours = true;
-        IOObjectRelease(s);
-        *removed = true;
-    }
-    if (open_svc) IOObjectRelease(open_svc);
-    return ours;
-}
+/* The SL 4's own part of it. box_adopt, note_other_device: the SL 4 has one model. box_loader_open: the SL 4 has no
+   loader the driver opens (its firmware updater is never opened). */
 static void box_adopt(io_service_t s, bool first) { }
 static void note_other_device(io_service_t s) { }
 static bool box_loader_open(void) { return false; }

@@ -175,6 +175,8 @@ for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, 
 `relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. The SL 4's own part of it
 follows its include: which device is open (`open_device_removed`), the decks at connect (`box_before_open`,
 `box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what the settle check checks (`settle_box`).
+A removal knows the device the driver has open by its registry entry ID (`g_dev_regid`, set when the device is opened
+and cleared when it closes), which a terminated service still has, so it needs no lock.
 
 As the SL 2's, with:
 
@@ -816,6 +818,18 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`: the stand-in HAL counts DeviceIsAlive by whether the device was listed; after the device is set
       up again, once while unlisted and never while listed (on the code before, FAIL). On a box: replug with coreaudiod's log
       open, no "the object is not valid".
+42. **A removal waited for the driver's lock just to learn which device the driver had open.**
+    - Symptom: [inferred] a USB removal on the hot-plug queue waits while a HAL thread holds `g_mutex`, up to about a
+      second when a box being opened doesn't answer its commands. The close and the HAL's notification wait with it. No
+      case seen on a box.
+    - Cause: `on_usb_removed` took `g_mutex` to read `g_dev`'s service, retained it, and compared each terminated service
+      with it.
+    - Fix: the SL 3 driver's form, as the SL 2's (its entry 110): the open device's registry entry ID is stored when it is
+      opened (`g_dev_regid`) and cleared when it closes, before the connection is marked closed; a removal compares each
+      terminated service's ID with it, with no lock (`open_device_removed`, shared).
+    - Test: `make faulttest`: the stand-in's services have a registry ID; the open device's removal is known by it, another
+      device's isn't, and none is when nothing is open; the close clears it. On a box: unplug while streaming and while
+      idle, the log says "disconnected" and the box reopens on replug.
 
 ## Testing
 
