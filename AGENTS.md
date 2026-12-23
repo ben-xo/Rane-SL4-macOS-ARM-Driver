@@ -10,7 +10,7 @@ the engine's own bug catalogue. `docs/MAINTAINING.md` applies only when the pers
 they're a maintainer of these drivers. Otherwise work in this repository alone, and don't copy changes to
 another one or suggest it.
 
-**Tested on one SL 4 so far** (firmware 1.02, on its USB port B only), at 48 and 96 kHz:
+**Checked on an SL 4** (firmware 1.02, on its USB port B only), at 48 and 96 kHz:
 `docs/SL4-AUDIO-ENGINE.md` "Results" gives what was checked, and "Still open" what wasn't;
 `docs/OPEN-QUESTIONS.md` lists every open question, with how a test run answers it. The rest of
 what is known about the box comes from Rane's driver, API and firmware (`docs/SL4-COMMANDS.md`, which
