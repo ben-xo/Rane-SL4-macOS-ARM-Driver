@@ -41,6 +41,8 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
   inglés). Para cuando algo falla: sin preguntas, un archivo de texto en
   el Escritorio para adjuntar a un "Bug report". También funciona antes
   de instalar.
+- Ejecuta uno de esos dos, no ambos: el zip del kit de pruebas ya
+  incluye el diagnóstico.
 - Panel-de-Control.command abre la app SL 4 Control Panel.
 Issues en GitHub: https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues
 
