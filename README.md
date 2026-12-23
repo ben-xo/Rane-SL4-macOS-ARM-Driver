@@ -6,7 +6,7 @@
 
 <p>
   <strong>Native User-Space CoreAudio Driver + Serato DJ Pro 2.5.5 Bridge (<code>SL4Api.framework</code>) for Rane SL 4 on Modern Macs</strong><br>
-  <em>Original idea & project by <strong>pepelee (PPLEE)</strong> — <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a> &nbsp;|&nbsp; Ultra-low-latency audio engine & CoreAudio architecture with <strong>Ben XO</strong> (<a href="https://github.com/ben-xo">@ben-xo</a>)</em>
+  <em>Original idea & project by <strong>pepelee (PPLEE)</strong> — <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a> &nbsp;|&nbsp; Co-authored & maintained with <strong>Ben XO</strong> (<a href="https://github.com/ben-xo">@ben-xo</a>, Instagram <a href="https://www.instagram.com/benxo/">@benxo</a>)</em>
 </p>
 
 <p>
@@ -18,9 +18,6 @@
   &nbsp;|&nbsp;
   <a href="#-español-instrucciones-en-español"><strong>🇪🇸 LEER EN ESPAÑOL</strong></a>
 </p>
-
-> ℹ️ **To help test it:** if you have an SL 4, run the test kit in the download (`Test-Kit.command`): see `docs/COMMUNITY-TESTING.md`.
-> If something's wrong, run `Diagnostic-Capture.command`: no questions, one text file on your Desktop to attach to a Bug report.
 
 ---
 
@@ -55,15 +52,15 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 #### Audio channels (10 in / 10 out, 24-bit, 48 / 96 kHz)
 * **Channels 1–2:** Deck 1 · **3–4:** Deck 2 · **5–6:** Deck 3 · **7–8:** Deck 4 · **9–10:** Aux
 
+> ℹ️ **To help test it:** if you have an SL 4, run the test kit in the download (`Test-Kit.command`): see `docs/COMMUNITY-TESTING.md`.
+> If something's wrong, run `Diagnostic-Capture.command`: no questions, one text file on your Desktop to attach to a Bug report.
+
 Working on the code: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ---
 ---
 
 ## 🇪🇸 Español (Instrucciones en Español)
-
-> ℹ️ **Para ayudar a probarlo:** si tienes una SL 4, ejecuta el kit de pruebas de la descarga (`Español/Pruebas.command`): mira
-> `docs/COMMUNITY-TESTING.md`.
 
 ### ¿Qué es este proyecto?
 Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los nuevos sistemas macOS, las míticas tarjetas **Rane SL 4** quedaron sin soporte oficial porque el driver original de Rane dependía de una extensión de kernel antigua (`SL4.10.9.kext`) para procesadores Intel.
@@ -87,12 +84,16 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 #### Canales de Audio (10 Entradas / 10 Salidas a 24-bit, 48 / 96 kHz)
 * **Canales 1–2:** Deck 1 · **3–4:** Deck 2 · **5–6:** Deck 3 · **7–8:** Deck 4 · **9–10:** Aux
 
+> ℹ️ **Para ayudar a probarlo:** si tienes una SL 4, ejecuta el kit de pruebas de la descarga (`Español/Pruebas.command`): mira
+> `docs/COMMUNITY-TESTING.md`.
+> Si algo falla, ejecuta `Diagnostic-Capture.command`: sin preguntas, un archivo de texto en el Escritorio para adjuntar a un "Bug report".
+
 Para trabajar en el código: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ---
 
 ### 🙌 Créditos y Licencia / Credits & License
 * **Idea original, puente Serato (`SL4Api.framework`), utilidad `sl4panel` e instalador macOS Universal:** **pepelee (PPLEE)** — Instagram: [@pepeleedj](https://www.instagram.com/pepeleedj/)
-* **Motor de audio de baja latencia (del driver de la SL 2), controles de volumen/mute, `SL 4 Control Panel.app`, herramientas de firmware, pruebas de hardware y documentación del protocolo:** **Ben XO** — GitHub: [@ben-xo](https://github.com/ben-xo)
+* **Motor de audio de baja latencia (del driver de la SL 2), controles de volumen/mute, `SL 4 Control Panel.app`, herramientas de firmware, pruebas de hardware y documentación del protocolo:** **Ben XO** — GitHub: [@ben-xo](https://github.com/ben-xo) · Instagram: [@benxo](https://www.instagram.com/benxo/)
 * **Licencia:** [GPL-3.0-or-later](LICENSE).
 * *Disclaimer:* Proyecto independiente no afiliado con Rane ni Serato. "Rane", "SL 4" y "Serato" son marcas registradas de sus respectivos propietarios.
