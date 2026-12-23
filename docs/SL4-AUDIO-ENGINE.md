@@ -714,6 +714,17 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       `clk_set` that takes its time after the reader's changes the sequence first, so the reader tries again.
     - Test: both builds, `make faulttest` (its zero-timestamp checks run from one thread, so they can't make the race).
 
+36. **On a USB 2 controller, the status said the early read was "not judged yet" until a stream had captured for a second.**
+    - Symptom: `sl4panel status` and the diagnostic would show "Early Read: not judged yet" on an EHCI controller after every
+      connect and every change of the input safety offset, and for good with an app that only plays (the SL 2's 1.5.0 review,
+      driver-core-7).
+    - Cause: the driver knows at open that the early read isn't possible there (`g_late_input`), but only `early_read_judge`,
+      after a second of capture, stored that (`EARLY_NONE`); a connect and a new offset setting stored "not judged".
+    - Fix: the SL 2's (its entry 104). The open stores `EARLY_NONE` when it finds an EHCI controller, and a new offset setting
+      keeps it there.
+    - Test: `make faulttest`: on EHCI, a new setting leaves the state "not possible"; on another controller, "not judged" until
+      the next stream. On a USB 2 box: `sl4panel status` right after a connect.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
