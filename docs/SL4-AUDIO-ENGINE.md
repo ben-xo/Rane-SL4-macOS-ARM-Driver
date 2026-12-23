@@ -655,6 +655,19 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`: with the other port taken, Serato asks, streams, the decks change, and its stop, or unplugging this
       Mac in mid-stream, keeps nothing; each fails on the code before.
 
+31. **On a USB 3 controller, a busy Mac could lose the SL 4's input for moments: "N ms not captured".**
+    - Symptom: not seen on the SL 4; the SL 2's #59 (its entry 99): on a MacBookPro13,2 with a USB 3 controller, input lost 26 times
+      in about 20 minutes, gaps of 5 to 108 ms, in bursts that came with load. The SL 4's capture queue was the same, 64 requests.
+    - Cause: a gap is USB frames with no capture request queued. The driver kept 64 requests of 1 ms queued, each re-queued from its
+      own completion, so a completion stall of more than about 60 ms left the next frame passed. The input safety offset can't cover
+      it: the input was never collected.
+    - Fix: the SL 2's (its entry 99). 256 requests on a USB 3 (XHCI) controller (`CAP_NXF`); 64 on an EHCI one (`CAP_NXF_EHCI`). A
+      request refused for a frame more than 64 ahead (`CAP_FAR`) waits until it is 64 ahead and asks for that frame again, logged
+      once a stream, so a controller that takes less keeps what it takes. At the SL 4's 4,160-byte transfers, the 256 capture
+      buffers are about 1 MB [estimate, from the sizes asked for].
+    - Test: `make faulttest`: 256 requests queued, those a stand-in refuses as too far ahead asked for once more and taken; 64 on
+      EHCI; it fails on the code before. On a box: `sl4dbg stall 100` and `150` during a stream, none "not captured" after.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
