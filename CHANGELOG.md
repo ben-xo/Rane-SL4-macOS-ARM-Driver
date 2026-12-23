@@ -9,6 +9,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - The credits in the download, the installer's pages and the commands name both authors: "by pepelee and Ben XO" at INSTALLATION COMPLETE and on the Control Panel command, with Instagram @benxo under @pepeleedj, in English and Spanish.
 - Diagnostic-Capture.command no longer asks you to read the file first, and opens a Finder window with it selected, as the test kit does with its zip; it, Test-Kit.command and README.txt/LEEME.txt say to run one of the two, not both, as the test kit's zip has the diagnostic in it.
 - The test kit's "Connect the SL 4" prompt says that typing n skips it, and a skip is recorded as one, not as the SL 4 not being seen.
+- README.md, README.txt and LEEME.txt advise users of older USB 2 Macs: memory-heavy background work (a video export, a large copy) can cause brief input dropouts, so close it while playing; the driver's 6 ms stays, as a longer offset doesn't help. Measured with an SL 2, not with an SL 4.
 
 ### Fixed
 - The SL 4 Control Panel on macOS 12: the input and output meters line up in one column, as on macOS 13 and later; each started where its deck's name ended.

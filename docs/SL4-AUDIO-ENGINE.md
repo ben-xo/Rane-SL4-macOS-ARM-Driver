@@ -102,6 +102,14 @@ opened, before the device is listed, so no app sees it change; a setting somebod
 with the SL 2, on a 2010 MacBook Air with macOS 12.7.6 (`docs/SL2-AUDIO-ENGINE.md` there); with an SL 4 on such a Mac, not
 yet.
 
+What load 6 ms takes [measured with the SL 2 on the same Air: the debug build, a 128-frame buffer, a glitch test on a loop
+while each load ran, 20 s per load at 6 to 12 ms and 120 s at 6 ms, 2026-12-18]: idle, one or both cores busy, and `log show`
+run over and over gave no input glitch. A load saturating memory bandwidth (both cores, 3.3 to 3.5 GB/s) gave about 2 brief
+glitches a minute, now and then with a stall of 57 to 131 ms. 8, 10 and 12 ms did no better: the glitches come from rare long
+stalls in completion delivery, which no offset a DJ would accept covers, so 6 ms stays. Serato in REL hears such a glitch as a
+dropout and a small lasting slip (a DVS test on the same Air). The user docs therefore say: memory-heavy work on an older Mac
+causes brief input dropouts; close it while playing. Not measured: an SL 4, or Serato itself, under these loads.
+
 ### 3. Playback: deep schedule with late writes (`dp_*`)
 
 As the SL 2's. Packet sizes are predicted from the box's clock and steered to match capture, as the
