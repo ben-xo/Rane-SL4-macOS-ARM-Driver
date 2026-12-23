@@ -568,7 +568,7 @@ static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
                 ST_LOCK(); g_st.thru[note - SL4_NOTE_THRU_DECK1] = on; ST_UNLOCK();
                 atomic_fetch_add(&g_thru_reports, 1);
             } else if (note == SL4_NOTE_P020) {
-                ST_LOCK(); g_st.note60 = on; ST_UNLOCK();
+                ST_LOCK(); g_st.note60 = on; g_st.ext_power = on ? 2 : 1; ST_UNLOCK();   /* the power supply: On = plugged in */
             } else if (first_seen(g_unknown_notes, note)) {
                 LOG("The box sent a note the driver doesn't know: 0x%02x (%02x %02x %02x, "
                     "passed on to clients; logged once a connection)", note, st, note, b[6 + i + 2]);
@@ -2003,6 +2003,7 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
     ST_LOCK();
     g_st.box_rate = 0;
     g_st.note60 = 0xFF;
+    g_st.ext_power = 0;   /* not known on this connection until the box reports it */
     memset(g_st.phono, 0, sizeof g_st.phono);
     ST_UNLOCK();
     /* The version first, as the SL 2 and SL 3 drivers read it (they need it to tell their bootstrap from the firmware);

@@ -107,7 +107,9 @@ int main(void) { @autoreleasepool {
     // The five notes it knows, on and off, log nothing and set the status.
     for (uint8_t n = 0x5C; n <= 0x60; n++) { box_note(0x80, n); box_note(0x90, n); }
     check("the five known notes: none logged", lines == 0);
-    check("and they set every deck's thru and the power supply", g_st.thru[0] && g_st.thru[1] && g_st.thru[2] && g_st.thru[3] && g_st.note60 == 1);
+    check("and they set every deck's thru and the power supply", g_st.thru[0] && g_st.thru[1] && g_st.thru[2] && g_st.thru[3] && g_st.note60 == 1 && g_st.ext_power == 2);
+    box_note(0x80, 0x60);
+    check("the power supply out: the status says so", g_st.note60 == 0 && g_st.ext_power == 1 && lines == 0);
 
     // A note it doesn't know.
     box_note(0x91, 0x61);
