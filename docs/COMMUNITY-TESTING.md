@@ -1,15 +1,18 @@
-# Testing the SL 4 driver: how you can help
+# Testing the SL 4 driver: how you can help <!-- per-device: the driver -->
 
+<!-- per-device { -->
 Tested on one SL 4 so far, on one Mac. Much of what the driver relies on was worked out from Rane's
 old driver and the SL 4's firmware, not seen on a box. If you have an SL 4, the test kit in the download
 checks the driver on yours, and asks you a few short questions. You send back one zip
 file. Every answer settles a question in `docs/OPEN-QUESTIONS.md`.
+<!-- } -->
 
 **Never test before a gig.** Keep the mixer's master, booth and headphone levels low. The kit plays quiet
 tones.
 
 ## 1. What we want to find out, and why
 
+<!-- per-device { -->
 | We want to know | Why it matters | Who can answer |
 |---|---|---|
 | Does it work on your Mac, your macOS and your USB ports and hubs? | Tested on one SL 4 so far, on one Mac | everyone |
@@ -27,31 +30,34 @@ What we don't ask of testers, and why:
   nobody has tried it yet. If you use two computers, say so in your issue.
 - **Firmware updates.** The kit never writes to the SL 4, and never runs a firmware tool. Firmware is updated
   only by the maintainers.
+<!-- } -->
 
 ## 2. Before you start
 
 You need:
-- the SL 4, connected to the Mac by USB, with its decks cabled to your DJ mixer as you use them;
-- the driver installed from the download (`Install.command`, or `Español/Instalar.command`), version 1.4.2 or later;
+- the SL 4, connected to the Mac by USB, with its decks cabled to your DJ mixer as you use them; <!-- per-device: the box -->
+- the driver installed from the download (`Install.command`, or `Español/Instalar.command`), version 1.4.2 or later; <!-- per-device: the version the kit needs -->
 - headphones or speakers on the mixer, turned down;
 - Serato DJ Pro 2.5.5, only if you use it. The kit opens it for that step, and never closes it.
 
 ## 3. Running the test kit
 
-1. Open the download's `Rane-SL4-Installer` folder and double-click **`Test-Kit.command`** (in Spanish,
-   **`Español/Pruebas.command`**). If macOS blocks it, `README.txt` ("IF MACOS BLOCKS IT") has the steps.
+1. Open the download's `Rane-SL4-Installer` folder and double-click **`Test-Kit.command`** (in Spanish, <!-- per-device: the folder -->
+   **`Español/Pruebas.command`**). If macOS blocks it, `README.txt`'s "IF MACOS BLOCKS IT" (in Spanish,
+   `LEEME.txt`'s "SI MACOS LO BLOQUEA") gives the steps.
 2. A Terminal window opens. The kit speaks English, or Spanish when run from `Español/Pruebas.command`.
-3. First it checks things by itself, for less than a minute. You don't need to do anything yet.
+3. First it checks things by itself. You don't need to do anything yet.
 4. Then it asks you short questions, one at a time. Each starts with `>>>`, and the line under it says how
    long it waits. Type your answer and press Return. **Press Return without typing anything to skip a question.** A question you
    skip, or don't answer in time, is marked SKIP: that's fine.
-5. At the end it writes **one zip on your Desktop**, named `rane-sl4-results-<date>.zip`, and opens a Finder
+5. At the end it writes **one zip on your Desktop**, named `rane-sl4-results-<date>.zip`, and opens a Finder <!-- per-device: the zip's name -->
    window with the zip selected.
 
 If you close the window or press Control-C, the kit stops and still writes the zip with what it has.
 
 ## 4. What each step asks, and what to expect
 
+<!-- per-device { -->
 | Step | What you'll see or do | What's normal |
 |---|---|---|
 | Automatic checks | Lines starting `DONE`: your Mac, the driver, the SL 4's firmware and USB link, then 10 seconds of silence played through the driver | All `DONE`. A `FAIL` line says what went wrong |
@@ -63,35 +69,37 @@ If you close the window or press Control-C, the kit stops and still writes the z
 | USB A (optional, if you're on USB B) | Move the USB cable from USB B to USB A, then answer the tone question again. Type **n** to skip | The tone plays on USB A as on USB B |
 | Rane's control panel (Intel Macs only, optional) | If you have Rane's own SL 4 control panel, open it: does it show the SL 4, and do its THRU switches work? | Yes |
 | A DJ changeover (optional: an SL 4 with both USB ports working, and a second Mac with this driver and Serato DJ Pro 2.5.5) | Play a track on Deck 1 in Serato on this Mac. Connect the second Mac to the SL 4's other USB socket and open Serato there. Give it Deck 2 ("OFF (Changeover)" on this Mac), play a track on it there, then fade out Deck 1 and unplug this Mac. Answer **y** or **n** at each step, or **x** to stop. The kit keeps the driver's log meanwhile, with the packets the two Seratos send each other: they say only which decks are in use | Both tracks play with no click or gap, and the second Mac's keeps playing after this one is unplugged |
+<!-- } -->
 
 ## 5. Sending the results
 
-1. Open a new issue on GitHub: <https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues/new/choose>
-   and choose **SL 4 test report**. (You need a free GitHub account.)
+1. Open a new issue on GitHub: <https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver/issues/new/choose> <!-- per-device: the issues link -->
+   and choose **SL 4 test report**. (You need a free GitHub account.) <!-- per-device: the form -->
 2. Fill in the short form: your setup, and anything you noticed.
 3. Drag the zip from your Desktop into the form's box for it, and submit.
 
 Double-click **`Diagnostic-Capture.command`** (English only) for when something's wrong: no questions, one text
-file on your Desktop to attach to a Bug report. It writes `rane-sl4-diagnostic-<date>.txt`. Open a **Bug report**
-issue, say what happened, and attach that file.
+file on your Desktop to attach to a Bug report. It writes `rane-sl4-diagnostic-<date>.txt`. Open a <!-- per-device: the diagnostic's file -->
+**Bug report** issue, say what happened, and attach that file. <!-- per-device: the diagnostic's file -->
 
 ## 6. What the zip holds, and what it never holds
 
 The zip holds:
-- `results.txt`: one line per step (its result, the step's name, the questions it answers, and what was seen),
-  then a summary and your setup: the SL 4's firmware and USB port and link, the driver's version, macOS, and the
-  Mac's model;
+- `results.txt`: one line per step (its result, the step's name, the questions it answers, and what was <!-- per-device: the setup -->
+  seen), then a summary and your setup: the SL 4's firmware and USB port and link, the driver's version, macOS, and the <!-- per-device: the setup -->
+  Mac's model; <!-- per-device: the setup -->
 - `steps.txt` and `timings.txt`: how long each step took, and the whole run and the steps for you;
-- the diagnostic: which of the driver's and Rane's files are installed, the SL 4's USB details, `sl4panel`'s
+- the diagnostic: which of the driver's and Rane's files are installed, the SL 4's USB details, `sl4panel`'s <!-- per-device: the panel -->
   status, the USB hubs between it and the Mac (by their IDs), the process that runs the driver, Serato DJ Pro's
   version, the driver's log and that process's errors during the run, and how long the diagnostic took.
 
 It never holds your name, your Mac's name, its serial number, anything from your home folder (a path there
-becomes `~`), the SL 4's serial number (only "RH.01.00", which every SL 4 has, or "other"), other devices'
+becomes `~`), the SL 4's serial number (only "RH.01.00", which every SL 4 has, or "other"), other devices' <!-- per-device: the serial -->
 names, or network details. Read the files before you attach them: they are plain text.
 
 ## 7. For maintainers: reading results
 
+<!-- per-device { -->
 - Each line of `results.txt` is `RESULT<tab>step<tab>question IDs<tab>what was seen`, RESULT being DONE,
   FAIL or SKIP. The IDs are `docs/OPEN-QUESTIONS.md`'s; its "Kit step" column maps each question to its steps.
 - `steps.txt` has each step's `key`, `section`, `status` (done, failed or not-run) and `seconds`, the
@@ -130,3 +138,4 @@ names, or network details. Read the files before you attach them: they are plain
   kit's own fixed parts: the silent stream is 10 s, as `sl4panel stream` is told.
 - The kit's design is `docs/TEST-DESIGN.md`'s: automatic checks first, prompts that lead with the instruction,
   generous waits, SKIP for a step nobody did, results printed as they come, and one zip.
+<!-- } -->
