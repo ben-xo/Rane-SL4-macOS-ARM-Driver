@@ -218,11 +218,13 @@ changeover_step() {
     fi
     co_ask handover "Fade out Deck 1, and unplug this Mac's USB cable from the SL 4. Does the second Mac's track keep playing, with no click or gap?" \
         "Baja el Deck 1 y desconecta de la SL 4 el cable USB de este Mac. ¿Sigue sonando la pista del segundo Mac, sin clics ni cortes?" || { stop_bg; return; }
-    act special.changeover.back "$WAIT_S" answer "Quit Serato on both Macs. Then plug this Mac back in, to $a, and press Return." \
-        "Cierra Serato en los dos Macs. Después vuelve a conectar este Mac a $a_es y pulsa Retorno."
-    read -r -t "$WAIT_S" _ && responded
+    # The step's own wait sees the box come back, so the diagnostic after it has the SL 4.
+    act special.changeover.back "$WAIT_S" change "Quit Serato on both Macs. Then plug this Mac back in, to $a." \
+        "Cierra Serato en los dos Macs. Después vuelve a conectar este Mac a $a_es."
+    local back=""
+    wait_until "$WAIT_S" on_usb || back="; this Mac wasn't back on the $DEV within $WAIT_S s"
     sleep 2; stop_bg
-    record DONE special.changeover PORT-04 "$(co_said); the driver's and SL4Api's log: changeover-log.txt"
+    record DONE special.changeover PORT-04 "$(co_said)$back; the driver's and SL4Api's log: changeover-log.txt"
 }
 # ============================================================================================================
 
