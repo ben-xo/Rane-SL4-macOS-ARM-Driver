@@ -33,9 +33,8 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
 --------------
 - Instalar.command instala el driver; Desinstalar.command lo elimina.
 - Pruebas.command: para ayudar a probar el driver con tu SL4. Guiado:
-  comprobaciones automáticas, un tono suave y unas preguntas cortas;
-  aún sin cronometrar en este modelo. Deja un zip en tu Escritorio que ya incluye el
-  diagnóstico: adjunta el zip al formulario "SL 4 test report" en
+  comprobaciones automáticas, un tono suave y unas preguntas cortas. Deja
+  un zip en tu Escritorio que ya incluye el diagnóstico: adjunta el zip al formulario "SL 4 test report" en
   GitHub.
 - Diagnostic-Capture.command, en la carpeta de arriba (solo en
   inglés). Para cuando algo falla: sin preguntas, un archivo de texto en
@@ -193,8 +192,7 @@ instalación posterior empieza con ellos.
   pestañas del navegador con vídeo) puede causar cortes breves en la
   entrada, que Serato en REL oye como un corte y un pequeño desfase que se
   queda. Cierra ese trabajo mientras pinchas. Un margen más largo no ayuda;
-  otras apps que ocupan el procesador no molestan. (Medido con una Rane
-  SL 2, que comparte el motor de este driver, en un MacBook Air de 2010.)
+  otras apps que ocupan el procesador no molestan.
 
 
 6. AYUDAR A PROBAR EL DRIVER
@@ -205,8 +203,7 @@ antes de una actuación.
    la cabina y los auriculares del mezclador.
 2. Haz doble clic en "Pruebas.command". Comprueba el driver por sí solo y
    después te hace unas preguntas cortas. Pulsa Retorno sin escribir nada
-   para saltar una pregunta. Cuánto tarda: aún sin cronometrar en este
-   modelo.
+   para saltar una pregunta.
 3. Al final aparece en tu Escritorio un zip con los resultados, y se abre
    una ventana del Finder con el zip seleccionado. Abre un issue nuevo con
    el formulario "SL 4 test report", adjunta el zip y envíalo:

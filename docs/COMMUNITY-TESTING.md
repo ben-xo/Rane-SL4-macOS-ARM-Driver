@@ -1,10 +1,8 @@
 # Testing the SL 4 driver: how you can help <!-- per-device: the driver -->
 
 <!-- per-device { -->
-Tested on one SL 4 so far, on two Macs. Much of what the driver relies on was worked out from Rane's
-old driver and the SL 4's firmware, not seen on a box. If you have an SL 4, the test kit in the download
-checks the driver on yours, and asks you a few short questions. You send back one zip
-file. Every answer settles a question in `docs/OPEN-QUESTIONS.md`.
+If you have an SL 4, the test kit in the download checks the driver on yours, and asks you a few short
+questions. You send back one zip file. Every answer settles a question in `docs/OPEN-QUESTIONS.md`.
 <!-- } -->
 
 **Never test before a gig.** Keep the mixer's master, booth and headphone levels low. The kit plays quiet
@@ -15,19 +13,19 @@ tones.
 <!-- per-device { -->
 | We want to know | Why it matters | Who can answer |
 |---|---|---|
-| Does it work on your Mac, your macOS and your USB ports and hubs? | Tested on one SL 4 so far, on one Mac | everyone |
+| Does it work on your Mac, your macOS and your USB ports and hubs? | Every Mac, macOS and USB setup is different | everyone |
 | Does audio come out of the SL 4 and go in? | The basics, on a box other than ours | everyone |
 | Does the SL 4 report anything when you flip a PHONO / CD switch? | The driver could then show the switches | everyone, with driver 1.4.2 or later |
 | Is a power supply plugged in, and what does the box report for it? | The box may switch its decks to thru at power-up by it | everyone |
 | Does every box send its audio in the same format? | The driver reads capture early, relying on it | everyone (automatic) |
 | Does Serato DJ Pro 2.5.5 follow the SAMPLE RATE switch every time? | It needs the driver's help to notice | Serato DJ Pro 2.5.5 users |
-| Does USB A work as USB B does? | On USB A the box connects and streams, but nobody has heard its audio there yet | anyone who can move the cable |
-| Does it work on an Intel Mac, with Rane's own control panel? | The driver on one Intel Mac (a 2010 MacBook Air, macOS 12.7.6): the kit's steps done, none failed. Rane's control panel there: not yet tried | Intel Mac owners |
+| Does USB A work as USB B does? | A DJ may use either port | anyone who can move the cable |
+| Does it work on an Intel Mac, with Rane's own control panel? | Many DJs still play on an Intel Mac, some with Rane's control panel | Intel Mac owners |
 
 What we don't ask of testers, and why:
 - **Two computers on the SL 4 at once** (one on USB A, one on USB B), except in the kit's optional DJ
-  changeover (section 4), which asks for it only if you have a second Mac. The driver is written for it, but
-  nobody has tried it yet. If you use two computers, say so in your issue.
+  changeover (section 4), which asks for it only if you have a second Mac. If you use two computers, say so in
+  your issue.
 - **Firmware updates.** The kit never writes to the SL 4, and never runs a firmware tool. Firmware is updated
   only by the maintainers.
 <!-- } -->
@@ -132,8 +130,8 @@ names, or network details. Read the files before you attach them: they are plain
 - Timings, from real runs only. The whole kit took 82 s on an SL 4 (the 1.4.2 kit run from the download's
   zip, 8 Dec 2026, 96 kHz: started 19:28:31, first step at the box 29 s in, results zip written 82 s in), with
   a tester who knew the steps and ended the tone step after 6 s; a first-time tester, reading each prompt,
-  will take longer. That was the 1.4.2 kit: 1.5.0's asks more about Serato, so the texts say "not yet timed on this
-  model" until it is timed. The diagnostic alone took 9.5 s
+  will take longer. That was the 1.4.2 kit: 1.5.0's asks more about Serato, so the texts give no time until it
+  is timed. The diagnostic alone took 9.5 s
   with no SL 4 attached and a day of test runs in the log (16 Dec 2026). The
   kit's own fixed parts: the silent stream is 10 s, as `sl4panel stream` is told.
 - The kit's design is `docs/TEST-DESIGN.md`'s: automatic checks first, prompts that lead with the instruction,

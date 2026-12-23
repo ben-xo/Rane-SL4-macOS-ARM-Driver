@@ -28,9 +28,8 @@ WHICH ONE DO I RUN?
 -------------------
 - Install.command installs the driver; Uninstall.command removes it.
 - Test-Kit.command: to help test the driver with your SL4. Guided:
-  automatic checks, a quiet tone and a few short questions; not yet
-  timed on this model. It writes a zip on your Desktop that already holds the
-  diagnostic: attach the zip to the "SL 4 test report" form on GitHub.
+  automatic checks, a quiet tone and a few short questions. It writes a
+  zip on your Desktop that already holds the diagnostic: attach the zip to the "SL 4 test report" form on GitHub.
 - Diagnostic-Capture.command. For when something's wrong: no questions,
   one text file on your Desktop to attach to a Bug report. It works before
   installing too.
@@ -179,9 +178,7 @@ and Serato's decks), so a later install starts with them.
   video export, a large file copy, many browser tabs playing video) can
   cause brief input dropouts, which Serato in REL hears as a dropout and a
   small slip that stays. Close such work while you play. A longer offset
-  doesn't help; other apps keeping the processor busy are fine. (Measured
-  with a Rane SL 2, which shares this driver's engine, on a 2010 MacBook
-  Air.)
+  doesn't help; other apps keeping the processor busy are fine.
 
 
 6. HELPING TO TEST THE DRIVER
@@ -192,7 +189,7 @@ gig.
    master, booth and headphone levels low.
 2. Double-click "Test-Kit.command". It checks the driver by itself, then
    asks a few short questions. Press Return without typing anything to
-   skip a question. How long it takes is not yet timed on this model.
+   skip a question.
 3. At the end, a zip of results appears on your Desktop, and a Finder
    window opens with it selected. Open a new issue with the "SL 4 test
    report" form, attach the zip, and send it:

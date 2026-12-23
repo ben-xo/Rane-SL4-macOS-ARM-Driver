@@ -20,8 +20,8 @@ msg "Never test before a gig. The kit checks the driver, then asks you a few sho
     "Nunca pruebes antes de una actuación. El kit comprueba el driver y después te hace unas preguntas y pasos cortos:"
 msg "listen for a quiet tone, flip a switch, and (if you use it) say what the decks of Serato DJ Pro 2.5.5 show as it opens, then play a track across the SAMPLE RATE switch." \
     "escuchar un tono suave, mover un interruptor y (si lo usas) decir lo que muestran los decks de Serato DJ Pro 2.5.5 al abrirse y poner una pista mientras mueves el interruptor SAMPLE RATE."
-msg "How long it takes is not yet timed on this model. Press Return without typing anything to skip a question." \
-    "Cuánto tarda: aún sin cronometrar en este modelo. Pulsa Retorno sin escribir nada para saltar una pregunta."
+msg "Press Return without typing anything to skip a question." \
+    "Pulsa Retorno sin escribir nada para saltar una pregunta."
 msg "Keep the mixer's master, booth and headphone levels low. Nothing is written to the SL 4." \
     "Mantén bajos el master, la cabina y los auriculares del mezclador. No se escribe nada en la SL 4."
 msg "At the end, one zip of results appears on your Desktop, with the diagnostic in it: attach it to the SL 4 test report on GitHub." \
