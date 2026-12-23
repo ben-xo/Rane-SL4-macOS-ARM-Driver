@@ -19,6 +19,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - As it starts, the driver logs each SL 4 it can see on USB, with its product ID and bcdDevice, or that it sees none, as the Sixty-series driver does: a diagnostic then tells a driver that can't see the box from one that saw it and failed to open it.
 
 ### Fixed
+- After a replug, the driver no longer compares the input safety offset the Mac read for the previous connection with its choice for the new one, which could set the device up again for nothing when the SL 4 moved between a USB 2 and a USB 3 port (bug catalogue entry 48).
 - An SL 4 that restarts while streaming (a power glitch, a firmware reset) no longer leaves its apps on a silent stream: the driver sets the device up again, so they start again on it; and the old device, still open as the new one arrives, is sent nothing meant for the new one (bug catalogue entry 47).
 - The SL 4's device appears in the Mac's device list once the driver has opened the box (or tried for a second and failed), not before: the Mac no longer sets it up with the last connection's input safety offset when the first open is refused, and no longer sees the device before the box answers (bug catalogue entry 46).
 - A stream can no longer start on an SL 4 that is being unplugged, or when none is attached: StartIO is refused, and the unplug marks the box gone under the driver's lock (bug catalogue entry 45).
