@@ -13,7 +13,6 @@
 
 import AppKit
 import CoreAudio
-import IOKit
 import SwiftUI
 
 // MARK: - The driver, through CoreAudio
@@ -26,9 +25,6 @@ enum SL4Driver {
     static let pluginBundleID = "io.github.pepeleedj.sl4device"
     static let driverBundlePath = "/Library/Audio/Plug-Ins/HAL/SL4Device.driver"
 
-    static let vendorID = 0x1cc5
-    /// The SL 4, and the same box under its alternate product ID (after HID 0x1a).
-    static let productIDs = [0x000F, 0x0010]
     /// The last SL 4 firmware Rane released: 1.02, the image in every SL 4 driver it published
     /// (tools/firmware/README.md).
     static let latestFirmware = (major: 1, minor: 2)
@@ -91,19 +87,6 @@ enum SL4Driver {
                                        UInt32(MemoryLayout<CFString>.size), $0, &size, &plugin)
         }
         return err == noErr && plugin != kAudioObjectUnknown
-    }
-
-    /// An SL 4 is in the USB registry (with or without the driver), under either product ID.
-    static func boxOnUSB() -> Bool {
-        productIDs.contains { pid in
-            guard let match = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary? else { return false }
-            match["idVendor"] = vendorID
-            match["idProduct"] = pid
-            let service = IOServiceGetMatchingService(kIOMainPortDefault, match)
-            guard service != 0 else { return false }
-            IOObjectRelease(service)
-            return true
-        }
     }
 
     /// The installed driver's version, from its bundle.
