@@ -1,14 +1,16 @@
-// setrate <device-name-substring> [rate | try <rate>]  — show a CoreAudio device's sample rate
+// setrate <device-name-substring> [rate | try <rate>]  — show or set a CoreAudio device's sample rate
 //
-// The SL 4 chooses its sample rate itself, 48 or 96 kHz, with the rate control on the box, and the
-// driver publishes whatever rate the box is at: the host cannot change it. So this tool only shows
-// the rate (and the rates the device lists). Given a rate, it says whether the device is already at
-// it and, if not, refuses: flip the box's 48/96 kHz control instead.
-//   setrate "SL 4"              prints "<name>: 48000 Hz (available: 48000)"
-//   setrate "SL 4" 96000        exit 0 if the device is at 96000 Hz, otherwise explains and exits 1
-//   setrate "SL 4" try 96000    asks the device to switch anyway, to check that it refuses: exit 0 if
-//                               the rate stayed as it was (or the device is already at that rate)
+// The same in the SL 2, SL 3 and SL 4 drivers. A device lists the rates the computer may set
+// (kAudioDevicePropertyAvailableNominalSampleRates). The SL 2 and SL 3 list both of theirs, and the computer
+// sets the rate; the SL 4 lists only the one its box is at, as the box chooses it (its SAMPLE RATE switch).
+//   setrate "SL 2"              prints "<name>: 44100 Hz (available: 44100 48000)"
+//   setrate "SL 2" 48000        a rate the device lists: asks for it, exit 0 if asked (the switch itself
+//                               happens a moment later, through the HAL); 1 if the HAL refused
+//                               a rate it doesn't list: says so, exit 1 (exit 0 if already at it)
+//   setrate "SL 4" try 96000    asks for it anyway, to check that it's refused: exit 0 if the rate stayed
+//                               as it was (or the device is already at that rate)
 #include <CoreAudio/CoreAudio.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +23,7 @@ static int usage(void) {
 }
 
 int main(int argc, char **argv) {
+    // The arguments: the device, then a rate, or "try" and a rate.
     if (argc < 2 || argc > 4) return usage();
     bool try = argc == 4 && !strcmp(argv[2], "try");
     if (argc == 4 && !try) return usage();
@@ -29,6 +32,7 @@ int main(int argc, char **argv) {
     Float64 want = want_s ? strtod(want_s, &end) : 0;
     if (want_s && (end == want_s || *end || want <= 0)) { fprintf(stderr, "not a sample rate: '%s'\n", want_s); return 2; }
 
+    // The device and its name.
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "no device matching '%s'\n", argv[1]); return 1; }
     char name[256] = "?";
@@ -36,18 +40,20 @@ int main(int argc, char **argv) {
     AudioObjectPropertyAddress na = { kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     if (!AudioObjectGetPropertyData(d, &na, 0, NULL, &s, &nm) && nm) { CFStringGetCString(nm, name, sizeof name, kCFStringEncodingUTF8); CFRelease(nm); }
 
-    // The device's rate now.
+    // The device's rate now, and the rates it lists.
     AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     Float64 r = 0; s = sizeof r;
     if (AudioObjectGetPropertyData(d, &ra, 0, NULL, &s, &r)) { fprintf(stderr, "%s: cannot read the sample rate\n", name); return 1; }
+    AudioObjectPropertyAddress aa = { kAudioDevicePropertyAvailableNominalSampleRates, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    AudioValueRange av[16]; UInt32 sz = sizeof av, nav = 0;
+    if (!AudioObjectGetPropertyData(d, &aa, 0, NULL, &sz, av)) nav = sz / sizeof av[0];
+    bool listed = false;
+    for (UInt32 i = 0; i < nav; i++) if (want >= av[i].mMinimum && want <= av[i].mMaximum) listed = true;
 
     // No rate given: print it and the rates the device lists.
     if (!want_s) {
         printf("%s: %.0f Hz (available:", name, r);
-        AudioObjectPropertyAddress aa = { kAudioDevicePropertyAvailableNominalSampleRates, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-        AudioValueRange av[16]; UInt32 sz = sizeof av;
-        if (!AudioObjectGetPropertyData(d, &aa, 0, NULL, &sz, av))
-            for (UInt32 i = 0; i < sz / sizeof av[0]; i++) printf(" %.0f", av[i].mMinimum);
+        for (UInt32 i = 0; i < nav; i++) printf(" %.0f", av[i].mMinimum);
         printf(")\n");
         return 0;
     }
@@ -55,8 +61,8 @@ int main(int argc, char **argv) {
     // Already at the rate asked for.
     if (want == r) { printf("%s: %.0f Hz already\n", name, r); return 0; }
 
-    // try: ask the driver anyway; it must refuse, since the box chooses the rate. The HAL may refuse
-    // the request itself (the device lists only its current rate), so what counts is the rate after.
+    // try: ask anyway; it must be refused. The HAL may refuse the request itself (a rate the device doesn't
+    // list), so what counts is the rate after.
     if (try) {
         Float64 before = r;
         OSStatus e = AudioObjectSetPropertyData(d, &ra, 0, NULL, sizeof want, &want);
@@ -67,8 +73,17 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    // Any other rate: refuse, and say how to change it.
-    printf("%s: %.0f Hz, not %.0f Hz. The SL 4's rate is chosen on the box, not by the computer: set\n"
-           "the box's SAMPLE RATE switch (on its back) to the rate you want and the driver follows it.\n", name, r, want);
+    // A rate the device lists: ask for it. The HAL switches through the driver's configuration change, a moment later.
+    if (listed) {
+        OSStatus e = AudioObjectSetPropertyData(d, &ra, 0, NULL, sizeof want, &want);
+        if (e) { printf("%s: switching to %.0f Hz refused (error %d), still %.0f Hz\n", name, want, (int)e, r); return 1; }
+        printf("%s: %.0f Hz asked for (was %.0f Hz)\n", name, want, r);
+        return 0;
+    }
+
+    // A rate it doesn't list: refuse, and say where the rate is chosen.
+    printf("%s: %.0f Hz, not %.0f Hz, which the device doesn't list (available:", name, r, want);
+    for (UInt32 i = 0; i < nav; i++) printf(" %.0f", av[i].mMinimum);
+    printf("). Where the box chooses its rate, set it on the box, and the driver follows it.\n");
     return 1;
 }
