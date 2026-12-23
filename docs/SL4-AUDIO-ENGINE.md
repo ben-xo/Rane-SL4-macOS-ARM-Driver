@@ -169,8 +169,8 @@ Audio Class sampling-frequency SET is STALLed (`docs/SL4-COMMANDS.md`, FX2 0x1AD
 ### 6. Connect, disconnect and status
 
 Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
-`plugin/engine/usb-close.inc.m`, the same in the three SL drivers, which `plugin/SL4Device.m` includes after the SL 4's
-own part of it (`usb_forget_box`, `svc_is_loader`, `device_list_changing`).
+`plugin/engine/usb-close.inc.m`, the same in the four drivers. `plugin/SL4Device.m` includes it, then defines the SL 4's
+own part of it (`usb_forget_box`, `usb_match_pid`, `svc_kind`, `box_stand_in`, `device_list_changing`).
 
 As the SL 2's, with:
 
