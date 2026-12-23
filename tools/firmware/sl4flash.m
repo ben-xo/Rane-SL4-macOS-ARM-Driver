@@ -782,10 +782,10 @@ int main(int argc, char **argv) {
     /* The arguments: exactly one action, and the options that go with it. Nothing below runs until
        they are valid, so a mistyped or missing action never reaches the box. */
     const char *fw = kDefaultFirmware;
-    bool update = false, check = false, force = false, yes = false, leave = false;
+    bool check = false, force = false, yes = false, leave = false;
     int actions = 0, waitsecs = 0;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--update")) { update = true; actions++; }
+        if (!strcmp(argv[i], "--update")) actions++;   /* the one action that is neither --check nor --leave-updater */
         else if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) { check = true; actions++; }
         else if (!strcmp(argv[i], "--leave-updater")) { leave = true; actions++; }
         else if (!strcmp(argv[i], "--force")) force = true;
@@ -804,7 +804,7 @@ int main(int argc, char **argv) {
     /* The argument test's build (tools/firmware/test-sl4flash-args.sh): report what was parsed and stop,
        before any image is read or any device is looked for. */
     printf("action %s; force %d; yes %d; firmware %s; wait %d\n",
-           update ? "update" : check ? "check" : "leave-updater", force, yes, fw, waitsecs);
+           check ? "check" : leave ? "leave-updater" : "update", force, yes, fw, waitsecs);
     return 0;
 #endif
 
