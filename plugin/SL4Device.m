@@ -962,7 +962,11 @@ static void app_thru_note(void) {
     uint8_t now[SL4_NDECKS];
     ST_LOCK();
     for (int d = 0; d < SL4_NDECKS; d++) now[d] = g_st.thru[d] ? 1 : 0;
+    bool shared = g_st.port_b != 0;
     ST_UNLOCK();
+    /* With a computer on the other port the switches are the other DJ's too (the box reports every change to both): what
+       they show isn't how this Serato left its decks, so the last value noted alone stays kept. */
+    if (shared) return;
     if (!memcmp(now, g_app_thru, sizeof now)) return;
     memcpy(g_app_thru, now, sizeof now);
     int bits = 0;

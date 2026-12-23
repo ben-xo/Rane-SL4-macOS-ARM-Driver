@@ -31,6 +31,7 @@ static uint64_t seed_at_start;      // the timeline's number for the HAL as a st
 static Done pending;                // the driver's queued read on the box's report pipe
 static NSMutableData *pending_buf;
 static __weak id pending_pipe;      // the pipe that read is queued on: aborting another leaves it
+static bool other_port;   // the box says a computer is on its other USB port
 static uint64_t frame_zero;         // host time at which the stand-in's frame 1000 starts
 
 static void maybe_throw(SEL s) {
@@ -54,9 +55,9 @@ static void maybe_throw(SEL s) {
     const uint8_t *c = b.bytes;
     if (c[0] == SL4_CMD_HIDI && c[7] >= SL4_NOTE_THRU_DECK1 && c[7] < SL4_NOTE_THRU_DECK1 + SL4_NDECKS) thru_sent++;
     if (c[0] != SL4_CMD_PORT_STATUS) return NO;
-    // Who is on the box's ports: this Mac only, so the driver may set the decks (set_thru).
+    // Who is on the box's ports: this Mac only, so the driver may set the decks (set_thru), unless other_port.
     uint8_t r[HID_REPORT_LEN] = {0};
-    memcpy(r, c, 5); r[5] = 1;
+    memcpy(r, c, 5); r[5] = 1; r[6] = other_port;
     NSData *d = [NSData dataWithBytes:r length:sizeof r];
     dispatch_async(g_q, ^{
         Done h = pending; pending = nil;
@@ -471,6 +472,27 @@ int main(void) { @autoreleasepool {
     usleep((SETTLE_DUMP_MS + 200) * 1000);
     check(DECKS(1, 0, 0, 0), "Serato asks during the settle check: its decks stay as it left them", "");
     usleep((RESUME_WAIT_MS + 400) * 1000);
+
+    // With a computer on the other port, the box's switches are the other DJ's too: how this Serato leaves its decks isn't
+    // noted, at its stop nor at the unplug of a changeover.
+    int kept = stored;
+    other_port = true;
+    box_again();
+    SERATO_ASKS();
+    START(SERATO);
+    BY_HAND(0, 1, 1, 0);   // the other DJ sets decks 2 and 3
+    STOP(SERATO);
+    check(stored == kept, "a computer on the other port: Serato's stop keeps nothing of the other DJ's decks", "");
+    SERATO_ASKS();
+    START(SERATO);
+    BY_HAND(1, 1, 0, 1);
+    unplug();
+    check(stored == kept, "  nor does unplugging this Mac in mid-stream", "");
+    other_port = false;
+    box_again();
+    connect_box(0);
+    STOP(SERATO);
+    REST();
 
     stored = 1;
     memset(g_app_thru, 0, sizeof g_app_thru);

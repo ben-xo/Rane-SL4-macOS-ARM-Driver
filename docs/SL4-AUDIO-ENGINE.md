@@ -644,6 +644,17 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`: the HAL reads 1.5 ms, the box opens on USB 2, and the HAL then reads 6 ms; with a stream running
       at the open, it reads 6 ms a second after the stream stops. Each fails on the code before.
 
+30. **With a computer on each USB port, the other DJ's decks were kept as how Serato left them on this Mac.**
+    - Symptom: none seen; found by the code review for 1.5.0 (thru-serato-3) [read]. After a changeover, this DJ's next Serato
+      alone would open with every deck as the other DJ had left it (entry 25's put-back), not as this Serato left them.
+    - Cause: at a stream's stop, and at the unplug of a changeover, the driver notes the box's thru switches as how Serato left
+      its decks (`app_thru_note`). With a computer on the other port the box reports every switch to both computers, so what it
+      noted could be the other DJ's.
+    - Fix: no note while the box says a computer is on the other port (`g_st.port_b`); the last value noted with this Mac alone
+      stays kept.
+    - Test: `make faulttest`: with the other port taken, Serato asks, streams, the decks change, and its stop, or unplugging this
+      Mac in mid-stream, keeps nothing; each fails on the code before.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
