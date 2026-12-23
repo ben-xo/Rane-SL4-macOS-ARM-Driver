@@ -535,6 +535,12 @@ static IOReturn g_hid_read_err;   /* the last HID read error logged, so a repeat
 static uint32_t g_unknown_reports[8];
 /* The same for the notes it doesn't know in a SL4_REPORT_HIDI report, a type it does know. */
 static uint32_t g_unknown_notes[8];
+/* Whether v is new in the set seen (one bit a value), marking it seen. */
+static bool first_seen(uint32_t seen[8], uint8_t v) {
+    uint32_t bit = 1u << (v & 31), was = seen[v >> 5];
+    seen[v >> 5] = was | bit;
+    return !(was & bit);
+}
 /* Queue the next read after ms, if the pipe is still the one it was for (not closed or replaced). */
 static void hid_read_later(IOUSBHostPipe *pipe, int ms) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)ms * NSEC_PER_MSEC), g_q, ^{
@@ -580,8 +586,7 @@ static void hid_read(void) {
                         atomic_fetch_add(&g_thru_reports, 1);
                     } else if (note == SL4_NOTE_P020) {
                         ST_LOCK(); g_st.note60 = on; ST_UNLOCK();
-                    } else if (!(g_unknown_notes[note >> 5] & 1u << (note & 31))) {
-                        g_unknown_notes[note >> 5] |= 1u << (note & 31);
+                    } else if (first_seen(g_unknown_notes, note)) {
                         LOG("The box sent a note the driver doesn't know: 0x%02x (%02x %02x %02x, "
                             "passed on to clients; logged once a connection)", note, st, note, b[6 + i + 2]);
                     }
@@ -605,9 +610,7 @@ static void hid_read(void) {
                not for clients. Logged once per type while the pipe is open, so a test can see whether
                a control the driver doesn't follow (a PHONO / CD switch, say) sends one. */
             else if (!reply && b[1] == 0x1C && b[2] == 0xC5 && b[3] == 0x00 && (b[4] == 0x0F || b[4] == 0x10)) {
-                uint32_t bit = 1u << (b[0] & 31);
-                if (!(g_unknown_reports[b[0] >> 5] & bit)) {
-                    g_unknown_reports[b[0] >> 5] |= bit;
+                if (first_seen(g_unknown_reports, b[0])) {
                     LOG("The box sent a report of a type the driver doesn't know: 0x%02x, "
                         "%02x %02x %02x %02x %02x %02x %02x %02x (not passed on; logged once a type)",
                         b[0], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12]);
@@ -3162,8 +3165,8 @@ static OSStatus SL4_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerP
     g_log = os_log_create("com.rane.sl4", "HAL");
     g_host = inHost;
     in_safety_load();
-    app_thru_load();
     rate_load();
+    app_thru_load();
     in_safety_apply();
     mach_timebase_info(&g_tb);
     clk_reset();
