@@ -703,6 +703,17 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       and 256, no refusal and no glitch; with a 150 ms stall, no playback restart, the input late as silence (no early read on EHCI).
     - Test: `make faulttest`: 256 for both on EHCI too. On a USB 2 box: `sl4dbg stall 150` during a stream, no playback restart.
 
+35. **A period boundary could still get two host times, when `GetZeroTimeStamp` ran as the clock's line changed.**
+    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review, driver-core-4). The condition entry 23 fixes, which on
+      macOS 12 skips an IO cycle.
+    - Cause: `clk_zero` checked the sequence lock, then read the time. A `clk_set` in between took its own, later time, stored
+      the boundary at that time on the old line as given (N), and changed the line; the reader's time could then be past
+      boundary N+1, which it returned with the old line's host time, and every later call worked N+1 out on the new line.
+      It needs a boundary (every 16384 frames) to fall in those few instructions, so it is very rare [inferred].
+    - Fix: the SL 2's (its entry 103). The time is read inside the checked section, before the sequence is read again: a
+      `clk_set` that takes its time after the reader's changes the sequence first, so the reader tries again.
+    - Test: both builds, `make faulttest` (its zero-timestamp checks run from one thread, so they can't make the race).
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
