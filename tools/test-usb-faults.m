@@ -351,8 +351,8 @@ int main(void) { @autoreleasepool {
     // other, or none, is neither, and an arrival of one is left alone.
     services_bcd = 0x0100; bool fw = svc_kind((io_service_t)1) == SVC_AUDIO;
     services_bcd = 0x9900; bool loader = svc_kind((io_service_t)1) == SVC_LOADER;
-    services_bcd = 0x1234; bool odd = svc_kind((io_service_t)1) == SVC_NONE;
-    services_bcd = -1;     bool no_bcd = svc_kind((io_service_t)1) == SVC_NONE;
+    services_bcd = 0x1234; bool odd = svc_kind((io_service_t)1) == SVC_UNKNOWN;
+    services_bcd = -1;     bool no_bcd = svc_kind((io_service_t)1) == SVC_UNKNOWN;
     unplug();
     atomic_store(&g_box_present, false);
     services_bcd = 0x1234; services = 1;

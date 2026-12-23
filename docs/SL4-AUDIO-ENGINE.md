@@ -938,7 +938,8 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Cause: the arrival and the scan of what is attached counted anything that wasn't the firmware updater as the
       firmware; the open had its own, narrower, test.
     - Fix: as the SL 2's (its entry 118): one classifier, `svc_kind`: 0x0100 the firmware, 0x9900 the firmware updater,
-      anything else neither, left alone and logged at its arrival. The arrival, the scan and the open (`find_box_service`,
+      anything else neither (`SVC_UNKNOWN`, a kind of its own, so a driver that matches other devices too never logs those
+      as the box), left alone and logged at its arrival. The arrival, the scan and the open (`find_box_service`,
       now shared) all use it.
     - Test: `make faulttest`: the stand-in's bcdDevice is set: 0x0100 is the firmware, 0x9900 the updater, 0x1234 and
       none are neither, and an arrival of one is left alone (on the code before, FAIL).
