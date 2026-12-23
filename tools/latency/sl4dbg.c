@@ -14,6 +14,10 @@
 //                             log say so)
 //   sl4dbg oldclock 1|0       1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this
 //                             macOS has it. Set it with nothing streaming
+//   sl4dbg cfgsafety 1|0      1: a new input safety offset (sl4panel safety) reaches the HAL by a
+//                             configuration change, the device staying listed; 0: by taking the device
+//                             out of the list for half a second, as a release build does. On trial: the
+//                             log says when the HAL reads the offset
 //   sl4dbg reserve <n>        keep n samples more (or fewer) in the box's playback reserve than the driver
 //                             does, from the next stream (-6 to 12; normally 0): how near it is to running dry
 //   sl4dbg other 1|0          1: pretend a second computer is on the SL 4's other USB port; 0: it goes.
@@ -34,6 +38,7 @@ enum {
     SL4_CMD_DBG_LOSE    = 0xF9,   /* [5..6] ms, big-endian */
     SL4_CMD_DBG_CAPDEPTH = 0xF0,  /* [5..6] n, big-endian */
     SL4_CMD_DBG_CAPLEAD  = 0xF1,  /* [5] n */
+    SL4_CMD_DBG_CFGSAFETY = 0xF2, /* [5] 1|0 */
     SL4_CMD_DBG_PLAYDEPTH = 0xFC, /* [5..6] n, big-endian */
     SL4_CMD_DBG_RESERVE = 0xF8,   /* [5] n, signed */
     SL4_CMD_DBG_OTHER   = 0xFA,   /* [5] 1 = there, 0 = gone */
@@ -41,7 +46,7 @@ enum {
 };
 
 static int usage(void) {
-    fprintf(stderr, "usage: sl4dbg stall <ms> | errpkts <n> | lose <ms> | capdepth <n> | caplead <n> | playdepth <n> | noearly 1|0 | oldclock 1|0 | reserve <n> | other 1|0 | packet <hex> ...\n");
+    fprintf(stderr, "usage: sl4dbg stall <ms> | errpkts <n> | lose <ms> | capdepth <n> | caplead <n> | playdepth <n> | noearly 1|0 | oldclock 1|0 | reserve <n> | cfgsafety 1|0 | other 1|0 | packet <hex> ...\n");
     return 2;
 }
 
@@ -61,6 +66,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[1], "lose"))      { if (v < 1 || v > 1000) return usage(); cmd[0] = SL4_CMD_DBG_LOSE; cmd[5] = (UInt8)(v >> 8); cmd[6] = (UInt8)v; }
     else if (!strcmp(argv[1], "noearly"))   { cmd[0] = SL4_CMD_DBG_NOEARLY; cmd[5] = v ? 1 : 0; }
     else if (!strcmp(argv[1], "oldclock"))  { cmd[0] = SL4_CMD_DBG_OLDCLOCK; cmd[5] = v ? 1 : 0; }
+    else if (!strcmp(argv[1], "cfgsafety")) { cmd[0] = SL4_CMD_DBG_CFGSAFETY; cmd[5] = v ? 1 : 0; }
     else if (!strcmp(argv[1], "reserve"))   { if (v < -6 || v > 12) return usage(); cmd[0] = SL4_CMD_DBG_RESERVE; cmd[5] = (UInt8)(int8_t)v; }
     else if (!strcmp(argv[1], "other"))     { cmd[0] = SL4_CMD_DBG_OTHER; cmd[5] = v ? 1 : 0; }
     else if (!strcmp(argv[1], "packet"))    { cmd[0] = SL4_CMD_DBG_PACKET; for (int i = 2; i < argc && i < 61; i++) cmd[3 + i] = (UInt8)strtol(argv[i], NULL, 16); }

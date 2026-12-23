@@ -92,11 +92,14 @@ reporttest:
 	build/test-reports
 
 # faulttest: the driver against a stand-in box whose USB calls throw: no lock stays held, and the next stream starts; and its
-# USB clock on macOS 12 to 15, from frame numbers (tools/test-usb-faults.m)
+# USB clock on macOS 12 to 15, from frame numbers (tools/test-usb-faults.m). Built twice, release and debug: the debug build also
+# runs the cases for its test hooks.
 faulttest:
 	@mkdir -p build
 	$(CC) $(CFLAGS) -fobjc-arc-exceptions -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-usb-faults.m -o build/test-usb-faults
 	build/test-usb-faults
+	$(CC) $(CFLAGS) -DSL4_DEBUG=1 -fobjc-arc-exceptions -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-usb-faults.m -o build/test-usb-faults-debug
+	build/test-usb-faults-debug
 
 # thrutest: when the driver switches the decks by itself, on a pretend box with two USB ports: never with a computer on
 # each (tools/test-thru.m)

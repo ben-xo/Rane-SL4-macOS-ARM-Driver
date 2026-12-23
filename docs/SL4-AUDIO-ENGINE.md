@@ -643,8 +643,14 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       where the decks go back on thru (also with a computer on the other port, where nothing is sent to the box): not at the
       stop itself, as an app's brief stop would lose the device. The driver logs when a stream puts it off, as that stream's
       input has the HAL's offset.
-    - Why setting it up again, not a configuration change: `relist_device`'s comment says a configuration change doesn't have
-      the HAL read the offsets again. That was never measured; testing it is for 1.5.1.
+    - Why setting it up again, not a configuration change: only a configuration change that changes nothing was known not to
+      have the HAL read the offsets again. Whether one that does change the offset has it read it is not known: Apple's
+      `AudioServerPlugIn.h` names "changing the safety offset" among the changes that must go through
+      `RequestDeviceConfigurationChange`, and libASPL's `SetSafetyOffsetAsync` relies on it, but nobody has measured it.
+      A debug build tries it (`sl4dbg cfgsafety 1`, from the SL 2's I16 trial): `relist_device` asks for a configuration
+      change instead, and `PerformDeviceConfigurationChange` applies the offset. The test, on a box: with `cfgsafety 1`,
+      `sl4panel safety 4` with an app holding the device idle; the log must say "the HAL read the input safety offset:
+      4.0 ms" with no device list change, and the app must keep the device. If it passes, the release build changes over.
     - Test: `make faulttest`: the HAL reads 1.5 ms, the box opens on USB 2, and the HAL then reads 6 ms; with a stream running
       at the open, it reads 6 ms a second after the stream stops. Each fails on the code before.
 
