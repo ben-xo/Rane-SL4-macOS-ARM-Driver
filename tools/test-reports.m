@@ -79,6 +79,7 @@ static int failed;
 static void check(const char *what, bool ok) { printf("%s: %s\n", ok ? "PASS" : "FAIL", what); failed += !ok; }
 static bool connect_standin(void) {
     g_dev = (id)[Standin new]; g_hid = (id)[Standin new];
+    atomic_store(&g_hw_connected, false);   /* as a close leaves it */
     return usb_open_hid(false, NULL);
 }
 // Two clients read the reports queued for them ('sl4q'), as coreaudiod asks for it. True if each has had every note
