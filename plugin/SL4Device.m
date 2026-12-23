@@ -1867,8 +1867,8 @@ out:
    (docs/SL4-COMMANDS.md, "Sample rates and how they are set"). */
 static bool cap_bytes_live(uint32_t bytes) {
     if (bytes % FRAME_BYTES) return false;
-    int n = (int)(bytes / FRAME_BYTES), nom = (int)(g_sr / 8000.0 + 0.5);
-    return n >= nom - 1 && n <= nom + 1;
+    int n = (int)(bytes / FRAME_BYTES);
+    return fabs(n - g_sr / 8000.0) <= 1.0;
 }
 
 /* Write n frames of silence into the ring from timeline position pos (at most the ring's size). */
