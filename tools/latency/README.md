@@ -9,10 +9,10 @@ at a 64-frame buffer at 48 kHz and 7.2 ms at 96 kHz (see "Expected results"). Se
 <!-- } -->
 
 Most of them are the same in the SL 2, SL 3 and SL 4 drivers (`tools/shared.txt`), and the measurement tools work with any
-CoreAudio device. The scripts read the device's name and the driver's log subsystem from `tools/device.sh`, but for
-`restartcheck.sh`, which hwtest gives them; its log lines are this driver's. `dptest.sh` and `restartcheck.sh` take the
+CoreAudio device. The scripts read the device's name, the driver's log subsystem and its tag from `tools/device.sh`.
+`dptest.sh` and `restartcheck.sh` take the
 loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets, or
-`SL_LOOP_CH`, one channel for both. By themselves they use channel 1, Deck 1 L. <!-- per-device: the default channel -->
+`SL_LOOP_CH`, one channel for both. By themselves they use the loop's channel in hwtest's device block: channel 1, Deck 1 L. <!-- per-device: the default channel -->
 
 <!-- per-device { -->
 ## The SL 4's sample rate and channels
