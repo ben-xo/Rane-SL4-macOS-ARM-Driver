@@ -8,7 +8,8 @@
 //   ./sl4apitest [path]           the arm64 slice, or another build of the framework
 //
 // Needs the driver installed and a box attached, with no audio playing: the test switches each of
-// the four decks between analog thru and USB audio, and puts it back as it found it. Without a box
+// the four decks between analog thru and USB audio, and puts it back as it found it; with a computer
+// on the box's other port it skips that (SKIP), as those are the other DJ's decks too. Without a box
 // it stops with FAIL after the port-status check.
 #include <dlfcn.h>
 #include <pthread.h>
@@ -208,7 +209,9 @@ int main(int argc, char **argv) {
     // Per-deck thru, as Serato switches it.
     RH_hidimsg_data_t empty = { 0 };
     check(SL4_send_hidimsg(h, &empty) == RH_ERR_BAD_ARG, "SL4_send_hidimsg: an empty message is refused (8)");
-    for (int d = 1; d <= DECKS; d++) check_thru(h, d);
+    // Not with a computer on the other port: the box's switches are the other DJ's too, and flipping each deck would cut theirs.
+    if (ps.other_port) printf("SKIP  per-deck thru: a computer is on the other port, whose decks this would switch\n");
+    else for (int d = 1; d <= DECKS; d++) check_thru(h, d);
 
     // A bridge packet: the box refuses it (11) unless a computer is connected to each port. Not an all-zero one: that is
     // Serato's hello to the Serato on the other computer (docs/SL4-COMMANDS.md, "Bridge packets"). It ignores this one.
