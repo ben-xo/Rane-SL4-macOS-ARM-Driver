@@ -170,7 +170,11 @@ Audio Class sampling-frequency SET is STALLed (`docs/SL4-COMMANDS.md`, FX2 0x1AD
 
 Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
 `plugin/engine/usb-close.inc.m`, the same in the four drivers. `plugin/SL4Device.m` includes it, then defines the SL 4's
-own part of it (`usb_forget_box`, `usb_match_pid`, `svc_kind`, `box_stand_in`, `device_list_changing`).
+own part of it (`usb_forget_box`, `usb_match_pid`, `svc_kind`, `box_stand_in`, `device_list_changing`). The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
+for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`, `on_power`,
+`relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. The SL 4's own part of it
+follows its include: which device is open (`open_device_removed`), the decks at connect (`box_before_open`,
+`box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what the settle check checks (`settle_box`).
 
 As the SL 2's, with:
 
