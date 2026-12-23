@@ -2521,7 +2521,7 @@ static void box_left(void) { g_decks_set = g_app_here = false; }
    reported (a client's change, e.g. sl4panel usb, reaches it as a report, so it is left alone); and that the device's
    rate is still the box's (0x4A), in case a rate report was missed. Each correction is logged. */
 #define SETTLE_DUMP_MS   200     /* time for a state dump's reports to arrive */
-static void settle_box(const char *why) {
+static void settle_box(const char *why, uint32_t gen) {
     /* The rate and the reports, streaming or not; and, with nothing streaming, a state dump for thru. The reports go on
        again even with a stream running (after a replug, Serato's can be): if the first try at connect was lost, this Mac
        would get none until the box connected again, not the SAMPLE RATE switch, the decks, the other computer coming and
@@ -2530,7 +2530,7 @@ static void settle_box(const char *why) {
     bool idle = false;
     /* Decks the box didn't answer about at a connection: now, with nothing streaming as when nothing does, and with a stream
        as it started (set_thru asks who is on the ports again). */
-    if (g_decks_owed && usb_ensure_hid()) {
+    if (g_decks_owed && atomic_load(&g_hw_connected)) {
         if (!atomic_load(&g_io_running)) set_idle_routing();
         else if (set_thru(g_owed_thru)) LOG("%{public}s: the decks the SL 4 didn't answer about are set now", why);
     }
@@ -2539,7 +2539,8 @@ static void settle_box(const char *why) {
     uint32_t known = 0;
     ST_LOCK(); for (int d = 0; d < SL4_NDECKS; d++) if (g_st.thru[d]) known |= 1u << d; ST_UNLOCK();
     uint32_t rate = 0;
-    if (usb_ensure_hid()) {
+    /* On the box open now (settle_check doesn't open one). */
+    if (atomic_load(&g_hw_connected)) {
         rate = read_box_rate();
         idle = !atomic_load(&g_io_running);
         if (idle) request_state();
@@ -2551,7 +2552,7 @@ static void settle_box(const char *why) {
     /* Once the dump has reported every deck, still idle: if the box has lost the routing, put it back. Not if the driver has set
        the decks itself meanwhile (Serato's put back, the thru after a stop): those are the decks now, and the copy is old. */
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_DUMP_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
-        if (!atomic_load(&g_box_present)) return;
+        if (!atomic_load(&g_box_present) || gen != atomic_load(&g_conn_gen)) return;
         pthread_mutex_lock(&g_mutex);
         uint8_t k[SL4_NDECKS];
         bool lost = false;

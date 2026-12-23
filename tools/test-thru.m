@@ -122,7 +122,7 @@ static void plug_in(void) {
     g_has_microframes = [g_dev respondsToSelector:@selector(currentMicroframeWithTime:error:)];   // as usb_open_hid finds it
     thru_sent = 0;
     atomic_store(&g_box_present, true);
-    connect_box(0);
+    connect_box(0, atomic_load(&g_conn_gen));
     settle();
 }
 static void unplug(void) { services = 1; on_usb_removed(NULL, 0); settle(); }
@@ -174,7 +174,7 @@ int main(void) { @autoreleasepool {
     check("nor as the stream comes back", decks("TuuT") && thru_sent == 0);
     stop(7); wait_ms(AFTER_STOP);
     dispatch_sync(g_q, ^{ box_thru[0] = false; });   // changed while this Mac slept: no report
-    settle_check("After the Mac woke"); wait_ms(SETTLE_DUMP_MS + 300);
+    settle_check("After the Mac woke", atomic_load(&g_conn_gen)); wait_ms(SETTLE_DUMP_MS + 300);
     check("the other one changed a deck while this Mac slept: nothing is sent", decks("uuuT") && thru_sent == 0);
     uint8_t on[4] = {3, 0x90, SL4_NOTE_THRU_DECK1, 0};
     hid_cmd(SL4_CMD_HIDI, on, 4, NULL, NULL); settle();
@@ -224,7 +224,7 @@ int main(void) { @autoreleasepool {
     start(7); at_box("TuTu");
     silent = -1; unplug(); POWERED_UP(); plug_in(); start(7);
     check("silent at the stream's restart too: nothing is sent yet", decks("TTTT") && thru_sent == 0);
-    silent = 0; settle_check("After connecting"); settle();
+    silent = 0; settle_check("After connecting", atomic_load(&g_conn_gen)); settle();
     check("the check after the connection, with the stream running: the decks as at the unplug", decks("TuTu"));
     stop(7); wait_ms(AFTER_STOP);
     silent = 0;
@@ -233,7 +233,7 @@ int main(void) { @autoreleasepool {
     other = false; unplug(); plug_in();
     check("plugged in: switched on", reports_sent > 0);
     start(7); reports_sent = 0; thru_sent = 0;   // as if that was lost, and Serato's stream restarted after the replug
-    settle_check("After connecting"); settle();
+    settle_check("After connecting", atomic_load(&g_conn_gen)); settle();
     check("the check 2 s later switches them on again, with a stream running", reports_sent == 1 && thru_sent == 0);
     stop(7); wait_ms(AFTER_STOP);
 

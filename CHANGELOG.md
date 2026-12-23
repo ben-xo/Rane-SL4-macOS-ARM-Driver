@@ -19,6 +19,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - As it starts, the driver logs each SL 4 it can see on USB, with its product ID and bcdDevice, or that it sees none, as the Sixty-series driver does: a diagnostic then tells a driver that can't see the box from one that saw it and failed to open it.
 
 ### Fixed
+- After a quick unplug and replug, the first connection's retries and settle check no longer run against the second, and a settle check no longer opens an SL 4 that isn't open, which sent it no routing (bug catalogue entry 44).
 - An open of the SL 4 that failed part way (a buffer not allocated, after the pipes were open) is finished by the next one; it had been taken for open, and the box then answered no command until it was unplugged (bug catalogue entry 43).
 - The driver no longer tells the HAL the device's DeviceIsAlive changed while the device is being added, which left a "the object is not valid" line in coreaudiod's log at each connect (bug catalogue entry 41).
 - `sl4flash`: when it can't save its backup of the box's table, it says why (no permission, disk full) and removes the partial file, so a short file is never taken for a backup.

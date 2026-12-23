@@ -844,6 +844,19 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       four drivers' lifecycle comparison (the same code in all four).
     - Test: `make faulttest`: the stand-in's first buffer allocation fails (nil); the open fails with its pipes there and
       no input buffer, and the next allocates both, queues the read and marks the box connected (on the code before, FAIL).
+44. **Retries and settle checks ran against whichever box was attached by then, and a settle check could open one.**
+    - Symptom: [read; no case seen on a box] after an unplug and a replug within 2 s, the first connection's settle check
+      ran against the second, and its retries, if it was still retrying, ran beside the second's. A settle check on a box
+      that wasn't open (after a fault, say) opened it, without the routing an open at connect sends, and without a relist
+      check.
+    - Cause: `connect_box`'s retries and `settle_check` checked only that a box was present; `settle_box` opened the box
+      with `usb_ensure_hid`.
+    - Fix: as the SL 2's (its entry 112): each connection has a number (`g_conn_gen`), counted up by each arrival and by
+      the reopen of a restarted box; the retries, the settle check after connecting, its state dump's follow-up and the
+      one after a wake carry the number of the connection they are for, and do nothing for another. The settle check runs
+      only on a box that is open. Found by the four drivers' lifecycle comparison (the same code in all four).
+    - Test: `make faulttest`: with a newer connection started, a settle check for the older sends nothing and its retry
+      opens nothing; for the current one it runs; on a box attached and not open it opens nothing.
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the

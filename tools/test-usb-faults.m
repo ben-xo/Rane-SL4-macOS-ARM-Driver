@@ -43,6 +43,7 @@ static bool other_port;   // the box says a computer is on its other USB port
 static uint64_t frame_zero;         // host time at which the stand-in's frame 1000 starts
 static uint64_t refuse_ahead;       // the capture pipe refuses a request further ahead than this many frames (0: none)
 static int cap_ok, cap_refused;     // capture requests the stand-in took, and refused
+static int cmds_sent;               // commands sent to the box
 static int buffers_fail;            // the next this many buffer allocations fail (nil, no exception)
 static uint64_t refuse_play_ahead;  // the playback pipe refuses a request further ahead than this many frames (0: none)
 static int play_ok, play_refused;   // playback requests the stand-in took (their frames in play_f), and refused
@@ -86,6 +87,7 @@ static void maybe_throw(SEL s) {
 }
 - (BOOL)sendIORequestWithData:(NSMutableData *)b bytesTransferred:(NSUInteger *)n completionTimeout:(NSTimeInterval)t error:(NSError **)e {
     maybe_throw(_cmd);
+    cmds_sent++;
     const uint8_t *c = b.bytes;
     if (c[0] == SL4_CMD_HIDI && c[7] >= SL4_NOTE_THRU_DECK1 && c[7] < SL4_NOTE_THRU_DECK1 + SL4_NDECKS) thru_sent++;
     if (c[0] != SL4_CMD_PORT_STATUS) return NO;
@@ -275,7 +277,7 @@ int main(void) { @autoreleasepool {
     // The other ways in: connecting, and a rate change in mid-stream.
     plug_in();
     throw_at = "copyPipeWithAddress:error:"; thrown = 0;
-    connect_box(CONNECT_TRIES - 1);
+    connect_box(CONNECT_TRIES - 1, atomic_load(&g_conn_gen));
     check(thrown && all_unlocked() && nothing_held(), "connecting fails and lets go of everything", throw_at);
     throw_at = "";
     plug_in();
@@ -296,6 +298,24 @@ int main(void) { @autoreleasepool {
     pthread_mutex_unlock(&g_mutex);
     check(!first_open && half_open && next_open && g_hbuf_in && g_hbuf_out && atomic_load(&g_hw_connected) && pending,
           "an open that failed after its pipes is finished by the next one", "");
+    unplug();
+
+    // Work queued for a connection does nothing once another has started (g_conn_gen), and the settle check opens no box.
+    box_again();
+    uint32_t old_gen = atomic_fetch_add(&g_conn_gen, 1);   // a box arrived since
+    cmds_sent = 0;
+    settle_check("test", old_gen);
+    bool old_check_quiet = cmds_sent == 0;
+    settle_check("test", atomic_load(&g_conn_gen));
+    bool new_check_runs = cmds_sent > 0;
+    unplug();
+    plug_in();   // attached, not open
+    settle_check("test", atomic_load(&g_conn_gen));
+    bool not_opened = !atomic_load(&g_hw_connected) && !g_hpipe_out;
+    connect_box(1, old_gen);
+    bool old_retry_quiet = !atomic_load(&g_hw_connected);
+    check(old_check_quiet && new_check_runs && not_opened && old_retry_quiet,
+          "a settle check or a retry for an earlier connection does nothing, and the settle check opens no box", "");
     unplug();
 
     // An unplug knows the device the driver has open by its registry entry ID (open_device_removed), and the close forgets it.
@@ -380,7 +400,7 @@ int main(void) { @autoreleasepool {
     bool early = atomic_load(&g_hal_safety_us) == 1500;
     atomic_store(&g_late_input, true);   // as the open finds the controller
     box_again();
-    connect_box(0);
+    connect_box(0, atomic_load(&g_conn_gen));
     usleep(900 * 1000);
     SL4_GetPropertyData(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
     check(early && atomic_load(&g_in_safety_us) == 6000 && atomic_load(&g_hal_safety_us) == 6000,
@@ -600,7 +620,7 @@ int main(void) { @autoreleasepool {
     unplug();
     check(g_resume_pending && !g_decks_set && stored == 2, "unplugged", "");
     box_again();
-    connect_box(0);
+    connect_box(0, atomic_load(&g_conn_gen));
     check(DECKS(0, 1, 0, 0), "and back: as they were", "");
     for (int d = 0; d < SL4_NDECKS; d++) g_app_thru[d] = d == 0;   // from an older session, say
     SERATO_ASKS();
@@ -610,7 +630,7 @@ int main(void) { @autoreleasepool {
     REST();
     unplug();
     box_again();
-    connect_box(0);
+    connect_box(0, atomic_load(&g_conn_gen));
     check(DECKS(1, 1, 1, 1) && !g_decks_set, "unplugged with nothing streaming, and back: thru", "");
 
     // Serato DJ Pro 2.5.5's openings, as recorded on an SL 4 (2026-12-17): it quits with each deck as the DJ left it, the
@@ -641,7 +661,7 @@ int main(void) { @autoreleasepool {
     for (int d = 0; d < SL4_NDECKS; d++) g_app_thru[d] = d == 0;
     box_again();
     set_idle_routing();
-    settle_check("test");
+    settle_check("test", atomic_load(&g_conn_gen));
     usleep(50 * 1000);
     SERATO_ASKS();
     atomic_fetch_add(&g_thru_reports, SL4_NDECKS);   // the dump's reports of every deck, as the box sends them
@@ -674,7 +694,7 @@ int main(void) { @autoreleasepool {
     check(stored == kept, "  nor does unplugging this Mac in mid-stream", "");
     other_port = false;
     box_again();
-    connect_box(0);
+    connect_box(0, atomic_load(&g_conn_gen));
     STOP(SERATO);
     REST();
 
