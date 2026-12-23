@@ -436,7 +436,7 @@ final class PanelModel: ObservableObject {
             thru: thru.map { $0 != 0 },
             port: Int(s.port_a),
             otherPort: Int(s.port_b),
-            externalPower: s.note60 == 1 ? true : s.note60 == 0 ? false : nil,
+            externalPower: s.ext_power == 2 ? true : s.ext_power == 1 ? false : nil,
             fullSpeed: s.usb_link == 1,
             outputLatencyMs: Double(SL4Driver.latencyFrames(dev, kAudioObjectPropertyScopeOutput)) * 1000 / rate,
             inputLatencyMs: Double(SL4Driver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,

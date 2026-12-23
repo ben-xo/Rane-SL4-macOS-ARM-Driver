@@ -204,7 +204,7 @@ static bool print_status(AudioObjectID dev) {
     for (int k = 0; k < SL4_DECKS; k++)
         printf("  Deck %d        : %s\n", k + 1, s.thru[k] ? "ANALOG THRU" : "USB AUDIO");
     /* Its power supply (note 0x60), which the driver keeps as the box reports it. */
-    printf("  Ext. Power    : %s\n", !s.connected || s.note60 > 1 ? "not known" : s.note60 ? "yes" : "no");
+    printf("  Ext. Power    : %s\n", !s.connected || !s.ext_power ? "not known" : s.ext_power == 2 ? "yes" : "no");
     printf("  Captured Frms : %llu\n", s.cap_frames);
     printf("  Playback Frms : %llu\n", s.play_frames);
     if (s.sample_rate)

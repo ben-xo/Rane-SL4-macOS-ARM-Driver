@@ -82,7 +82,7 @@ static kern_return_t t_release(io_object_t o) { (void)o; return 0; }
 
 NSData *t_status(void) {
     SL4StatusPacket s = { .connected = 1, .streaming = b_streaming, .sample_rate = (uint32_t)b_rate, .box_rate = (uint32_t)b_rate, .version_maj = 1, .version_min = 2,
-                          .usb_link = 2, .port_a = 2, .note60 = b_power, .in_safety_us = (uint32_t)b_safety, .early_read = 1, .hub_depth = 1 };
+                          .usb_link = 2, .port_a = 2, .note60 = b_power, .ext_power = b_power == 1 ? 2 : b_power == 0 ? 1 : 0, .in_safety_us = (uint32_t)b_safety, .early_read = 1, .hub_depth = 1 };
     return [NSData dataWithBytes:&s length:sizeof s];
 }
 

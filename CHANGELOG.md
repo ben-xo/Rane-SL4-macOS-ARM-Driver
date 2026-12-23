@@ -6,6 +6,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 
 ### Changed
 - The driver's status also says whether the SL 4's power supply is plugged in as `ext_power` (2 = in, 1 = out, 0 = not known), the field the other Rane drivers' status uses, after the last field so no field moves; `note60` keeps it as before for older clients.
+- sl4panel's "Ext. Power" line and the SL 4 Control Panel read the power supply from the status's `ext_power`, as the other Rane drivers' panels do.
 - At each connect the driver asks the SL 4's firmware version before it routes the decks, as the SL 2 and SL 3 drivers do; the decks go on thru one command later (bug catalogue entry 51).
 - The SL 4 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
 - The credits in the download, the installer's pages and the commands name both authors: "by pepelee and Ben XO" at INSTALLATION COMPLETE and on the Control Panel command, with Instagram @benxo under @pepeleedj, in English and Spanish.

@@ -10,7 +10,7 @@ import AppKit
 import CoreAudio
 import SwiftUI
 
-/// The stand-in driver and its box. The driver keeps what the box says of its power supply in its status (note60),
+/// The stand-in driver and its box. The driver keeps what the box says of its power supply in its status (ext_power),
 /// not known from each connection until the box has said; the app only reads it.
 enum Standin {
     static var attached = true          // the box on USB: the driver lists its device only then
@@ -42,7 +42,7 @@ enum Standin {
             var p = SL4StatusPacket()
             p.connected = 1; p.sample_rate = 48000; p.box_rate = 48000; p.version_maj = 1; p.version_min = 2
             p.usb_link = 2; p.port_a = 2; p.thru = (1, 1, 1, 1)
-            p.in_safety_us = 1500; p.early_read = 1; p.hub_depth = 1; p.note60 = note60; p.in_dropouts = dropouts; p.in_lost = lost
+            p.in_safety_us = 1500; p.early_read = 1; p.hub_depth = 1; p.note60 = note60; p.ext_power = note60 == 1 ? 2 : note60 == 0 ? 1 : 0; p.in_dropouts = dropouts; p.in_lost = lost
             p.in_lost_at = lost > 0 ? 1797500000 : 0
             withUnsafeMutableBytes(of: &p.serial) { $0.copyBytes(from: Array("RH.01.00".utf8)) }
             return give(data(withUnsafeBytes(of: &p) { [UInt8]($0) }), size, out)
