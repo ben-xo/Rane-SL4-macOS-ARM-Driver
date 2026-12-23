@@ -135,6 +135,9 @@ is 133 and 234, slightly over at both rates (entry 7 below). Change them only to
 
 ### 4a. Output volume (`vol_*`)
 
+Its code is `plugin/engine/volume.inc.m`, the same in the three SL drivers, which `plugin/SL4Device.m` includes after
+the SL 4's own sizes and tables (`kVolNames`, `kVolObjs`, the level range).
+
 Master and mute, and one volume per output channel: elements 1–10, named Deck 1–4 and Aux (the
 channel order, confirmed on a box).
 
