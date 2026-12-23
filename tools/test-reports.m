@@ -157,7 +157,8 @@ int main(void) { @autoreleasepool {
     AudioServerPlugInCustomPropertyInfo listed[16];
     UInt32 size = 0, got = 0;
     SL4_GetPropertyDataSize(NULL, kObjDevice, 0, &pa, 0, NULL, &size);
-    SL4_GetPropertyData(NULL, kObjDevice, 0, &pa, 0, NULL, size, &got, listed);
+    check("the list fits the test's room for it", size <= sizeof listed);   /* else make `listed` bigger */
+    SL4_GetPropertyData(NULL, kObjDevice, 0, &pa, 0, NULL, sizeof listed, &got, listed);
     const UInt32 own[] = { kSL4PropHIDCommand, kSL4PropStatus, kSL4PropUnsolQueue, kSL4PropMeters, kSL4PropAppDecks, kSL4PropInSafety };
     int there = 0;
     for (size_t i = 0; i < sizeof own / sizeof *own; i++) {
