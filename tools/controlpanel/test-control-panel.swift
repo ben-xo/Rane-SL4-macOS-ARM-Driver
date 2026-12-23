@@ -202,19 +202,25 @@ enum ControlPanelTest {
         check("  with input lost shown, dropouts climbing: the window told", "\(told)", "0")
         counted.cancel(); Standin.dropouts = 0; Standin.lost = 0; PanelModel.countsEveryForTest = nil; m.refresh()
         // What a meter tick costs: the window on screen, transparent and out of sight, as the app hosts it; 100 new levels, each
-        // drawn; the CPU time they took, printed (an old Mac's top and sample give the real figure).
+        // drawn; the CPU time they took, printed (an old Mac's top and sample give the real figure). The least of three rounds:
+        // on an Apple silicon Mac a round on the efficiency cores takes about twice the CPU time of one on the performance cores
+        // (about 65 ms against 35 here, from 1.5.0 on), which says nothing about the drawing.
         let host = NSHostingView(rootView: PanelView(model: m))
         let onScreen = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: host.fittingSize.width, height: host.fittingSize.height),
                              styleMask: [.borderless], backing: .buffered, defer: false)
         onScreen.alphaValue = 0; onScreen.contentView = host; onScreen.orderFrontRegardless(); wait(0.5)
         func cpu() -> Double { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6 }
-        let t0 = cpu()
-        for i in 0..<100 {
-            m.meters.levels = (0..<(2 * SL4Driver.channels)).map { Float(-50 + (i * 7 + $0 * 5) % 50) }
-            RunLoop.main.run(until: Date()); onScreen.displayIfNeeded()
+        var rounds: [Double] = []
+        for _ in 0..<3 {
+            let t0 = cpu()
+            for i in 0..<100 {
+                m.meters.levels = (0..<(2 * SL4Driver.channels)).map { Float(-50 + (i * 7 + $0 * 5) % 50) }
+                RunLoop.main.run(until: Date()); onScreen.displayIfNeeded()
+            }
+            rounds.append((cpu() - t0) * 1000)
         }
-        let spent = (cpu() - t0) * 1000
-        print(String(format: "      100 meter ticks drawn: %.0f ms of CPU", spent))
+        let spent = rounds.min()!
+        print(String(format: "      100 meter ticks drawn: %.0f ms of CPU (the least of %@)", spent, rounds.map { String(format: "%.0f", $0) }.joined(separator: ", ")))
         // A meter shows its channel's level as a share of its width, and SwiftUI isn't told of a tick (MeterBar).
         let bar = MeterBar(frame: NSRect(x: 0, y: 0, width: 200, height: 6))
         m.meters.attach(bar, channel: 3)
