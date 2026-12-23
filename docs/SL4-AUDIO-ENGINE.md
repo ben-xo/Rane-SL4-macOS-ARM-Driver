@@ -113,6 +113,9 @@ causes brief input dropouts; close it while playing. Not measured: an SL 4, or S
 
 ### 3. Playback: deep schedule with late writes (`dp_*`)
 
+Its USB frame clock (`dp_ref_*`) is `plugin/engine/frame-clock.inc.m`, the same in the four Rane drivers, which
+`plugin/SL4Device.m` includes.
+
 As the SL 2's. Packet sizes are predicted from the box's clock and steered to match capture, as the
 box's playback endpoint is asynchronous with implicit feedback from capture (the same arrangement as the
 SL 2's); `PKT_MAX` (520 bytes) bounds them at either rate.
