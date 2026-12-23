@@ -83,6 +83,9 @@ accepts exactly those); the clock tracks the box's real count from capture eithe
 
 ### 2. Capture
 
+The completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`), is `plugin/engine/capture-progress.inc.m`,
+the same in the four Rane drivers, which `plugin/SL4Device.m` includes.
+
 As the SL 2's, the early read included: every capture buffer is filled with `0xFF` (`CAP_MARK`) before it
 is queued, and a frame has arrived once the pad bytes of its first and last samples read 0. The SL 4
 writes every pad byte as 0, as the SL 2 does [measured: "Still open" item 1]. The ring is 131072 frames
