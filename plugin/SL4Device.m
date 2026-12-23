@@ -266,6 +266,8 @@ static _Atomic bool g_hw_connected = false;
 static _Atomic bool g_boot_mode = false;     /* a box in its firmware updater is attached: no audio */
 static _Atomic bool g_box_present = false;   /* a box with running firmware is attached */
 static _Atomic uint64_t g_dev_regid;         /* registry entry ID of the device g_dev opened, 0 if none */
+static _Atomic bool g_loader_open = false;   /* the box the driver has open isn't running its firmware: never on the SL 4,
+                                                whose firmware updater is never opened and whose 1.02 is a firmware */
 static uint32_t g_ref_count = 0;
 
 /* Capture ring buffer (Float32 interleaved, NCH channels), indexed by timeline position */
@@ -2373,13 +2375,11 @@ static void usb_stop_streaming(bool box_attached) {
 #include "engine/usb-close.inc.m"
 
 /* The box's own part of closing it, and of finding it: what the shared code above calls.
-   usb_forget_box: what is reset when the box is closed, before it is marked disconnected (nothing on the SL 4: it has
-   no bootstrap loader). usb_match_pid: the one product ID the SL 4 has. svc_kind: the box in its firmware updater
+   usb_match_pid: the one product ID the SL 4 has. svc_kind: the box in its firmware updater
    (bcdDevice 0x9900), or running its firmware (0x0100, the only one with the audio interfaces); another bcdDevice is
    neither, and is left alone. The matching already leaves out every other device. box_stand_in: the
    SL 4 has no stand-in. (What the HAL was last told, g_hal_listed, which rate_follow reads, is noted by
    notify_device_list_changed before the HAL is told.) */
-static void usb_forget_box(void) { }
 static int usb_match_pid(void) { return PID; }
 static SvcKind svc_kind(io_service_t s) {
     int bcd = svc_bcd(s);
@@ -2458,12 +2458,10 @@ static void other_computer_gone(void) {
 #include "engine/lifecycle.inc.m"
 
 /* The SL 4's own part of it. box_arrivals_held: the SL 4 has no stand-in. box_adopt, note_other_device: the SL 4 has
-   one model. box_loader_open: the SL 4 has no loader the driver opens (its firmware updater is never opened).
-   svc_name: what the start's log calls a device it sees. */
+   one model. svc_name: what the start's log calls a device it sees. */
 static bool box_arrivals_held(io_iterator_t iter) { return false; }
 static void box_adopt(io_service_t s, bool first) { }
 static void note_other_device(io_service_t s) { }
-static bool box_loader_open(void) { return false; }
 static const char *svc_name(io_service_t s) { return "the Rane SL 4"; }   /* the matching takes only its product ID */
 
 /* At connect, with nothing streaming: the decks on analogue thru (the box powers up with thru on or off depending on
