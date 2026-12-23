@@ -760,7 +760,9 @@ static uint32_t read_box_rate(void) {
     return (uint32_t)r[5] << 16 | (uint32_t)r[6] << 8 | r[7];
 }
 
-static void refresh_hw_status(void) {
+/* The open box's firmware version, read first at each open (usb_open_hid_do), before the routing; the status fields
+   the open reads afresh start cleared. */
+static void hw_read_version(void) {
     /* Firmware version via HID command 0x01, as Rane's SL4Api reads it (reply[5] = major, reply[6] =
        minor, 01 02 = 1.02, a 32-bit build stamp at reply[7..10]). bcdDevice is only a mode marker
        (0x0100 = running firmware, 0x9900 = the firmware updater), not the version. */
@@ -781,6 +783,10 @@ static void refresh_hw_status(void) {
     g_st.note60 = 0xFF;
     memset(g_st.phono, 0, sizeof g_st.phono);   /* the SL 4 doesn't report its PHONO/CD switches */
     ST_UNLOCK();
+}
+/* The rest of the open box's status, after the routing: its link, serial, ports, state and rate. */
+static void refresh_hw_status(void) {
+    uint8_t r[64];
     /* USB speed (0x0a: 1 = full speed, 2 = high speed). At full speed the box offers only its HID
        interface, so there is no audio: say so, as the only other sign is a failed stream start. */
     if (hid_cmd(SL4_CMD_PORT_SPEED, NULL, 0, r, NULL)) {
@@ -2042,6 +2048,9 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
     memset(g_unknown_reports, 0, sizeof g_unknown_reports);   /* no read is queued on the new pipe yet */
     memset(g_unknown_notes, 0, sizeof g_unknown_notes);
     hid_read();
+    /* The version first, as the SL 2 and SL 3 drivers read it (they need it to tell their bootstrap from the firmware);
+       then the routing, then the rest of the status. */
+    hw_read_version();
     if (idle_routing) {
         set_idle_routing();
         g_box_routed = mach_absolute_time();

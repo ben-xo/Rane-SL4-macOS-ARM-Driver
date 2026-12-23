@@ -50,6 +50,7 @@ static uint64_t frame_zero;         // host time at which the stand-in's frame 1
 static uint64_t refuse_ahead;       // the capture pipe refuses a request further ahead than this many frames (0: none)
 static int cap_ok, cap_refused;     // capture requests the stand-in took, and refused
 static int cmds_sent;               // commands sent to the box
+static uint8_t cmd_log[64];         // the first commands sent since cmds_sent was cleared
 static int buffers_fail;            // the next this many buffer allocations fail (nil, no exception)
 static uint64_t refuse_play_ahead;  // the playback pipe refuses a request further ahead than this many frames (0: none)
 static int play_ok, play_refused;   // playback requests the stand-in took (their frames in play_f), and refused
@@ -93,8 +94,9 @@ static void maybe_throw(SEL s) {
 }
 - (BOOL)sendIORequestWithData:(NSMutableData *)b bytesTransferred:(NSUInteger *)n completionTimeout:(NSTimeInterval)t error:(NSError **)e {
     maybe_throw(_cmd);
-    cmds_sent++;
     const uint8_t *c = b.bytes;
+    if (cmds_sent < (int)sizeof cmd_log) cmd_log[cmds_sent] = c[0];
+    cmds_sent++;
     if (c[0] == SL4_CMD_HIDI && c[7] >= SL4_NOTE_THRU_DECK1 && c[7] < SL4_NOTE_THRU_DECK1 + SL4_NDECKS) thru_sent++;
     if (c[0] != SL4_CMD_PORT_STATUS) return NO;
     // Who is on the box's ports: this Mac only, so the driver may set the decks (set_thru), unless other_port.
@@ -372,6 +374,22 @@ int main(void) { @autoreleasepool {
     usleep(100 * 1000);
     check(forgotten && atomic_load(&list_changes) == 0, "the offset the HAL read is forgotten when the device leaves its list", "");
     g_host = NULL;
+
+    // The open asks the box's version (0x01) before anything else: before the port status (0x45) and the routing (0x41).
+    plug_in();
+    cmds_sent = 0;
+    pthread_mutex_lock(&g_mutex);
+    bool routed = false, opened = usb_open_hid(true, &routed);
+    pthread_mutex_unlock(&g_mutex);
+    int first_version = -1, first_port = -1, first_route = -1;
+    for (int i = 0; i < cmds_sent && i < (int)sizeof cmd_log; i++) {
+        if (cmd_log[i] == SL4_CMD_VERSION && first_version < 0) first_version = i;
+        if (cmd_log[i] == SL4_CMD_PORT_STATUS && first_port < 0) first_port = i;
+        if (cmd_log[i] == SL4_CMD_HIDI && first_route < 0) first_route = i;
+    }
+    check(opened && routed && first_version == 0 && first_port > first_version && first_route > first_version,
+          "the open asks the version first, before the port status and the routing", "");
+    unplug();
 
     // A box that restarts: its new device arriving while the old one is open gets nothing, nor does the old one; the old one's
     // removal opens the new one (that half needs a box: the stand-in can't report a device still attached).

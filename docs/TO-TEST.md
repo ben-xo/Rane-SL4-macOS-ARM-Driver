@@ -36,6 +36,7 @@ tested").
 - An unplug and replug within 2 s: the log shows one settle check, the second connection's (bug catalogue entry 44).
 - A cold plug with Audio MIDI Setup open: the device appears once, and the driver's log has the open before the device is set up (bug catalogue entry 46).
 - The SL 4 restarted while Serato DJ Pro 2.5.5 streams: Serato starts again on it, and its decks play (bug catalogue entry 47).
+- Connecting with nothing streaming: the decks go on thru as before, now after the version read (bug catalogue entry 51).
 - After an install, the driver's log has its "USB at start" line naming the SL 4 (1cc5:000f) and its bcdDevice.
 - The Control Panel while a box is plugged in: "The SL 4 isn't ready" shows for no more than a moment while the
   driver lists it.

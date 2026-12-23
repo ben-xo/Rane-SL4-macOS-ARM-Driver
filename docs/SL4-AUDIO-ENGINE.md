@@ -926,6 +926,16 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       now shared) all use it.
     - Test: `make faulttest`: the stand-in's bcdDevice is set: 0x0100 is the firmware, 0x9900 the updater, 0x1234 and
       none are neither, and an arrival of one is left alone (on the code before, FAIL).
+51. **The open routed the decks before it asked the box's version.**
+    - Symptom: [read] at each open the SL 4 driver sent its idle routing (0x45, then the 0x41 notes) before the version
+      (0x01); the SL 2 and SL 3 drivers ask the version first. No fault on the SL 4, whose firmware updater is never
+      opened, but the open was a different sequence from the other drivers'.
+    - Cause: the version was read in `refresh_hw_status`, after the routing.
+    - Fix: `hw_read_version` reads it, and clears the status fields the open reads afresh, first at each open, before the
+      routing; `refresh_hw_status` reads the rest after it (the lifecycle design's C4). One round trip more before the
+      routing.
+    - Test: `make faulttest`: the stand-in records the commands at an open: 0x01 first, then 0x45 and the routing (on the
+      code before, FAIL).
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
