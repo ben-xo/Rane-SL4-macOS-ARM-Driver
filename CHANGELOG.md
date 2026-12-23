@@ -13,6 +13,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - The download's texts, the test kit, the test report form and COMMUNITY-TESTING.md state what to do and why, with no remarks on how much has been tested.
 - `docs/TO-TEST.md` (new, shared by the four drivers) lists what is still to be tested on a box; hwtest and validate no longer print "not yet timed" for a step with no measured time.
 - The SL 4 Control Panel says when the SL 4 is on USB but the driver isn't loaded ("The SL 4 is connected, but the driver isn't loaded."), or is loaded with no device for it ("The SL 4 isn't ready ... Unplug it and plug it in again."), as the Sixty-series panel does.
+- Install, Uninstall and Control-Panel.command are the template the four drivers share, with their names from `tools/device.sh`: "INSTALLATION COMPLETE" stands alone with the credit lines under it, the Control Panel command shows the same credits, and Uninstall lists the Terminal tools by name. What they install, remove and open is unchanged.
 
 ### Fixed
 - The driver no longer tells the HAL the device's DeviceIsAlive changed while the device is being added, which left a "the object is not valid" line in coreaudiod's log at each connect (bug catalogue entry 41).
