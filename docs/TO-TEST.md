@@ -1,0 +1,45 @@
+# To test
+
+What is still to be tested on a box, as a plain list. When a run tests an item, take it off here, and put what
+it found where the item points. Questions a tester's run answers have their own IDs in `docs/OPEN-QUESTIONS.md`;
+the items here name them. This is the only place for "still to test": the READMEs, the installer, the kit, the
+panels, the tests' output and the source state what the driver does (`docs/PHRASES.md`, "What is still to be
+tested").
+
+## SL 4 <!-- per-device: the devices -->
+
+<!-- per-device { -->
+### Setups
+
+- More Macs, macOS versions, USB ports and hubs (SYS-01).
+- An Intel Mac with Rane's SL 4 control panel (SYS-03), and the driver opening the box on an Intel Mac with macOS 12
+  (bug catalogue entry 22).
+- Audio on USB A: heard, with thru and the SAMPLE RATE switch there (USB-02).
+- Two computers, one on each USB port: the decks left as the DJs set them, Serato DJ Pro 2.5.5's bridge packets
+  between the two, and a changeover (`docs/SL4-AUDIO-ENGINE.md`, "Still open" item 2; bug catalogue entry 19).
+- The SL 4 beside another Rane box on the same USB bus: no one-sample slip with the reserve packets (bug catalogue
+  entry 17).
+
+### The driver
+
+- The input safety offset by a configuration change, the device staying listed (`sl4dbg cfgsafety 1`;
+  `docs/SL4-AUDIO-ENGINE.md`, bug catalogue entry 29).
+- An older Mac with a USB 2 controller: the 6 ms input safety offset at 48 and 96 kHz, the load run beside the SL 2's
+  figures, and no dropout counted as a stream starts (`docs/SL4-AUDIO-ENGINE.md`, "On a USB 2 (EHCI) controller"; bug
+  catalogue entry 27).
+- The clock read from frame numbers on a box (`sl4dbg oldclock 1`; bug catalogue entry 20).
+- On macOS 12, the rate correction reaching the HAL at each boundary with no IO cycle skipped (bug catalogue entry 23).
+- Long USB stalls close together: playback comes back, sent and captured within 18 samples (bug catalogue entry 24).
+- Serato DJ Pro 2.5.5 opening each deck as it was left (bug catalogue entry 25).
+- A replug with coreaudiod's log open: no "the object is not valid" line (bug catalogue entry 41).
+
+### The flasher
+
+- A real update with `sl4flash --update`, the box left running the firmware (FW-02).
+- `sl4flash --leave-updater` on a box left in its updater by `0x17` alone (FW-05).
+- Power lost mid-update: the box stays in its updater and recovers with `sl4flash --update` (FW-06).
+
+### Timings
+
+- The whole test kit, on an SL 4 (`docs/COMMUNITY-TESTING.md`; README.txt and LEEME.txt give none until then).
+<!-- } -->

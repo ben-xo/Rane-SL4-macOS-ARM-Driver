@@ -307,7 +307,7 @@ static uint64_t g_clk_last_fix = 0;  /* captured-frame count at the last clk_tra
    - The driver's choice is IN_SAFETY_DEFAULT_US, but IN_SAFETY_LATE_US on a Mac whose USB controller is an EHCI one
      (g_late_input: USB 2 only, in older Macs). The early read is off there (cap_read_early): on an SL 2 at 48 kHz most
      of what it placed was wrong, however long it waited after a packet's microframe, and what it placed rightly was
-     too little to help [measured with the SL 2; inferred for the SL 4, whose 96 kHz nobody has tried on one]. So the offset covers completion delivery. That is known when the box is opened, before
+     too little to help [measured with the SL 2; inferred for the SL 4, at 96 kHz too]. So the offset covers completion delivery. That is known when the box is opened, before
      any app sees the device.
    - Where the early read turns out not to work on another controller (early_read_judge), the driver says so (the
      log and the status) and IN_SAFETY_SAFE_US is the setting to choose; it doesn't change it by itself then,

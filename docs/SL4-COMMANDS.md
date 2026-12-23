@@ -780,7 +780,7 @@ What this means for the tools (`tools/firmware/`):
 - If a tool enters boot mode only to inspect, it can leave without a full reflash. Read the table with
   `0x15`, write back the same 256 bytes with byte 0x0A decremented by 1 (after checking that this
   restores a valid self-CRC), then send `0x16`. That is still one sector erase-and-write
-  [inferred; untested].
+  [inferred].
 
 ## SL4Api exported API
 

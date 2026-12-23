@@ -11,6 +11,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - The test kit's "Connect the SL 4" prompt says that typing n skips it, and a skip is recorded as one, not as the SL 4 not being seen.
 - README.md, README.txt and LEEME.txt advise users of older USB 2 Macs: memory-heavy background work (a video export, a large copy) can cause brief input dropouts, so close it while playing; the driver's 6 ms stays, as a longer offset doesn't help.
 - The download's texts, the test kit, the test report form and COMMUNITY-TESTING.md state what to do and why, with no remarks on how much has been tested.
+- `docs/TO-TEST.md` (new, shared by the four drivers) lists what is still to be tested on a box; hwtest and validate no longer print "not yet timed" for a step with no measured time.
 
 ### Fixed
 - The driver no longer tells the HAL the device's DeviceIsAlive changed while the device is being added, which left a "the object is not valid" line in coreaudiod's log at each connect (bug catalogue entry 41).
