@@ -113,6 +113,9 @@ enum {
     SL4_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
     SL4_CMD_DBG_OLDCLOCK   = 0xF6,   /* [5] 1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this macOS has it */
     SL4_CMD_DBG_LOSE       = 0xF9,   /* [5..6] ms, big-endian: the next capture request skips this many USB frames, once */
+    SL4_CMD_DBG_CAPDEPTH   = 0xF0,   /* [5..6] n, big-endian: the next streams' capture requests in flight (0: the driver's own) */
+    SL4_CMD_DBG_CAPLEAD    = 0xF1,   /* [5] n: the next streams' first capture request this many frames ahead (0: the driver's 32) */
+    SL4_CMD_DBG_PLAYDEPTH  = 0xFC,   /* [5..6] n, big-endian: the next streams' playback transfers queued (0: the driver's own) */
     SL4_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep n samples more (or fewer) in the box's playback reserve than DP_RESERVE */
     SL4_CMD_DBG_OTHER      = 0xFA,   /* [5] 1: pretend a computer is on the other USB port; 0: it goes (dbg_other) */
     SL4_CMD_DBG_PACKET     = 0xFB,   /* [5..63]: a bridge packet from that computer */
@@ -184,6 +187,10 @@ static double   dbg_dp_err_max;
 static _Atomic uint32_t dbg_stall_ms;      /* 0xF3: hold the USB queue (g_q) this many ms, once */
 static _Atomic uint32_t dbg_err_pkts;      /* 0xF4: treat this many more capture packets as errored */
 static _Atomic uint32_t dbg_lose_ms;       /* 0xF9: the next capture request skips this many USB frames, once */
+static _Atomic uint32_t dbg_cap_depth, dbg_cap_lead, dbg_play_depth;   /* 0xF0, 0xF1, 0xFC: the next streams' (0: the driver's own) */
+static int      dbg_cap_inflight;          /* capture requests queued and not yet completed (g_q) */
+static uint64_t dbg_cap_done_fc;           /* the USB frame of the last capture completion handled (g_q) */
+static double   dbg_cap_done_late;         /* how long after that frame it was handled, in frames (g_q) */
 /* 0xFA: a pretend computer on the box's other USB port, to see an app's side of two computers with one. The box's answer
    to 0x45 then says there is one, its coming and going are reported as the box does, the packets for it are kept here and
    logged, and 0xFB hands clients one from it. The audio, the decks and every other command are the box's own. */
@@ -1441,6 +1448,10 @@ static bool dp_alloc(void) {
     NSError *e = nil;
     /* How many: on EHCI, what is known to work there. */
     g_dp_slots = atomic_load(&g_late_input) ? DP_SLOTS_EHCI : DP_SLOTS;
+#if SL4_DEBUG   /* 0xFC: another depth, for an experiment */
+    uint32_t pd = atomic_load(&dbg_play_depth);
+    if (pd) { g_dp_slots = pd < DP_SLOTS ? (int)pd : DP_SLOTS; DBG_LOG("DBG playback depth %d (hook)", g_dp_slots); }
+#endif
     for (int i = 0; i < g_dp_slots; i++) {
         g_dp_data[i] = [g_play ioDataWithCapacity:PLAY_PKTS * PKT_MAX error:&e];
         if (!g_dp_data[i]) { LOG("Deep-schedule playback: buffer allocation failed: %{public}@", e); return false; }
@@ -1993,6 +2004,9 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
     /* Times below are bus times, from the USB frame clock (dp_ref_*): a completion's own
        timeStamp is when the stack processed it, which can be many ms after the bus. */
     if ((double)(mach_absolute_time() - g_dp_last_refresh) > 0.5 * ticks_per_ms()) dp_ref_refresh();
+#if SL4_DEBUG   /* for a refusal of the request this completion queues next: which frame finished, and how late it was handled */
+    dbg_cap_inflight--; dbg_cap_done_fc = fc; dbg_cap_done_late = dp_frame_at(mach_absolute_time()) - (double)fc;
+#endif
 #if SL4_DEBUG
     {   /* when this handler runs, and the stack's completion stamp, relative to the bus
            start of the transfer's frame (the transfer covers [0, 1) ms of it) */
@@ -2175,11 +2189,16 @@ static void cap_submit_for(int idx, uint32_t gen, uint64_t want) {
         }];
         if (ok) {
             DBG_DO(atomic_fetch_add(&dbg_xf_queued, 1));
+            DBG_DO(dbg_cap_inflight++);
             /* Queued: let the early reader find it (its completion, on this queue, can't run first). */
             atomic_store_explicit(&g_cap_idx_of[f & (CAP_MAP_N - 1)], idx, memory_order_relaxed);
             atomic_store_explicit(&g_cap_tag[idx], f, memory_order_release);
             return;
         }
+        /* Refused (debug: every refusal, with what was in flight and the completion before it, ledger I11). */
+        DBG_LOG("DBG capture refused: frame %llu, %lld ahead, %d in flight, %llu after the last completion (frame %llu, handled "
+                "%.1f frames late); frame %% 64 = %llu, that completion's %% 64 = %llu", f, (long long)(f - now_f), dbg_cap_inflight,
+                f - dbg_cap_done_fc, dbg_cap_done_fc, dbg_cap_done_late, f % 64, dbg_cap_done_fc % 64);
         /* Refused for a frame far ahead of the bus: further ahead than this controller takes. Ask again for the same frame
            once it is CAP_FAR ahead (the frames after it, on other transfers, wait the same way, so they stay in order). */
         if (f > now_f + CAP_FAR) {
@@ -2447,6 +2466,10 @@ static bool cap_alloc(void) {
     NSError *e = nil;
     /* How many: an EHCI controller refuses requests as far ahead as the deeper queue makes. */
     g_cap_nxf = atomic_load(&g_late_input) ? CAP_NXF_EHCI : CAP_NXF;
+#if SL4_DEBUG   /* 0xF0: another depth, for an experiment */
+    uint32_t cd = atomic_load(&dbg_cap_depth);
+    if (cd) { g_cap_nxf = cd < CAP_NXF ? (int)cd : CAP_NXF; DBG_LOG("DBG capture depth %d (hook)", g_cap_nxf); }
+#endif
     for (int i = 0; i < g_cap_nxf; i++) {
         g_cap_xf[i].buf = [g_cap ioDataWithCapacity:CAP_PKTS * PKT_MAX error:&e];
         if (!g_cap_xf[i].buf) { LOG("Capture: buffer allocation failed: %{public}@", e); return false; }
@@ -2626,7 +2649,12 @@ static bool usb_open_all_do(void) {
        of the bus. */
     uint32_t gen = atomic_fetch_add(&g_stream_gen, 1) + 1;
     atomic_store(&g_io_running, true);
-    g_cap_frame = [g_dev frameNumberWithTime:NULL] + 32;
+    uint64_t lead = 32;
+#if SL4_DEBUG   /* 0xF1: another lead, for an experiment */
+    if (atomic_load(&dbg_cap_lead)) { lead = atomic_load(&dbg_cap_lead); DBG_LOG("DBG capture lead %llu frames (hook)", lead); }
+    dbg_cap_inflight = 0; dbg_cap_done_fc = 0;
+#endif
+    g_cap_frame = [g_dev frameNumberWithTime:NULL] + lead;
     g_cap_far_logged = false;
     for (int i = 0; i < g_cap_nxf; i++) cap_submit(i, gen);
 
@@ -4066,6 +4094,17 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
         case SL4_CMD_DBG_NOEARLY:
             atomic_store(&dbg_no_early, c[5] != 0);
             DBG_LOG("DBG early capture read %{public}s", c[5] ? "off" : "on");
+            return 0;
+        case SL4_CMD_DBG_CAPDEPTH:
+        case SL4_CMD_DBG_PLAYDEPTH:
+            if (len < 7) return kAudioHardwareBadPropertySizeError;
+            atomic_store(c[0] == SL4_CMD_DBG_CAPDEPTH ? &dbg_cap_depth : &dbg_play_depth, ((uint32_t)c[5] << 8) | c[6]);
+            DBG_LOG("DBG the next streams' %{public}s depth: %u (0: the driver's own)",
+                    c[0] == SL4_CMD_DBG_CAPDEPTH ? "capture" : "playback", ((uint32_t)c[5] << 8) | c[6]);
+            return 0;
+        case SL4_CMD_DBG_CAPLEAD:
+            atomic_store(&dbg_cap_lead, c[5]);
+            DBG_LOG("DBG the next streams' capture lead: %u frames (0: the driver's 32)", c[5]);
             return 0;
         case SL4_CMD_DBG_LOSE:
             if (len < 7) return kAudioHardwareBadPropertySizeError;
