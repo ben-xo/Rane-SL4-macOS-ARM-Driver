@@ -13,6 +13,7 @@
 
 import AppKit
 import CoreAudio
+import IOKit
 import SwiftUI
 
 // MARK: - The driver, through CoreAudio
@@ -24,6 +25,22 @@ enum SL4Driver {
     static let deviceUID = "com.rane.sl4.hal.device"
     static let pluginBundleID = "io.github.pepeleedj.sl4device"
     static let driverBundlePath = "/Library/Audio/Plug-Ins/HAL/SL4Device.driver"
+    static let vendorID = 0x1cc5
+    static let productIDs = [0x000F, 0x0010]   // the SL 4 (its firmware or its updater), and the same box after HID 0x1a
+
+    /// An SL 4 in the USB registry, under either product ID, with or without the driver. Only the registry is read:
+    /// nothing is opened. A variable only so that controlpaneltest can put a stand-in box in its place.
+    static var boxOnUSB: () -> Bool = {
+        productIDs.contains { pid in
+            guard let match = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary? else { return false }
+            match["idVendor"] = vendorID
+            match["idProduct"] = pid
+            let service = IOServiceGetMatchingService(kIOMainPortDefault, match)
+            guard service != 0 else { return false }
+            IOObjectRelease(service)
+            return true
+        }
+    }
 
     /// The last SL 4 firmware Rane released: 1.02, the image in every SL 4 driver it published
     /// (tools/firmware/README.md).
@@ -279,8 +296,9 @@ struct BoxState: Equatable {
 }
 
 enum PanelState: Equatable {
-    case driverMissing      // the plug-in isn't loaded: nothing can reach the box
+    case driverMissing(onUSB: Bool)  // the plug-in isn't loaded: nothing can reach the box (which may be on USB)
     case noBox              // no SL 4 attached
+    case unlisted           // on USB, but the driver lists no device for it
     case bootloader         // attached, but in its firmware updater: no audio
     case connected(BoxState)
 }
@@ -383,11 +401,13 @@ final class PanelModel: ObservableObject {
 
     func refresh() {
         driverVersion = SL4Driver.driverVersion()
-        // No driver device: either no box, or no driver to list one.
+        // No driver device: no box, a box the driver doesn't list, or no driver to list one.
         guard let dev = SL4Driver.device(), let s = SL4Driver.status(dev) else {
             device = nil
             watch(nil)
-            state = SL4Driver.pluginLoaded() ? .noBox : .driverMissing
+            let usb = SL4Driver.boxOnUSB()
+            if !SL4Driver.pluginLoaded() { state = .driverMissing(onUSB: usb); return }
+            state = usb ? .unlisted : .noBox
             return
         }
         device = dev
@@ -757,12 +777,16 @@ struct PanelView: View {
     var body: some View {
         Group {
             switch model.state {
-            case .driverMissing:
+            case .driverMissing(let onUSB):
                 Message(symbol: "exclamationmark.triangle", title: "SL 4 driver not loaded",
-                        text: "Install the Rane SL 4 driver package, then open this app again.")
+                        text: (onUSB ? "The SL 4 is connected, but the driver isn't loaded. " : "") +
+                              "Install the Rane SL 4 driver package, then open this app again.")
             case .noBox:
                 Message(symbol: "cable.connector", title: "No SL 4 connected",
                         text: "Connect the SL 4 by USB.")
+            case .unlisted:
+                Message(symbol: "exclamationmark.triangle", title: "The SL 4 isn't ready",
+                        text: "The SL 4 is connected, but the driver has no device for it. Unplug it and plug it in again.")
             case .bootloader:
                 Message(symbol: "exclamationmark.triangle", title: "The SL 4's firmware isn't running",
                         text: "It passes no audio until its firmware is restored.")

@@ -1,6 +1,6 @@
 // test-control-panel.swift — the control panel on a stand-in driver (make controlpaneltest): the "On External Power" row,
 // what it says about the input (lost input, dropouts, the offset against the early read), the meters' scale, the input
-// safety offset menu and the window's refreshes;
+// safety offset menu, the window's refreshes, and why it has no box (the driver, the USB registry);
 // no box and no CoreAudio. test-control-panel.sh builds it with the app's own source, where the functions below take
 // the place of CoreAudio's, as a module's own do over an imported one's.
 //   (no arguments)         the checks; PASS or FAIL for each, exit 1 if any failed
@@ -14,6 +14,8 @@ import SwiftUI
 /// not known from each connection until the box has said; the app only reads it.
 enum Standin {
     static var attached = true          // the box on USB: the driver lists its device only then
+    static var loaded = true            // the driver's plug-in loaded in coreaudiod
+    static var onUSB: Bool?             // the box in the USB registry; nil: as attached (a box the driver lists is on USB)
     static var note60: UInt8 = 0xFF     // 1 the supply in, 0 out, 0xFF not known
     static var dropouts: UInt64 = 0, lost: UInt32 = 0     // the input counts the status gives
     static var deviceID = AudioObjectID(77)
@@ -28,8 +30,8 @@ enum Standin {
     static func data(_ bytes: [UInt8]) -> Unmanaged<CFData> { Unmanaged.passRetained(Data(bytes) as CFData) }
     static func get(_ s: AudioObjectPropertySelector, _ size: UnsafeMutablePointer<UInt32>, _ out: UnsafeMutableRawPointer) -> OSStatus {
         switch s {
-        case kAudioHardwarePropertyTranslateUIDToDevice: return give(attached ? deviceID : 0, size, out)
-        case kAudioHardwarePropertyTranslateBundleIDToPlugIn: return give(AudioObjectID(5), size, out)
+        case kAudioHardwarePropertyTranslateUIDToDevice: return give(attached && loaded ? deviceID : 0, size, out)
+        case kAudioHardwarePropertyTranslateBundleIDToPlugIn: return give(AudioObjectID(loaded ? 5 : 0), size, out)
         case kAudioDevicePropertyVolumeScalar: return give(Float32(1), size, out)
         case kAudioDevicePropertyVolumeDecibels: return give(Float32(0), size, out)
         case kAudioDevicePropertyMute, kAudioStreamPropertyLatency: return give(UInt32(0), size, out)
@@ -80,6 +82,7 @@ enum ControlPanelTest {
         setvbuf(stdout, nil, _IOLBF, 0)
         let args = CommandLine.arguments
         Legacy.views = args.count == 5 && args[4] == "12"
+        SL4Driver.boxOnUSB = { Standin.onUSB ?? Standin.attached }   // the stand-in box, never this Mac's own USB devices
         if args.count >= 4, args[1] == "--picture" { picture(power: args[2] == "yes", to: args[3]); return }
         var failed = 0
         func check(_ what: String, _ got: String, _ want: String) {
@@ -240,6 +243,19 @@ enum ControlPanelTest {
         check("  and one that moves more: changed", "\(bar.commits - before)", "1")
         check("100 meter ticks cost under 60 ms of CPU here", spent < 60 ? "yes" : String(format: "no, %.0f ms", spent), "yes")
         onScreen.orderOut(nil)
+        // With no device from the driver: why not, from whether its plug-in is loaded and whether an SL 4 is on USB.
+        let states: [(String, Bool, Bool?, Bool, PanelState)] = [
+            ("the driver not loaded, no box on USB", false, false, false, .driverMissing(onUSB: false)),
+            ("the driver not loaded, a box on USB", false, true, true, .driverMissing(onUSB: true)),
+            ("the driver loaded, a box on USB it doesn't list", true, true, false, .unlisted),
+            ("the driver loaded, no box", true, false, false, .noBox),
+        ]
+        for (what, loaded, usb, attached, want) in states {
+            Standin.loaded = loaded; Standin.onUSB = usb; Standin.attached = attached
+            let p = PanelModel(); wait(0.3)
+            check(what, "\(p.state)", "\(want)")
+        }
+        Standin.loaded = true; Standin.onUSB = nil; Standin.attached = true
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
     }
     /// The window's content, drawn into a PNG without showing it.
