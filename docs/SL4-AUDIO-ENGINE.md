@@ -170,7 +170,7 @@ Audio Class sampling-frequency SET is STALLed (`docs/SL4-COMMANDS.md`, FX2 0x1AD
 
 Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
 `plugin/engine/usb-close.inc.m`, the same in the four drivers. `plugin/SL4Device.m` includes it, then defines the SL 4's
-own part of it (`usb_forget_box`, `usb_match_pid`, `svc_kind`, `box_stand_in`, `device_list_changing`). The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
+own part of it (`usb_forget_box`, `usb_match_pid`, `svc_kind`, `box_stand_in`). The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
 for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`, `on_power`,
 `relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. The SL 4's own part of it
 follows its include: which device is open (`open_device_removed`), the decks at connect (`box_before_open`,
@@ -868,6 +868,19 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       not at all. Found by the four drivers' comparison (the same code in all four).
     - Test: `make faulttest`: with a stand-in box open but `g_box_present` false, StartIO is refused and opens nothing; with
       it true again a stream starts (on the code before, the stream started).
+46. **The device was listed before the box was open, and after a refused first open, with the last connection's input safety offset.**
+    - Symptom: [read; no case seen on a box] the HAL could read the device in its list from the moment a box arrived,
+      before it was open; when the first open was refused (about 1 connect in 30), the HAL was told the device was there
+      and set it up with the input safety offset of the previous connection's controller, then had to be set up again
+      after the retry opened the box.
+    - Cause: `on_usb_added` set `g_box_present`, which lists the device, before `connect_box`, and told the HAL after the
+      first try whatever its result.
+    - Fix: as the SL 2's (its entry 114): a box running its firmware is listed once its first open has settled
+      (`g_box_settled`): when `connect_box` opened it, or after its last try. `hal_sync` tells the HAL whenever the listing
+      differs from what it was last told (`g_hal_listed`, noted in `notify_device_list_changed` before the HAL is told, as
+      the SL 4 did for its rate following; now shared). A box in its firmware updater is listed at arrival, as before.
+    - Test: `make faulttest`: a try that fails with one left tells the HAL nothing and lists nothing; the next, which
+      opens the box, lists it and tells the HAL once; a last try that fails lists it once too.
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the

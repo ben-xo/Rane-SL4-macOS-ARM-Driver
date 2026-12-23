@@ -2390,18 +2390,16 @@ static void usb_stop_streaming(bool box_attached) {
 /* Closing the box and telling the HAL (usb_release_hid .. notify_device_list_changed), shared with the other drivers. */
 #include "engine/usb-close.inc.m"
 
-static _Atomic bool g_hal_listed; /* the HAL was last told the device is in the list (notify_device_list_changed) */
 /* The box's own part of closing it, and of finding it: what the shared code above calls.
    usb_forget_box: what is reset when the box is closed, before it is marked disconnected (nothing on the SL 4: it has
    no bootstrap loader). usb_match_pid: the one product ID the SL 4 has. svc_kind: the box in its firmware updater
    (bcdDevice 0x9900), or running its firmware; the matching already leaves out every other device. box_stand_in: the
-   SL 4 has no stand-in. device_list_changing: just before the HAL is told the device list changed, so what it notes
-   holds when the HAL acts on it: whether the device is in the list (g_hal_listed, which rate_follow reads). */
+   SL 4 has no stand-in. (What the HAL was last told, g_hal_listed, which rate_follow reads, is noted by
+   notify_device_list_changed before the HAL is told.) */
 static void usb_forget_box(void) { }
 static int usb_match_pid(void) { return PID; }
 static SvcKind svc_kind(io_service_t s) { return svc_bcd(s) == BCD_UPDATER ? SVC_LOADER : SVC_AUDIO; }
 static bool box_stand_in(void) { return false; }
-static void device_list_changing(void) { atomic_store(&g_hal_listed, device_published()); }
 
 /* ----------------------------------------------------------------------------
  * Boot mode detection. The SL 4 keeps its firmware in its main processor's flash, behind a protected

@@ -19,6 +19,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - As it starts, the driver logs each SL 4 it can see on USB, with its product ID and bcdDevice, or that it sees none, as the Sixty-series driver does: a diagnostic then tells a driver that can't see the box from one that saw it and failed to open it.
 
 ### Fixed
+- The SL 4's device appears in the Mac's device list once the driver has opened the box (or tried for a second and failed), not before: the Mac no longer sets it up with the last connection's input safety offset when the first open is refused, and no longer sees the device before the box answers (bug catalogue entry 46).
 - A stream can no longer start on an SL 4 that is being unplugged, or when none is attached: StartIO is refused, and the unplug marks the box gone under the driver's lock (bug catalogue entry 45).
 - After a quick unplug and replug, the first connection's retries and settle check no longer run against the second, and a settle check no longer opens an SL 4 that isn't open, which sent it no routing (bug catalogue entry 44).
 - An open of the SL 4 that failed part way (a buffer not allocated, after the pipes were open) is finished by the next one; it had been taken for open, and the box then answered no command until it was unplugged (bug catalogue entry 43).
