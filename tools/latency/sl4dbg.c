@@ -3,6 +3,9 @@
 //   sl4dbg stall <ms>         hold the driver's USB queue this long, once, as a stall in USB
 //                             completion delivery would
 //   sl4dbg errpkts <n>        treat the next n capture packets as errored
+//   sl4dbg lose <ms>          the next capture request skips that many USB frames (1-1000): that much input is lost,
+//                             filled with silence and counted as after a long stall, with playback untouched; the gap
+//                             comes where the capture queue ends, its depth (64 or 256 ms) later
 //   sl4dbg noearly 1|0        1: the early capture read places nothing, as on a Mac where it can't
 //                             work (the next stream judges it not working, and the status and
 //                             log say so)
@@ -25,13 +28,14 @@ enum {
     SL4_CMD_DBG_ERRPKTS = 0xF4,   /* [5] n */
     SL4_CMD_DBG_NOEARLY = 0xF5,   /* [5] 1 = off, 0 = on */
     SL4_CMD_DBG_OLDCLOCK = 0xF6,  /* [5] 1 = from frame numbers, 0 = as this macOS has it */
+    SL4_CMD_DBG_LOSE    = 0xF9,   /* [5..6] ms, big-endian */
     SL4_CMD_DBG_RESERVE = 0xF8,   /* [5] n, signed */
     SL4_CMD_DBG_OTHER   = 0xFA,   /* [5] 1 = there, 0 = gone */
     SL4_CMD_DBG_PACKET  = 0xFB,   /* [5..] the packet */
 };
 
 static int usage(void) {
-    fprintf(stderr, "usage: sl4dbg stall <ms> | errpkts <n> | noearly 1|0 | oldclock 1|0 | reserve <n> | other 1|0 | packet <hex> ...\n");
+    fprintf(stderr, "usage: sl4dbg stall <ms> | errpkts <n> | lose <ms> | noearly 1|0 | oldclock 1|0 | reserve <n> | other 1|0 | packet <hex> ...\n");
     return 2;
 }
 
@@ -43,6 +47,7 @@ int main(int argc, char **argv) {
     long v = strtol(argv[2], NULL, 10);
     if (!strcmp(argv[1], "stall"))          { cmd[0] = SL4_CMD_DBG_STALL; cmd[5] = (UInt8)(v >> 8); cmd[6] = (UInt8)v; }
     else if (!strcmp(argv[1], "errpkts"))   { cmd[0] = SL4_CMD_DBG_ERRPKTS; cmd[5] = (UInt8)v; }
+    else if (!strcmp(argv[1], "lose"))      { if (v < 1 || v > 1000) return usage(); cmd[0] = SL4_CMD_DBG_LOSE; cmd[5] = (UInt8)(v >> 8); cmd[6] = (UInt8)v; }
     else if (!strcmp(argv[1], "noearly"))   { cmd[0] = SL4_CMD_DBG_NOEARLY; cmd[5] = v ? 1 : 0; }
     else if (!strcmp(argv[1], "oldclock"))  { cmd[0] = SL4_CMD_DBG_OLDCLOCK; cmd[5] = v ? 1 : 0; }
     else if (!strcmp(argv[1], "reserve"))   { if (v < -6 || v > 12) return usage(); cmd[0] = SL4_CMD_DBG_RESERVE; cmd[5] = (UInt8)(int8_t)v; }

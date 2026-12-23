@@ -112,6 +112,7 @@ enum {
     SL4_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as errored */
     SL4_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
     SL4_CMD_DBG_OLDCLOCK   = 0xF6,   /* [5] 1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this macOS has it */
+    SL4_CMD_DBG_LOSE       = 0xF9,   /* [5..6] ms, big-endian: the next capture request skips this many USB frames, once */
     SL4_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep n samples more (or fewer) in the box's playback reserve than DP_RESERVE */
     SL4_CMD_DBG_OTHER      = 0xFA,   /* [5] 1: pretend a computer is on the other USB port; 0: it goes (dbg_other) */
     SL4_CMD_DBG_PACKET     = 0xFB,   /* [5..63]: a bridge packet from that computer */
@@ -182,6 +183,7 @@ static double   dbg_dp_err_max;
 /* Test hooks */
 static _Atomic uint32_t dbg_stall_ms;      /* 0xF3: hold the USB queue (g_q) this many ms, once */
 static _Atomic uint32_t dbg_err_pkts;      /* 0xF4: treat this many more capture packets as errored */
+static _Atomic uint32_t dbg_lose_ms;       /* 0xF9: the next capture request skips this many USB frames, once */
 /* 0xFA: a pretend computer on the box's other USB port, to see an app's side of two computers with one. The box's answer
    to 0x45 then says there is one, its coming and going are reported as the box does, the packets for it are kept here and
    logged, and 0xFB hands clients one from it. The audio, the decks and every other command are the box's own. */
@@ -2114,6 +2116,10 @@ static void cap_submit_for(int idx, uint32_t gen, uint64_t want) {
         if (want > now_f + DP_DRY_LEAD) f = want;
         else {
             if (g_cap_frame < now_f + DP_DRY_LEAD) g_cap_frame = now_f + DP_START_LEAD;
+#if SL4_DEBUG   /* lose input (0xF9): skip frames, which the next completion finds missed, as after a stall */
+            uint32_t lose = atomic_exchange(&dbg_lose_ms, 0);
+            if (lose) { DBG_LOG("DBG capture skips %u USB frames from frame %llu", lose, g_cap_frame); g_cap_frame += lose; }
+#endif
             f = g_cap_frame++;
         }
         want = 0;
@@ -4013,7 +4019,8 @@ static OSStatus SL4_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
 /* 'sl4h' debug commands. Each takes its argument from byte [5] onwards:
      0xF3 <ms hi> <lo> hold the USB queue this long, once, as a completion stall would
      0xF4 <n>          treat the next n capture packets as errored
-     0xF5 <0|1>        1: the early reader places nothing, as on a Mac where it can't work */
+     0xF5 <0|1>        1: the early reader places nothing, as on a Mac where it can't work
+     0xF9 <ms hi> <lo> the next capture request skips this many USB frames: input lost, playback untouched */
 static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
     /* Every command needs at least its first argument byte, [5]. */
     if (len < 6) return kAudioHardwareBadPropertySizeError;
@@ -4030,6 +4037,11 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
         case SL4_CMD_DBG_NOEARLY:
             atomic_store(&dbg_no_early, c[5] != 0);
             DBG_LOG("DBG early capture read %{public}s", c[5] ? "off" : "on");
+            return 0;
+        case SL4_CMD_DBG_LOSE:
+            if (len < 7) return kAudioHardwareBadPropertySizeError;
+            atomic_store(&dbg_lose_ms, ((uint32_t)c[5] << 8) | c[6]);
+            DBG_LOG("DBG the next capture request skips %u USB frames", atomic_load(&dbg_lose_ms));
             return 0;
         case SL4_CMD_DBG_OLDCLOCK:
             /* For the box that is open, unless it is streaming, and for each one opened after it. */
