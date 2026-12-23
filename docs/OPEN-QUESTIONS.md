@@ -92,7 +92,6 @@ built from this table.
 | SYS-02 | Does the driver work on an Intel Mac? | Yes [inferred: every binary has an Intel slice, built for macOS 12, the control panel app included] | `docs/SL4-AUDIO-ENGINE.md`, "Still open", "An Intel Mac"; `README.md`, "Intel Macs and firmware updates" | special (Intel Mac): the kit's whole run | the whole run; `auto.mac` records the processor |
 | SYS-03 | Does Rane's own SL 4 control panel work with this driver on an Intel Mac? | Yes [inferred: SL4Api has its interface] | `docs/SL4-AUDIO-ENGINE.md`, "Still open", "An Intel Mac"; `AGENTS.md`, "Testing", "Rane's SL 4 control panel (Intel Macs only)" | special (Intel Mac): "open Rane's control panel: does it show the SL 4, and do its THRU switches work?" | `special.intel_panel` |
 | SYS-04 | Does each macOS load the driver in a host process of its own ("Core Audio Driver (SL4Device.driver)")? | Yes on macOS 27 [measured]; older macOS [unknown] | `tools/latency/driver-host.sh`, its header comment, "a host process of its own" | auto: whether that process exists, with the macOS version | `auto.host` |
-| SYS-05 | Does the installer show its title in the Mac's language (Spanish or English)? | Yes [measured: one Mac, its tester's answer in `kit-20261208-192330`]; in the other language [inferred: Installer uses the lookup measured with `installer -pkginfo`] | `docs/LOCALISATION.md`, "1. The package's pages and title", "How Installer picks"; `Installer/package/resources/en.lproj/Localizable.strings`; `Installer/package/resources/es.lproj/Localizable.strings` | guided: "was the installer's window in your Mac's language?" | `guided.installer` |
 | SYS-06 | Do the latency tools stop, saying so, when the SL 4 goes away or its rate changes? | Yes [inferred: not seen on an SL 4] | `tools/latency/README.md`, "Tools", "stop, saying so (exit status 3)"; `tools/latency/run.h`, `stop_if_device_changes()` | none: those tools are in the source, not the package; a maintainer's run | — |
 | SYS-07 | Is a playback transaction list fatal only when 192 bytes or more lie before a page boundary? | [inferred: every build checked]; moot, as no list crosses a page now | `docs/SL4-AUDIO-ENGINE.md`, entry 11, "a list is fatal when 192 bytes or more" | none | — |
 
@@ -110,6 +109,9 @@ Kept for their IDs and where the answer is recorded:
 - The box plays with no `0x37` (`docs/SL4-COMMANDS.md`, "Open questions only hardware can answer", "Does the box play USB audio with no `0x37` at all").
 - No report of a known type follows a PHONO / CD flip (`docs/SL4-COMMANDS.md`, "Open questions only hardware can answer", "Are the PHONO/CD switches really invisible to software"), nor of an unknown one on
   one box; BOX-02 asks it of every box.
+- SYS-05: the installer follows the Mac's language: on an SL 4 tester's Mac [measured: its tester's answer in
+  `kit-20261208-192330`], Spanish on a Spanish macOS 26.5.2 [reported: SL 3 #35], and English on an English macOS 27.0.1
+  [measured: an SL 3 kit run, 2026-12-09]. How it picks is in `docs/LOCALISATION.md`, "How Installer picks".
 
 ## Counts
 
@@ -122,8 +124,8 @@ Kept for their IDs and where the answer is recorded:
 | PORT | 4 | 0 | 0 | 4 | 0 | 0 |
 | FW | 8 | 1 | 0 | 4 | 1 | 2 |
 | SERATO | 1 | 0 | 1 | 0 | 0 | 0 |
-| SYS | 7 | 2 | 1 | 2 | 0 | 2 |
-| **All** | **30** | **6** | **4** | **11** | **1** | **8** |
+| SYS | 6 | 2 | 0 | 2 | 0 | 2 |
+| **All** | **29** | **6** | **3** | **11** | **1** | **8** |
 
 A row is counted by the first way its answer column gives. USB-03 also has an optional special step, not in
 the kit.

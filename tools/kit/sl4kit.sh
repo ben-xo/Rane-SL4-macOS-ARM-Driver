@@ -40,7 +40,7 @@ PANEL=$PANEL_INSTALLED
 NEEDS=1.4.2                                  # the driver and panel with `stream`, and the log line for BOX-02
 WAIT_S=${SL4KIT_WAIT_S:-300}
 # The questions the shared steps answer (docs/OPEN-QUESTIONS.md).
-Q_MAC=SYS-01; Q_HOST=SYS-04; Q_USB="USB-03 USB-04"; Q_STREAM=FMT-01; Q_TONE="USB-02 SYS-01"; Q_INSTALLER=SYS-05
+Q_MAC=SYS-01; Q_HOST=SYS-04; Q_USB="USB-03 USB-04"; Q_STREAM=FMT-01; Q_TONE="USB-02 SYS-01"
 Q_PAD=FMT-01                                 # the capture pad byte's question; empty if the box's samples have none
 NOT_ASKED="PORT-01 to PORT-04 (two computers), FW-02 to FW-06 (firmware updates)"
 CONNECT_EN="Connect the SL 4 to this Mac by USB."
@@ -475,9 +475,6 @@ if ! on_usb; then
     if ! wait_until "$WAIT_S" on_usb; then
         record SKIP phys.connect - "no $DEV seen on USB within ${WAIT_S} s"
         for s in "${NO_BOX_STEPS[@]}"; do record SKIP "${s%% *}" "${s#* }" "no $DEV connected"; done
-        ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Return if you don't remember." \
-            "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Retorno si no te acuerdas."
-        case "$ANSWER" in yes | no) record DONE guided.installer "$Q_INSTALLER" "tester: $ANSWER" ;; *) record SKIP guided.installer "$Q_INSTALLER" "no answer" ;; esac
         finish
     fi
     sleep 3   # the driver opens the box
@@ -604,10 +601,6 @@ serato_step() {
     serato_check
 }
 if left_out serato; then record SKIP guided.serato SERATO-01 "left out of this run"; else serato_step; fi
-
-ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Return if you don't remember." \
-    "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Retorno si no te acuerdas."
-case "$ANSWER" in yes | no) record DONE guided.installer "$Q_INSTALLER" "tester: $ANSWER" ;; *) record SKIP guided.installer "$Q_INSTALLER" "no answer" ;; esac
 
 # ---------------------------------------------------------------------------- optional: special setups
 
