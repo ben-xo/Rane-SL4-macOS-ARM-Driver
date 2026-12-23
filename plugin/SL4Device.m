@@ -3033,6 +3033,13 @@ static const AudioObjectID kControlObjs[VOL_NCONTROLS] = {
 /* Serialises volume and mute changes (on the HAL's property threads; never taken on the IO path), so
    two changes at once can't leave the gains computed from a half-updated state. */
 static pthread_mutex_t g_vol_mtx = PTHREAD_MUTEX_INITIALIZER;
+/* The volume controls' names: [0] the master, [1..NCH] each output channel, as printed on the box. The channel order:
+   decks 1-4, then Aux (docs/SL4-COMMANDS.md, "Channel order"). */
+static CFStringRef const kVolNames[1 + NCH] = {
+    CFSTR("Output Volume"), CFSTR("Deck 1 Out L"), CFSTR("Deck 1 Out R"), CFSTR("Deck 2 Out L"),
+    CFSTR("Deck 2 Out R"), CFSTR("Deck 3 Out L"), CFSTR("Deck 3 Out R"), CFSTR("Deck 4 Out L"),
+    CFSTR("Deck 4 Out R"), CFSTR("Aux Out L"), CFSTR("Aux Out R")
+};
 
 /* Which level a volume control sets (0 = master, 1..NCH = channel), or -1 if oid is not one. */
 static int vol_index(AudioObjectID oid) {
@@ -3149,12 +3156,6 @@ static bool vol_property_settable(AudioObjectID oid, AudioObjectPropertySelector
 }
 
 static OSStatus vol_get_property(AudioObjectID oid, AudioObjectPropertySelector s, UInt32 inSize, UInt32 *outSize, void *outData) {
-    /* The channel order: decks 1-4, then Aux (docs/SL4-COMMANDS.md, "Channel order"). */
-    static CFStringRef const names[1 + NCH] = {
-        CFSTR("Output Volume"), CFSTR("Deck 1 Out L"), CFSTR("Deck 1 Out R"), CFSTR("Deck 2 Out L"),
-        CFSTR("Deck 2 Out R"), CFSTR("Deck 3 Out L"), CFSTR("Deck 3 Out R"), CFSTR("Deck 4 Out L"),
-        CFSTR("Deck 4 Out R"), CFSTR("Aux Out L"), CFSTR("Aux Out R")
-    };
     UInt32 need = vol_property_size(oid, s);
     if (need == UINT32_MAX) return kAudioHardwareUnknownPropertyError;
     if (inSize < need) return kAudioHardwareBadPropertySizeError;
@@ -3167,7 +3168,7 @@ static OSStatus vol_get_property(AudioObjectID oid, AudioObjectPropertySelector 
             *(AudioClassID*)outData = v >= 0 ? kAudioVolumeControlClassID : kAudioMuteControlClassID; return 0;
         case kAudioObjectPropertyOwner: *(AudioObjectID*)outData = kObjDevice; return 0;
         case kAudioObjectPropertyOwnedObjects: return 0;
-        case kAudioObjectPropertyName: *(CFStringRef*)outData = v >= 0 ? names[v] : CFSTR("Output Mute"); return 0;
+        case kAudioObjectPropertyName: *(CFStringRef*)outData = v >= 0 ? kVolNames[v] : CFSTR("Output Mute"); return 0;
         case kAudioControlPropertyScope: *(AudioObjectPropertyScope*)outData = kAudioObjectPropertyScopeOutput; return 0;
         case kAudioControlPropertyElement: *(AudioObjectPropertyElement*)outData = v > 0 ? (UInt32)v : kAudioObjectPropertyElementMain; return 0;
         case kAudioLevelControlPropertyScalarValue: *(Float32*)outData = vol_db_to_scalar(atomic_load(&g_vol_db[v])); return 0;
