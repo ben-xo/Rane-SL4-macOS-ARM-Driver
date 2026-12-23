@@ -50,8 +50,13 @@ export SL_LOOP_CH=${SL_LOOP_CH:-1}           # the looped-back channel, for hwte
 # The loopback's setup, for the prologue and validate-together's opening: where the stereo cable goes, from a deck's
 # output to its input, named as printed ("": no cable, the loop is inside the device), and the control it needs, with
 # its position.
+# SL_LOOP_CH, as hwtest takes it: channels 1-8 are Decks 1-4, two each, and 9-10 AUX, which has no PHONO / CD switch; another
+# deck's loop is for a run that leaves Deck 1 to something else.
 LOOP_CABLE="Deck 1 output to Deck 1 input"
 LOOP_AT="Deck 1 on CD"
+[ "$SL_LOOP_CH" -ge 3 ] && [ "$SL_LOOP_CH" -le 8 ] && LOOP_CABLE="Deck $(( (SL_LOOP_CH + 1) / 2 )) output to Deck $(( (SL_LOOP_CH + 1) / 2 )) input" &&
+    LOOP_AT="Deck $(( (SL_LOOP_CH + 1) / 2 )) on CD"
+[ "$SL_LOOP_CH" -ge 9 ] && LOOP_CABLE="AUX output to AUX input" && LOOP_AT="no switch to set (AUX has none)"
 # When the person is needed, in minutes from the run's start. Measured in build/validate-20261215-153340 (SL 4,
 # from 96 kHz, 2026-12-15), with the rate-dependent tests at both rates (once more after the SAMPLE RATE switch is
 # set at the box): the steps at the box from 8.7 min, for 1.9 min, and the whole run 12.8 min, without the wait
