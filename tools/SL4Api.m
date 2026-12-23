@@ -270,7 +270,7 @@ static bool hal_get_status(SL4StatusPacket *outSt) {
 /* An SL 4 running its firmware (not in boot mode, which the driver never opens) is in the USB
    registry. */
 static bool in_usb_registry(void) {
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_sl4_service) */
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_box_service) */
     if (!m) return false;
     int v = VID, p = PID, bcd = BCD_RUNNING;
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);

@@ -19,6 +19,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - As it starts, the driver logs each SL 4 it can see on USB, with its product ID and bcdDevice, or that it sees none, as the Sixty-series driver does: a diagnostic then tells a driver that can't see the box from one that saw it and failed to open it.
 
 ### Fixed
+- A device with the SL 4's USB IDs that is neither its firmware nor its firmware updater (another bcdDevice, or none readable) is now logged and left alone; it had been listed as an SL 4 that then failed to open ten times (bug catalogue entry 50).
 - With one SL 4 in its firmware updater and another running its firmware attached, the status keeps saying boot mode after the second arrives, until the first is unplugged; it had said no (bug catalogue entry 49).
 - After a replug, the driver no longer compares the input safety offset the Mac read for the previous connection with its choice for the new one, which could set the device up again for nothing when the SL 4 moved between a USB 2 and a USB 3 port (bug catalogue entry 48).
 - An SL 4 that restarts while streaming (a power glitch, a firmware reset) no longer leaves its apps on a silent stream: the driver sets the device up again, so they start again on it; and the old device, still open as the new one arrives, is sent nothing meant for the new one (bug catalogue entry 47).

@@ -911,6 +911,17 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Fix: as the SL 2's (its entry 117): the arrival leaves boot mode as it is; each removal works it out again from what
       is still attached (`scan_attached`).
     - Test: `make faulttest`: with boot mode on, a box with firmware arriving leaves it on (on the code before, FAIL).
+50. **A device with the box's IDs and an unexpected bcdDevice was listed as a box that never opened.**
+    - Symptom: [read; no case seen on a box] a device with the SL 4's vendor and product IDs and a bcdDevice other than
+      0x0100 or 0x9900 (or none readable) was taken for the box running its firmware: listed, then ten failed opens, as
+      the open takes only 0x0100.
+    - Cause: the arrival and the scan of what is attached counted anything that wasn't the firmware updater as the
+      firmware; the open had its own, narrower, test.
+    - Fix: as the SL 2's (its entry 118): one classifier, `svc_kind`: 0x0100 the firmware, 0x9900 the firmware updater,
+      anything else neither, left alone and logged at its arrival. The arrival, the scan and the open (`find_box_service`,
+      now shared) all use it.
+    - Test: `make faulttest`: the stand-in's bcdDevice is set: 0x0100 is the firmware, 0x9900 the updater, 0x1234 and
+      none are neither, and an arrival of one is left alone (on the code before, FAIL).
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the

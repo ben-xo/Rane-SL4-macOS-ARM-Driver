@@ -25,6 +25,12 @@ static kern_return_t service_regid(io_registry_entry_t e, uint64_t *id) {
     return KERN_SUCCESS;
 }
 #define IORegistryEntryGetRegistryEntryID service_regid
+static int services_bcd = 0x0100;   // the bcdDevice the iterator's services have (-1: none to read): running firmware
+static CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllocatorRef a, IOOptionBits o) {
+    if (CFEqual(key, CFSTR("bcdDevice")) && services_bcd >= 0) return CFNumberCreate(NULL, kCFNumberIntType, &services_bcd);
+    return IORegistryEntryCreateCFProperty(e, key, a, o);
+}
+#define IORegistryEntryCreateCFProperty service_property
 #define IOObjectRelease(o) ((void)(o))
 #include "SL4Device.m"
 #undef IOServiceMatching
@@ -177,7 +183,7 @@ static bool nothing_held(void) {
     return !g_dev && !g_hid && !g_play && !g_cap && !g_hpipe_in && !g_hpipe_out && !g_cpipe && !g_ppipe && !g_dp_data[0] &&
            !g_cap_xf[0].buf && !atomic_load(&g_io_running) && !atomic_load(&g_hw_connected);
 }
-// A box to open: the device and its interfaces, as find_sl4_service and usb_open_interface would leave them.
+// A box to open: the device and its interfaces, as find_box_service and usb_open_interface would leave them.
 static void plug_in(void) {
     g_dev = (id)[Standin new]; g_hid = (id)[Standin new]; g_play = (id)[Standin new]; g_cap = (id)[Standin new];
     g_hpipe_in = g_hpipe_out = nil;
@@ -334,10 +340,25 @@ int main(void) { @autoreleasepool {
     atomic_store(&g_box_present, false);
     atomic_store(&g_boot_mode, true);       // a box in its firmware updater arrived earlier
     services = 1;
-    on_usb_added(NULL, 0);                  // a box with firmware (the stand-in's bcdDevice reads as none)
+    on_usb_added(NULL, 0);                  // a box with firmware (the stand-in's bcdDevice: 0x0100)
     check(atomic_load(&g_boot_mode) && atomic_load(&g_box_present), "a box with firmware arriving leaves boot mode on", "");
     atomic_store(&g_boot_mode, false);
     unplug();
+
+    // What a device with the box's IDs is goes by its bcdDevice: its firmware (0x0100) or its firmware updater (0x9900); any
+    // other, or none, is neither, and an arrival of one is left alone.
+    services_bcd = 0x0100; bool fw = svc_kind((io_service_t)1) == SVC_AUDIO;
+    services_bcd = 0x9900; bool loader = svc_kind((io_service_t)1) == SVC_LOADER;
+    services_bcd = 0x1234; bool odd = svc_kind((io_service_t)1) == SVC_NONE;
+    services_bcd = -1;     bool no_bcd = svc_kind((io_service_t)1) == SVC_NONE;
+    unplug();
+    atomic_store(&g_box_present, false);
+    services_bcd = 0x1234; services = 1;
+    on_usb_added(NULL, 0);
+    bool left_alone = !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode);
+    services_bcd = 0x0100;
+    check(fw && loader && odd && no_bcd && left_alone, "a device with another bcdDevice, or none, is neither firmware nor updater: left alone", "");
+    atomic_store(&g_box_present, true);
 
     // The offset the HAL read is forgotten when the device leaves its list: after a replug, nothing is compared with it.
     g_host = &host;

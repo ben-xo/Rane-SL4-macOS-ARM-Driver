@@ -85,7 +85,7 @@ static bool sl4_on_usb(bool *boot_mode) {
     const int pids[] = { SL4_PRODUCT_ID, SL4_PRODUCT_ID_ALT };
     for (size_t i = 0; i < sizeof pids / sizeof pids[0]; i++) {
         /* Match USB devices with the SL 4's vendor and product IDs. */
-        CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_sl4_service) */
+        CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_box_service) */
         if (!m) return false;
         int v = SL4_VENDOR_ID, p = pids[i];
         CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
