@@ -218,9 +218,9 @@ build; *(hook)* uses `tools/latency/bin/sl4dbg`.
 this driver shares: the timeline, capture, the deep schedule, teardown, connect and status handling, the
 passthrough, the early read, the rate kept across restarts, the settle check, the routing across a replug,
 and the interfaces kept from other drivers. All of it came to the SL 4 in the commit that rebuilt the
-driver on that engine; each of its regression tests applies here, with channel 1 for the loopback. Its
-"Porting to the SL 3 / SL 4" table lists which entries needed checking against the SL 4: they are the
-entries below.
+driver on that engine; each of its regression tests applies here, with channel 1 for the loopback. The
+porting table in `docs/MAINTAINING.md`, section 5, lists which entries needed checking against the SL 4: they
+are the entries below.
 
 **Before that commit** the SL 4 driver (a port of an earlier SL 3 driver, written without the SL 4's own
 firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the following SL 4-specific ones.
