@@ -8,6 +8,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - The SL 4 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
 - The credits in the download, the installer's pages and the commands name both authors: "by pepelee and Ben XO" at INSTALLATION COMPLETE and on the Control Panel command, with Instagram @benxo under @pepeleedj, in English and Spanish.
 - Diagnostic-Capture.command no longer asks you to read the file first, and opens a Finder window with it selected, as the test kit does with its zip; it, Test-Kit.command and README.txt/LEEME.txt say to run one of the two, not both, as the test kit's zip has the diagnostic in it.
+- The test kit's "Connect the SL 4" prompt says that typing n skips it, and a skip is recorded as one, not as the SL 4 not being seen.
 
 ### Fixed
 - On a Mac with a USB 3 controller, a busy moment no longer loses the SL 4's input ("N ms not captured"): the driver keeps 256 ms of capture requests queued, not 64, so a stall in the Mac's USB completions up to about 250 ms loses nothing (bug catalogue entry 31).
