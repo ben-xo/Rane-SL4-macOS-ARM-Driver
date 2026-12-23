@@ -161,55 +161,6 @@ that the SL 4 lacks: `0x02`/`0x03` (EEPROM; the SL 4 is flash-based, `0x14`/`0x1
 - **`0x01` version.** The firmware embedded in SL4Api is **1.02** (`RH_get_firmware_embedded_version`
   returns the constant `{1, 2}`, `SL4Api 0x235f`; image header `0x27–0x28` = `01 02`).
 
-## Hidi messages (`0x41`) and the thru switches
-
-The ARM queues the bytes of an accepted `0x41` in a 256-byte ring (`0x92d4`) and the main loop parses it
-as 3-byte messages (`ARM 0xa250`; read):
-
-| message | effect |
-|---|---|
-| `80 5C xx` / `90 5C xx` | deck 1 analog thru **off** / **on** (FIO0CLR / FIO0SET bit 21) |
-| `80/90 5D xx` | deck 2 (P0.22) |
-| `80/90 5E xx` | deck 3 (P0.23) |
-| `80/90 5F xx` | deck 4 (P0.25) |
-| other notes with `80`/`90`, any `B0 xx yy` | ignored (3 bytes skipped) |
-| `F0 17 04 F7` | state dump: notes `5C 5D 5E 5F 60` as `0x40` messages |
-| any other `F0…`, or any other status byte | rest of the queue discarded |
-
-- Velocity is ignored. **Running status is not supported**: every message needs its status byte.
-  Only channel 1 is accepted (`0x80`/`0x90`).
-- **On = analog thru.** Read from Rane's panel: its "FeedThru" checkbox for channel *n* calls
-  `setFeedThru:forChannel:` with note `0x5C…0x5F` and sends Note On when checked, Note Off when not
-  (`pane 0x7615`).
-- **Four thru controls only.** There is no thru note for the fifth stereo pair (10 channels = 5 pairs;
-  which pair is "aux" and whether it has a thru at all is not in the code; inferred: none).
-- Each change is confirmed with an unsolicited `0x40` on **channel 2**: `81 nn 40` / `91 nn 40`
-  (`ARM 0xa108` / `0xa1ac`), sent to **every** port that has reports enabled and is connected — so both
-  computers see a thru change made by either (read).
-- **Power-up and automatic thru (read, `ARM 0xb7cc`, `0xaa50`):** at power-up all four thru are **on** if
-  input P0.20 is high, **off** if low. While P0.20 is high and *neither* USB port is active (port state 0
-  or 5), all four are forced **on** again (no `0x40` is sent for that). P0.20 is also reported as note
-  `0x60`, and its rising edge reloads the FPGA (`0x8414`). P0.20 follows the box's DC power supply: the
-  note comes on when a 7.5 V supply goes in (next section).
-
-### Note `0x60`, PHONO/CD, other notes
-
-- Note `0x60` = input P0.20 (On = high), sent on change (`0xaa50` end) and in the state dump. Read-only.
-  It is the DC power supply: off from USB alone, and on, sent by the box itself, when a 7.5 V supply goes in
-  [measured: one box, `sl4panel watch`, 2026-12-16]. At first it came on for about half a second and dropped,
-  about every 6 s, then stayed on; the cause isn't known. Each time it comes on the box reloads its FPGA
-  [read], so audio may break up until it stays on [inferred].
-- **No PHONO/CD report.** The application never sends any note other than `0x5C–0x60` and reads no
-  other input that could be a switch (read: all `0xa108`/`0xa1ac` callers). The SL 4's PHONO/CD
-  switches are therefore not visible to software (inferred: purely analogue; on a box, no report of
-  any type follows a flip, open question 5). On the box they are a
-  four-way DIP switch on the front panel, PHONO (up) or CD (= line, down) for each deck [measured: photos of one box]. The panel's phono
-  sensitivity, MIDI, record and effects controls belong to the Sixty-Eight and are hidden for the SL 4
-  (`pane hideControlsForSLx 0x353d`).
-- **`RH_set_control_point` (`SL4Api 0x1f7e`) sends `F0 17 52 <1|2> F7` — the SL 4 application replies
-  `0xFE`** (only `F0 17 04` is accepted), so the call returns 11. It is not exported as `SL4_*`, and
-  neither the panel nor Serato uses it (read). Sixty-Eight leftover.
-
 ## Unsolicited reports (device → host)
 
 ARM message `[len][op][payload]` → host report `[0]=op, [1..4]=1C C5 00 0F, [5..]=payload`. Forwarded by
@@ -298,6 +249,55 @@ message `(a << 24) | ((b & 0xFF) << 16) | 0xE0` to every user client (`kext 0x74
 notification handler (`SL4Api 0x5428`) turns `0xE0` messages into the callback `{msg >> 24,
 (msg >> 16) & 0xFF}`. Selector 12 reads it. It is the Sixty-Eight panel's MIDI-channel preference;
 nothing on the SL 4 uses it (inferred: the SL 4 panel hides the MIDI controls).
+
+## Hidi messages (`0x41`) and the thru switches
+
+The ARM queues the bytes of an accepted `0x41` in a 256-byte ring (`0x92d4`) and the main loop parses it
+as 3-byte messages (`ARM 0xa250`; read):
+
+| message | effect |
+|---|---|
+| `80 5C xx` / `90 5C xx` | deck 1 analog thru **off** / **on** (FIO0CLR / FIO0SET bit 21) |
+| `80/90 5D xx` | deck 2 (P0.22) |
+| `80/90 5E xx` | deck 3 (P0.23) |
+| `80/90 5F xx` | deck 4 (P0.25) |
+| other notes with `80`/`90`, any `B0 xx yy` | ignored (3 bytes skipped) |
+| `F0 17 04 F7` | state dump: notes `5C 5D 5E 5F 60` as `0x40` messages |
+| any other `F0…`, or any other status byte | rest of the queue discarded |
+
+- Velocity is ignored. **Running status is not supported**: every message needs its status byte.
+  Only channel 1 is accepted (`0x80`/`0x90`).
+- **On = analog thru.** Read from Rane's panel: its "FeedThru" checkbox for channel *n* calls
+  `setFeedThru:forChannel:` with note `0x5C…0x5F` and sends Note On when checked, Note Off when not
+  (`pane 0x7615`).
+- **Four thru controls only.** There is no thru note for the fifth stereo pair (10 channels = 5 pairs;
+  which pair is "aux" and whether it has a thru at all is not in the code; inferred: none).
+- Each change is confirmed with an unsolicited `0x40` on **channel 2**: `81 nn 40` / `91 nn 40`
+  (`ARM 0xa108` / `0xa1ac`), sent to **every** port that has reports enabled and is connected — so both
+  computers see a thru change made by either (read).
+- **Power-up and automatic thru (read, `ARM 0xb7cc`, `0xaa50`):** at power-up all four thru are **on** if
+  input P0.20 is high, **off** if low. While P0.20 is high and *neither* USB port is active (port state 0
+  or 5), all four are forced **on** again (no `0x40` is sent for that). P0.20 is also reported as note
+  `0x60`, and its rising edge reloads the FPGA (`0x8414`). P0.20 follows the box's DC power supply: the
+  note comes on when a 7.5 V supply goes in (next section).
+
+### Note `0x60`, PHONO/CD, other notes
+
+- Note `0x60` = input P0.20 (On = high), sent on change (`0xaa50` end) and in the state dump. Read-only.
+  It is the DC power supply: off from USB alone, and on, sent by the box itself, when a 7.5 V supply goes in
+  [measured: one box, `sl4panel watch`, 2026-12-16]. At first it came on for about half a second and dropped,
+  about every 6 s, then stayed on; the cause isn't known. Each time it comes on the box reloads its FPGA
+  [read], so audio may break up until it stays on [inferred].
+- **No PHONO/CD report.** The application never sends any note other than `0x5C–0x60` and reads no
+  other input that could be a switch (read: all `0xa108`/`0xa1ac` callers). The SL 4's PHONO/CD
+  switches are therefore not visible to software (inferred: purely analogue; on a box, no report of
+  any type follows a flip, open question 5). On the box they are a
+  four-way DIP switch on the front panel, PHONO (up) or CD (= line, down) for each deck [measured: photos of one box]. The panel's phono
+  sensitivity, MIDI, record and effects controls belong to the Sixty-Eight and are hidden for the SL 4
+  (`pane hideControlsForSLx 0x353d`).
+- **`RH_set_control_point` (`SL4Api 0x1f7e`) sends `F0 17 52 <1|2> F7` — the SL 4 application replies
+  `0xFE`** (only `F0 17 04` is accepted), so the call returns 11. It is not exported as `SL4_*`, and
+  neither the panel nor Serato uses it (read). Sixty-Eight leftover.
 
 ## `0x37` challenge
 
@@ -496,76 +496,6 @@ and on an unsolicited `0x4B` stop streaming, switch the published rate, and rest
 
 
 The decoded descriptors are in `docs/usb-descriptors.txt`.
-
-## SL4Api exported API
-
-All functions return `int`: **0** ok, **4** IOKit error / no reply in 5 s (`SendHidRequestInternal
-0x4200`, timeout −5.0 s at `0x22878`), **5** reconnect timeout, **6** kext did not post / flash echo
-mismatch, **8** bad handle or argument, **9** Hidi buffer full, **10** empty Hidi message, **11** reply
-opcode ≠ request (box answered `0xFF`/`0xFE`/`0xFD`), **12** not connected. Handles are opaque
-`void*` counters from 0 (`NewClientConnection 0x5524`); callbacks are per handle. Every `SL4_*` is a tail
-call to the `RH_*` of the same name except `SL4_get_sample_rate`, `SL4_set_samplerate_callback` and
-`SL4_set_samplerate`, which only SL4Api has.
-
-| function | signature (from register use) | does |
-|---|---|---|
-| `SL4_open` / `RH_open` | `void* (void)` | new handle; starts the monitor thread on first open |
-| `RH_open_private` (C++) | `void* (int bufferMs)` | same, with the buffer size (settings service) |
-| `SL4_close` | `void (void* h)` | |
-| `SL4_get_vendor_id` / `_product_id` | `int (void* h, int* out)` | selector 2 / 3 |
-| `SL4_get_api_version` | `int (SL4_version_t* out)` — **no handle** | constant `{2, 0, 0, 3}` |
-| `SL4_get_driver_version` | `int (void* h, SL4_version_t* out)` | selector 4: `{2, 0, 1, 1}` (kext `0x74b0`) |
-| `SL4_get_buffer_millisecs` / `_set_` | `int (void* h, int* ms)` / `int (void* h, int ms)` 1–50 | selectors 6 / 5 |
-| `SL4_get_usb_port_status` | `int (void* h, RH_usb_port_status_t* out)` | HID `0x45` |
-| `SL4_get_port_speed` | `int (void* h, int* out)` | HID `0x0a` |
-| `SL4_driver_timer` | `int (void* h, const uint8_t* chal, int 8, uint8_t* resp, int 8)` | HID `0x37`; both lengths must be 8 |
-| `SL4_get_firmware_version` | `int (void* h, SL4_version_t* out)` | HID `0x01` → `{[5], [6], 0, BE[7..10]}` |
-| `SL4_get_firmware_embedded_version` | `int (void* h, int out[2])` | constant `{1, 2}` (writes 8 bytes) |
-| `SL4_get_all_controls` | `int (void* h)` | queues `F0 17 04 F7` (selector 8); answer arrives as `0x40` |
-| `SL4_send_hidimsg` | `int (void* h, const RH_hidimsg_data_t* m)` | `m->len` 1–58, sent at once (selector 9) |
-| `SL4_send_note_on` | `int (void* h, uint8 note, uint8 vel)` | queues `90 note vel` (selector 8) |
-| `SL4_send_note_off` | `int (void* h, uint8 note)` | queues `80 note 00` |
-| `RH_send_control_change` | `int (void* h, uint8 cc, uint8 val)` | queues `B0 cc val` (box ignores) |
-| `SL4_send_sys_ex` | `int (void* h, const void* data, uint8 len)` | queues `F0 17 data… F7` |
-| `RH_set_control_point` | `int (void* h, const int* point)` 1–2 | `F0 17 52 point F7` at once → box `0xFE` |
-| `SL4_set_hidimsg_callback` | `int (void* h, void (*)(RH_hidimsg_data_t*))` | `0x40` |
-| `SL4_send_bridge_packet` | `int (void* h, const RH_bridgepacket_data_t* p)` | HID `0x42`, 59 bytes |
-| `SL4_set_bridgepacket_callback` | `int (void* h, void (*)(RH_bridgepacket_data_t*))` | `0x43` |
-| `SL4_set_usb_port_status_callback` | `int (void* h, void (*)(RH_usb_port_status_t*))` | `0x45/46/49`, connect/unplug |
-| `SL4_get_sample_rate` | `int (void* h, int* rate)` | HID `0x4A` |
-| `SL4_set_samplerate_callback` | `int (void* h, void (*)(SL4_samplerate_t*))` | `0x4B` |
-| `SL4_set_samplerate` (C++, `__Z18SL4_set_sampleratei`) | `int (int rate)` — **no handle** | selector 15 → kext reformats; **no USB traffic** |
-| `RH_get/set_midi_channels`, `RH_set_midi_ch_callback` | `int (void* h, RH_midi_ch_data_t*)` / callback | selectors 12 / 11, kext-only |
-| `RH_flush_hidi_queue` / `SL4_` | `int (void* h)` | selector 13 |
-| `SL4_is_boot_device` | `int (void* h, int* out)` | HID `0x13` |
-| `SL4_set_alt_product_id` ⚠ | `int (void* h)` | HID `0x1a` |
-| `SL4_set_update_firmware` ⚠ | `int (void* h, const uint8* img, uint len, void (*)(RH_firmware_status_data_t*))` | `UpdateFirmware 0x5c52` |
-| `SL4_set_update_firmware_from_embedded` ⚠ | `int (void* h, void (*)(RH_firmware_status_data_t*))` | decrypts the embedded 1.02 image (XOR, 256-byte key) and updates |
-| `RH_private_last_connection_error` (C++) | `kern_return_t (void)` | last open result (panel warns on `0xE00002D8`) |
-
-Structures (sizes from the copies): `RH_hidimsg_data_t` 59 bytes `{uint8 len; uint8 data[58]}`;
-`RH_bridgepacket_data_t` 59 bytes; `RH_usb_port_status_t` `{int thisPort; int otherPort}`;
-`SL4_samplerate_t` `{int rate}`; `RH_midi_ch_data_t` `{int a; int b}`; `SL4_version_t`
-`{int major, minor, rev, build}` (16 bytes); `RH_firmware_status_data_t` starts with a `uint8` percent
-(0–100). There is no "all controls" structure: `get_all_controls` only triggers the `0x40` state dump.
-
-**Differences from SL2Api's same-named functions** (diff of the export lists and of the functions read):
-SL4Api adds `send_bridge_packet`, `set_bridgepacket_callback`, `get_sample_rate` (`0x4A`),
-`set_samplerate_callback` (`0x4B`, unsolicited table extended to `0x4B`), C++ `SL4_set_samplerate`; it
-renames `is_C0_device` → `is_boot_device` (`0x13`; SL2Api's `HandleDeviceConnected` uses kext selector
-16 instead of `0x13`); it drops `SL2_set_sample_rate` and the FX2 EEPROM path (`UpdateBootstrapFirmware`,
-`UpdateFinalFirmware`) in favour of the flash path (`UpdateFirmware`). Port status, Hidi, `0x37`,
-version and buffer functions are byte-for-byte the same logic.
-
-### Firmware update path (read, `UpdateFirmware 0x5c52`)
-
-1. `IsValidFirmwareImage` (`0x7061`): header `"Copyright 20?? Rane Corporation"`, test bytes `02 1C C5 00
-   0F 01 00` at `0x20`, BE payload length at `0x38` (+ `0x40` = file size), BE checksum at `0x3C`
-   (`CalcChecksum`, a Rocksoft-model CRC, `cm_*`), every summary entry's checksum.
-2. If `0x13` says not a boot device: `0x17`, close, wait, reopen (≤ 30 s).
-3. `0x15` reads the box's summary table; each section whose checksum differs is written: per 256-byte
-   page, 7 posted `0x14` (no reply) and an eighth with a reply; progress callback.
-4. `0x16`, progress 100, close, reopen (≤ 30 s).
 
 ## Firmware storage and update
 
@@ -852,6 +782,76 @@ What this means for the tools (`tools/firmware/`):
   restores a valid self-CRC), then send `0x16`. That is still one sector erase-and-write
   [inferred; untested].
 
+## SL4Api exported API
+
+All functions return `int`: **0** ok, **4** IOKit error / no reply in 5 s (`SendHidRequestInternal
+0x4200`, timeout −5.0 s at `0x22878`), **5** reconnect timeout, **6** kext did not post / flash echo
+mismatch, **8** bad handle or argument, **9** Hidi buffer full, **10** empty Hidi message, **11** reply
+opcode ≠ request (box answered `0xFF`/`0xFE`/`0xFD`), **12** not connected. Handles are opaque
+`void*` counters from 0 (`NewClientConnection 0x5524`); callbacks are per handle. Every `SL4_*` is a tail
+call to the `RH_*` of the same name except `SL4_get_sample_rate`, `SL4_set_samplerate_callback` and
+`SL4_set_samplerate`, which only SL4Api has.
+
+| function | signature (from register use) | does |
+|---|---|---|
+| `SL4_open` / `RH_open` | `void* (void)` | new handle; starts the monitor thread on first open |
+| `RH_open_private` (C++) | `void* (int bufferMs)` | same, with the buffer size (settings service) |
+| `SL4_close` | `void (void* h)` | |
+| `SL4_get_vendor_id` / `_product_id` | `int (void* h, int* out)` | selector 2 / 3 |
+| `SL4_get_api_version` | `int (SL4_version_t* out)` — **no handle** | constant `{2, 0, 0, 3}` |
+| `SL4_get_driver_version` | `int (void* h, SL4_version_t* out)` | selector 4: `{2, 0, 1, 1}` (kext `0x74b0`) |
+| `SL4_get_buffer_millisecs` / `_set_` | `int (void* h, int* ms)` / `int (void* h, int ms)` 1–50 | selectors 6 / 5 |
+| `SL4_get_usb_port_status` | `int (void* h, RH_usb_port_status_t* out)` | HID `0x45` |
+| `SL4_get_port_speed` | `int (void* h, int* out)` | HID `0x0a` |
+| `SL4_driver_timer` | `int (void* h, const uint8_t* chal, int 8, uint8_t* resp, int 8)` | HID `0x37`; both lengths must be 8 |
+| `SL4_get_firmware_version` | `int (void* h, SL4_version_t* out)` | HID `0x01` → `{[5], [6], 0, BE[7..10]}` |
+| `SL4_get_firmware_embedded_version` | `int (void* h, int out[2])` | constant `{1, 2}` (writes 8 bytes) |
+| `SL4_get_all_controls` | `int (void* h)` | queues `F0 17 04 F7` (selector 8); answer arrives as `0x40` |
+| `SL4_send_hidimsg` | `int (void* h, const RH_hidimsg_data_t* m)` | `m->len` 1–58, sent at once (selector 9) |
+| `SL4_send_note_on` | `int (void* h, uint8 note, uint8 vel)` | queues `90 note vel` (selector 8) |
+| `SL4_send_note_off` | `int (void* h, uint8 note)` | queues `80 note 00` |
+| `RH_send_control_change` | `int (void* h, uint8 cc, uint8 val)` | queues `B0 cc val` (box ignores) |
+| `SL4_send_sys_ex` | `int (void* h, const void* data, uint8 len)` | queues `F0 17 data… F7` |
+| `RH_set_control_point` | `int (void* h, const int* point)` 1–2 | `F0 17 52 point F7` at once → box `0xFE` |
+| `SL4_set_hidimsg_callback` | `int (void* h, void (*)(RH_hidimsg_data_t*))` | `0x40` |
+| `SL4_send_bridge_packet` | `int (void* h, const RH_bridgepacket_data_t* p)` | HID `0x42`, 59 bytes |
+| `SL4_set_bridgepacket_callback` | `int (void* h, void (*)(RH_bridgepacket_data_t*))` | `0x43` |
+| `SL4_set_usb_port_status_callback` | `int (void* h, void (*)(RH_usb_port_status_t*))` | `0x45/46/49`, connect/unplug |
+| `SL4_get_sample_rate` | `int (void* h, int* rate)` | HID `0x4A` |
+| `SL4_set_samplerate_callback` | `int (void* h, void (*)(SL4_samplerate_t*))` | `0x4B` |
+| `SL4_set_samplerate` (C++, `__Z18SL4_set_sampleratei`) | `int (int rate)` — **no handle** | selector 15 → kext reformats; **no USB traffic** |
+| `RH_get/set_midi_channels`, `RH_set_midi_ch_callback` | `int (void* h, RH_midi_ch_data_t*)` / callback | selectors 12 / 11, kext-only |
+| `RH_flush_hidi_queue` / `SL4_` | `int (void* h)` | selector 13 |
+| `SL4_is_boot_device` | `int (void* h, int* out)` | HID `0x13` |
+| `SL4_set_alt_product_id` ⚠ | `int (void* h)` | HID `0x1a` |
+| `SL4_set_update_firmware` ⚠ | `int (void* h, const uint8* img, uint len, void (*)(RH_firmware_status_data_t*))` | `UpdateFirmware 0x5c52` |
+| `SL4_set_update_firmware_from_embedded` ⚠ | `int (void* h, void (*)(RH_firmware_status_data_t*))` | decrypts the embedded 1.02 image (XOR, 256-byte key) and updates |
+| `RH_private_last_connection_error` (C++) | `kern_return_t (void)` | last open result (panel warns on `0xE00002D8`) |
+
+Structures (sizes from the copies): `RH_hidimsg_data_t` 59 bytes `{uint8 len; uint8 data[58]}`;
+`RH_bridgepacket_data_t` 59 bytes; `RH_usb_port_status_t` `{int thisPort; int otherPort}`;
+`SL4_samplerate_t` `{int rate}`; `RH_midi_ch_data_t` `{int a; int b}`; `SL4_version_t`
+`{int major, minor, rev, build}` (16 bytes); `RH_firmware_status_data_t` starts with a `uint8` percent
+(0–100). There is no "all controls" structure: `get_all_controls` only triggers the `0x40` state dump.
+
+**Differences from SL2Api's same-named functions** (diff of the export lists and of the functions read):
+SL4Api adds `send_bridge_packet`, `set_bridgepacket_callback`, `get_sample_rate` (`0x4A`),
+`set_samplerate_callback` (`0x4B`, unsolicited table extended to `0x4B`), C++ `SL4_set_samplerate`; it
+renames `is_C0_device` → `is_boot_device` (`0x13`; SL2Api's `HandleDeviceConnected` uses kext selector
+16 instead of `0x13`); it drops `SL2_set_sample_rate` and the FX2 EEPROM path (`UpdateBootstrapFirmware`,
+`UpdateFinalFirmware`) in favour of the flash path (`UpdateFirmware`). Port status, Hidi, `0x37`,
+version and buffer functions are byte-for-byte the same logic.
+
+### Firmware update path (read, `UpdateFirmware 0x5c52`)
+
+1. `IsValidFirmwareImage` (`0x7061`): header `"Copyright 20?? Rane Corporation"`, test bytes `02 1C C5 00
+   0F 01 00` at `0x20`, BE payload length at `0x38` (+ `0x40` = file size), BE checksum at `0x3C`
+   (`CalcChecksum`, a Rocksoft-model CRC, `cm_*`), every summary entry's checksum.
+2. If `0x13` says not a boot device: `0x17`, close, wait, reopen (≤ 30 s).
+3. `0x15` reads the box's summary table; each section whose checksum differs is written: per 256-byte
+   page, 7 posted `0x14` (no reply) and an eighth with a reply; progress callback.
+4. `0x16`, progress 100, close, reopen (≤ 30 s).
+
 ## Kext user-client selectors (`sMethods`, `kext 0xb180`; read)
 
 | sel | method | scalars in / struct in → scalars out / struct out | does |
@@ -942,4 +942,3 @@ Every open question, with how a test run answers it, is in `docs/OPEN-QUESTIONS.
     stream restarts at the new rate.
 15. Firmware update: whether the box answers the seven posted `0x14` blocks of each page; what is at
     flash `0x0000–0x0FFF`; whether leaving the updater by rewriting the table (below) works.
-
