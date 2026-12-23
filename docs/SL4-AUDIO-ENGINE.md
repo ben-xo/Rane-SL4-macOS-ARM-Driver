@@ -761,6 +761,18 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make controlpaneltest`: the warning on USB 2 at 1.5 ms, none at 6 ms, and the one for an early read that doesn't
       work. On a USB 2 box: `sl4panel safety 1.5`, then the status.
 
+40. **On macOS 12 to 15, a frame start overdue and not found was looked for again at every completion, each look holding the USB queue up to a frame.**
+    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review, driver-core-5). On a loaded Mac, where the looks are
+      interrupted, the USB queue would spend much of its time looking, while it also delivers the audio completions.
+    - Cause: after 500 ms with none found (`FN_OVERDUE_MS`), `dp_ref_from_frames` waits up to 1.3 ms for the next; one not
+      found, or too wide to use, left nothing to say it had just been tried, and the next completion, often in the same
+      millisecond, looked again.
+    - Fix: the SL 2's (its entry 108). After an overdue look that finds none it can use, the next waits `FN_RETRY_MS` (2 ms).
+    - Not changed: the stream's first reference, the tightest of three frame starts, isn't held to `FN_WIDTH_MS`; whether an
+      older Mac's frame starts are ever all that wide is entry 20's open measurement (`sl4dbg oldclock`'s counts there).
+    - Test: `make faulttest`: with the frame number stuck after an overdue look, the next 5 completions ask for it 0 times, one
+      after 2 ms does; the code before asks at each.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
