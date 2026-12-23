@@ -12,6 +12,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - README.md, README.txt and LEEME.txt advise users of older USB 2 Macs: memory-heavy background work (a video export, a large copy) can cause brief input dropouts, so close it while playing; the driver's 6 ms stays, as a longer offset doesn't help. Measured with an SL 2, not with an SL 4.
 
 ### Fixed
+- `sl4flash`: when it can't save its backup of the box's table, it says why (no permission, disk full) and removes the partial file, so a short file is never taken for a backup.
 - The SL 4 Control Panel on macOS 12: the input and output meters line up in one column, as on macOS 13 and later; each started where its deck's name ended.
 - On a Mac with a USB 3 controller, a busy moment no longer loses the SL 4's input ("N ms not captured"): the driver keeps 256 ms of capture requests queued, not 64, so a stall in the Mac's USB completions up to about 250 ms loses nothing (bug catalogue entry 31).
 - On a Mac with a USB 3 controller, a busy moment up to about 250 ms no longer breaks the SL 4's output either: the driver keeps 256 ms of playback queued, not 128. A longer one could leave Serato in REL playing late for the rest of the set (bug catalogue entry 32).
