@@ -747,6 +747,17 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`: a stand-in store that fails, then works, stores the value at the next stop; it fails on the code
       before.
 
+39. **On a USB 2 controller, an input safety offset kept from an older version went unremarked, and the status said it allowed for the missing early read.**
+    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review, control-panels-upgrade-stored-offset-no-warning). An
+      older version stored its offset whether or not anyone chose it (hwtest's offset test put 1.5 ms back), and a stored
+      offset comes before the driver's own. On a USB 2 Mac that means 1.5 ms, not 6, with no early read, while `sl4panel
+      status` said "the input safety offset allows for it" and the Control Panel said nothing.
+    - Fix: the SL 2's (its entry 107). The Control Panel warns when the early read isn't possible and the offset is under the
+      driver's own, naming it; `sl4panel status` marks an offset that is a setting, with the driver's own beside it, and says
+      "use an input safety offset of N ms" instead of "allows for it" when it is under it.
+    - Test: `make controlpaneltest`: the warning on USB 2 at 1.5 ms, none at 6 ms, and the one for an early read that doesn't
+      work. On a USB 2 box: `sl4panel safety 1.5`, then the status.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
