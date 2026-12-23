@@ -549,6 +549,52 @@ static void hid_read_later(IOUSBHostPipe *pipe, int ms) {
         if (g_hpipe_in == pipe) hid_read();
     });
 }
+/* An unsolicited report from the box, one that no hid_cmd was waiting for: what it says goes into the status, and what
+   is for clients is queued for them. On g_q, from hid_read's completion. */
+static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
+    if (b[0] == SL4_REPORT_HIDI) {
+        /* Its payload is 3-byte MIDI messages (status, note, velocity), [5] bytes long. */
+        uint8_t len = b[5] > HID_MAX_ARGS - 1 ? HID_MAX_ARGS - 1 : b[5];
+        for (uint8_t i = 0; i + 2 < len; i += 3) {
+            uint8_t st = b[6 + i], note = b[6 + i + 1];   /* [6 + i + 2], the velocity, is always 0x40 */
+            int on = ((st & 0xF0) == 0x90) ? 1 : 0;
+            if (note >= SL4_NOTE_THRU_DECK1 && note < SL4_NOTE_THRU_DECK1 + SL4_NDECKS) {
+                ST_LOCK(); g_st.thru[note - SL4_NOTE_THRU_DECK1] = on; ST_UNLOCK();
+                atomic_fetch_add(&g_thru_reports, 1);
+            } else if (note == SL4_NOTE_P020) {
+                ST_LOCK(); g_st.note60 = on; ST_UNLOCK();
+            } else if (first_seen(g_unknown_notes, note)) {
+                LOG("The box sent a note the driver doesn't know: 0x%02x (%02x %02x %02x, "
+                    "passed on to clients; logged once a connection)", note, st, note, b[6 + i + 2]);
+            }
+        }
+        unsol_push(b);
+    } else if ((b[0] == SL4_REPORT_OTHER_GONE || b[0] == SL4_REPORT_OTHER_CAME)) {
+        /* A computer on the box's other USB port went away or connected: [5] is that port's
+           index (0 = A, 1 = B). */
+        ST_LOCK(); g_st.port_b = b[0] == SL4_REPORT_OTHER_CAME ? (b[5] ? 2 : 1) : 0; ST_UNLOCK();
+        unsol_push(b);
+        if (b[0] == SL4_REPORT_OTHER_GONE) other_computer_gone();
+    } else if (b[0] == SL4_REPORT_RATE) {
+        /* The box changed its rate: the device follows it. */
+        unsol_push(b);
+        rate_follow((uint32_t)b[5] << 16 | (uint32_t)b[6] << 8 | b[7], "The box changed its rate");
+    } else if (b[0] == SL4_REPORT_BRIDGE) {
+        /* A packet from the computer on the other port, for this computer's clients. */
+        unsol_push(b);
+    }
+    /* A report of the box's own (its IDs where a reply has its tag) of a type not known here:
+       not for clients. Logged once per type while the pipe is open, so a test can see whether
+       a control the driver doesn't follow (a PHONO / CD switch, say) sends one. */
+    else if (b[1] == 0x1C && b[2] == 0xC5 && b[3] == 0x00 && (b[4] == 0x0F || b[4] == 0x10)) {
+        if (first_seen(g_unknown_reports, b[0])) {
+            LOG("The box sent a report of a type the driver doesn't know: 0x%02x, "
+                "%02x %02x %02x %02x %02x %02x %02x %02x (not passed on; logged once a type)",
+                b[0], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12]);
+        }
+    }
+    /* Anything else is a reply that came after hid_cmd gave up: not for clients. */
+}
 static void hid_read(void) {
     if (!g_hpipe_in || !g_hbuf_in) return;
     IOUSBHostPipe *pipe = g_hpipe_in;
@@ -576,49 +622,8 @@ static void hid_read(void) {
             }
             pthread_mutex_unlock(&g_reply_mtx);
 
-            /* An unsolicited report: note what it says about the box, and queue it for clients. */
-            if (!reply && b[0] == SL4_REPORT_HIDI) {
-                /* Its payload is 3-byte MIDI messages (status, note, velocity), [5] bytes long. */
-                uint8_t len = b[5] > HID_MAX_ARGS - 1 ? HID_MAX_ARGS - 1 : b[5];
-                for (uint8_t i = 0; i + 2 < len; i += 3) {
-                    uint8_t st = b[6 + i], note = b[6 + i + 1];   /* [6 + i + 2], the velocity, is always 0x40 */
-                    int on = ((st & 0xF0) == 0x90) ? 1 : 0;
-                    if (note >= SL4_NOTE_THRU_DECK1 && note < SL4_NOTE_THRU_DECK1 + SL4_NDECKS) {
-                        ST_LOCK(); g_st.thru[note - SL4_NOTE_THRU_DECK1] = on; ST_UNLOCK();
-                        atomic_fetch_add(&g_thru_reports, 1);
-                    } else if (note == SL4_NOTE_P020) {
-                        ST_LOCK(); g_st.note60 = on; ST_UNLOCK();
-                    } else if (first_seen(g_unknown_notes, note)) {
-                        LOG("The box sent a note the driver doesn't know: 0x%02x (%02x %02x %02x, "
-                            "passed on to clients; logged once a connection)", note, st, note, b[6 + i + 2]);
-                    }
-                }
-                unsol_push(b);
-            } else if (!reply && (b[0] == SL4_REPORT_OTHER_GONE || b[0] == SL4_REPORT_OTHER_CAME)) {
-                /* A computer on the box's other USB port went away or connected: [5] is that port's
-                   index (0 = A, 1 = B). */
-                ST_LOCK(); g_st.port_b = b[0] == SL4_REPORT_OTHER_CAME ? (b[5] ? 2 : 1) : 0; ST_UNLOCK();
-                unsol_push(b);
-                if (b[0] == SL4_REPORT_OTHER_GONE) other_computer_gone();
-            } else if (!reply && b[0] == SL4_REPORT_RATE) {
-                /* The box changed its rate: the device follows it. */
-                unsol_push(b);
-                rate_follow((uint32_t)b[5] << 16 | (uint32_t)b[6] << 8 | b[7], "The box changed its rate");
-            } else if (!reply && b[0] == SL4_REPORT_BRIDGE) {
-                /* A packet from the computer on the other port, for this computer's clients. */
-                unsol_push(b);
-            }
-            /* A report of the box's own (its IDs where a reply has its tag) of a type not known here:
-               not for clients. Logged once per type while the pipe is open, so a test can see whether
-               a control the driver doesn't follow (a PHONO / CD switch, say) sends one. */
-            else if (!reply && b[1] == 0x1C && b[2] == 0xC5 && b[3] == 0x00 && (b[4] == 0x0F || b[4] == 0x10)) {
-                if (first_seen(g_unknown_reports, b[0])) {
-                    LOG("The box sent a report of a type the driver doesn't know: 0x%02x, "
-                        "%02x %02x %02x %02x %02x %02x %02x %02x (not passed on; logged once a type)",
-                        b[0], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12]);
-                }
-            }
-            /* Anything else is a reply that came after hid_cmd gave up: not for clients. */
+            /* An unsolicited report. */
+            if (!reply) hid_report(b);
         }
         /* Queue the next read. After an error, clear the endpoint's halt and wait a little first, so a pipe that keeps
            failing doesn't spin on g_q, which also runs the audio completions. */
