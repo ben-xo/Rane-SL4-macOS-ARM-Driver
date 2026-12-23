@@ -668,6 +668,21 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`: 256 requests queued, those a stand-in refuses as too far ahead asked for once more and taken; 64 on
       EHCI; it fails on the code before. On a box: `sl4dbg stall 100` and `150` during a stream, none "not captured" after.
 
+32. **On a USB 3 controller, a stall over about 110 ms could still break the output, and leave Serato's REL playing late.**
+    - Symptom: not seen on the SL 4; the SL 2's #59 Serato DVS test (its entry 100), with capture already 256 deep: stalls of 130 to
+      165 ms gave output dropouts of 30 to 65 ms, and Serato's track in REL then played 20 to 57 ms late for the rest of the run.
+      The SL 4's playback schedule was the same, 128 ms.
+    - Cause: the playback schedule held 128 ms, so a longer stall emptied it and it restarted, passing over the positions of the
+      frames that got nothing. The driver keeps time through that; the lasting delay is Serato's own response to the output's gap,
+      so the cure is not to have the gap.
+    - Fix: the SL 2's (its entry 100). 256 transfers on a USB 3 (XHCI) controller (`DP_SLOTS`), and 128 on EHCI (`DP_SLOTS_EHCI`).
+      A slot whose request is refused for a frame more than 128 ahead (`DP_FAR`) gives the frame back, with its packet sizing as it
+      was, and stays out for the stream, logged once. With entry 31, the SL 4's capture and playback buffers are about 2.1 MB
+      [estimate, from the sizes asked for].
+    - Test: `make faulttest`: 256 slots; with a stand-in refusing playback more than 150 frames ahead, 144 taken and 112 left out
+      once, the frames and their positions in a row; 128 on EHCI; it fails on the code before. On a box: `sl4dbg stall 150` during
+      a stream, no playback restart.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
