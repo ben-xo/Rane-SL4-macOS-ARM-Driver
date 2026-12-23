@@ -881,6 +881,19 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       the SL 4 did for its rate following; now shared). A box in its firmware updater is listed at arrival, as before.
     - Test: `make faulttest`: a try that fails with one left tells the HAL nothing and lists nothing; the next, which
       opens the box, lists it and tells the HAL once; a last try that fails lists it once too.
+47. **A box that restarted while streaming left its clients on a dead stream, and its new device's arrival sent commands to the old one.**
+    - Symptom: [read; no case seen on a box] when a box restarts, its new USB device can arrive before the old one is
+      removed. The arrival then routed the decks through the old device's pipes (each command timing out), and the
+      removal closed the old device and opened the new one without telling the HAL: the device stayed listed, its
+      clients' stream had ended with the old device, and nothing told them to start again.
+    - Cause: `on_usb_added` ran `connect_box` for any arrival, and `connect_box` found the old device still open; the
+      removal's reopen kept the device listed throughout, so no notification was sent.
+    - Fix: as the SL 2's (its entry 115): an arrival while a device is open (`g_dev_regid`) sends nothing and waits; the old
+      device's removal opens the new one as a new connection (`connection_begin`, which the arrival uses too) and, if
+      clients were streaming, sets the device up again (`relist_device`), so the HAL tells them and they start again.
+    - Test: `make faulttest`: with a stand-in box open, a new device's arrival sends no command and starts no connection
+      (on the code before, FAIL). The removal's half needs a device still attached, which the stand-in can't report: on a
+      box, restart it while streaming.
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
