@@ -683,6 +683,17 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       once, the frames and their positions in a row; 128 on EHCI; it fails on the code before. On a box: `sl4dbg stall 150` during
       a stream, no playback restart.
 
+33. **On a USB 2 controller, a stream's stop could log "Capture enqueue refused … 63 ahead", and hwtest's restarts failed on it.**
+    - Symptom: on the 2010 MacBook Air (EHCI, macOS 12.7.6), one such line in hwtest's "restarts" at 48 kHz in the final 1.5.0
+      check, which failed that test though every stream had all its clicks [measured, 2026-12-18]. The SL 2 saw 7 in 143 streams
+      there (its entry 101, ledger I11).
+    - Cause: the stop turns the stream off (`g_io_running`), then aborts the pipes; a capture completion already running re-queued
+      its request into that window, and the abort refused it. With the SL 2, every refusal came in the last 0.06 to 0.11 s of its
+      stream, and the controller took capture and playback 256 deep without one: not a limit of the controller.
+    - Fix: the SL 2's (its entry 101). A request refused once the stream has stopped is the stop's own: capture and playback return
+      without a word.
+    - Test: both builds and `make faulttest`. On a box with a USB 2 controller: hwtest's restarts with no such line.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the

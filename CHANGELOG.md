@@ -10,6 +10,7 @@ All notable changes to the Rane SL4 macOS ARM Driver project are documented in t
 ### Fixed
 - On a Mac with a USB 3 controller, a busy moment no longer loses the SL 4's input ("N ms not captured"): the driver keeps 256 ms of capture requests queued, not 64, so a stall in the Mac's USB completions up to about 250 ms loses nothing (bug catalogue entry 31).
 - On a Mac with a USB 3 controller, a busy moment up to about 250 ms no longer breaks the SL 4's output either: the driver keeps 256 ms of playback queued, not 128. A longer one could leave Serato in REL playing late for the rest of the set (bug catalogue entry 32).
+- On a Mac with a USB 2 controller, the driver no longer logs "Capture enqueue refused" as a stream stops: it was the stop's own abort, not a limit of the controller, and hwtest's restarts failed on it (bug catalogue entry 33).
 - With a computer on each of the SL 4's USB ports, how this Mac's Serato DJ Pro 2.5.5 left its decks is no longer noted at its stop or at a changeover's unplug: the switches then can be the other DJ's, and this Serato would next open with them (bug catalogue entry 30).
 - The test kit's DJ changeover ends by waiting for this Mac to be back on the SL 4, and records it if it isn't, so the diagnostic after it has the box; it took Return as the box being back.
 - The SL 4 Control Panel's level meters are green up to -12 dB, yellow up to -3 dB and red above, each part in its own colour, as in 1.4.2; in 1.5.0 the whole bar took the colour of its level.
