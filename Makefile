@@ -46,6 +46,28 @@ check-txlists:
 
 # macos-calls: the program that looks the calls up on a Mac with macOS 12, for tools/macos12-calls.txt; it builds for
 # that Mac, and runs there (tools/macos-calls.m)
+# analyze: the Clang static analyzer over everything built from C and Objective-C, each with its own build's flags, in
+# each slice: the driver (release and debug), SL4Api, the tools, sl4apitest and the latency tools (the host tests,
+# which build the driver's own source, aside). A finding stops it (-analyzer-werror); a proven false alarm is told so
+# in the code, with its reason. A stand-in's leak must be found first, so a run that checks nothing can't pass.
+# check-package runs it (check 21).
+ANALYZE = $(CC) --analyze --analyzer-output text -Xanalyzer -analyzer-werror
+analyze1 = for a in arm64 x86_64; do $(ANALYZE) -arch $$a $(1) -o /dev/null || exit 1; done
+analyze:
+	@mkdir -p build && printf '#include <stdlib.h>\nint main(void) { char *p = malloc(8); return p != 0; }\n' > build/analyze-standin.c
+	@if $(ANALYZE) build/analyze-standin.c -o /dev/null 2>/dev/null; then echo "analyze: FAIL: a stand-in's leak isn't found"; exit 1; fi
+	@$(call analyze1,$(CFLAGS) -fobjc-arc-exceptions -Iplugin plugin/SL4Device.m)
+	@$(call analyze1,$(CFLAGS) -fobjc-arc-exceptions -DSL4_DEBUG=1 -Iplugin plugin/SL4Device.m)
+	@$(call analyze1,$(CFLAGS) -Iplugin tools/SL4Api.m)
+	@$(call analyze1,$(CFLAGS) -Itools -Iplugin tools/sl4panel.m)
+	@$(call analyze1,$(CFLAGS) -Itools tools/SL4Passthrough.m)
+	@$(call analyze1,$(CFLAGS) -Itools -Iplugin tools/sl4dump.m)
+	@$(call analyze1,$(CFLAGS) -Itools -Iplugin tools/firmware/sl4flash.m)
+	@$(call analyze1,-fobjc-arc -O2 $(WARN) -mmacosx-version-min=12.0 tools/macos-calls.m)
+	@$(call analyze1,-O2 $(WARN) $(OLDEST) tools/sl4apitest.c)
+	@for t in $(LATENCY_TOOLS); do $(call analyze1,-O2 $(WARN) $(OLDEST) tools/latency/$$t.c); done
+	@echo "analyze: PASS"
+
 macos-calls:
 	@mkdir -p build
 	$(CC) $(ARCH) -fobjc-arc -O2 $(WARN) -mmacosx-version-min=12.0 -framework Foundation tools/macos-calls.m -o build/macos-calls
@@ -221,4 +243,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: lifecycletest uidtest dumpargstest apicoretest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest flashstandintest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together lifecycle clean kittest
+.PHONY: analyze lifecycletest uidtest dumpargstest apicoretest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest flashstandintest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together lifecycle clean kittest

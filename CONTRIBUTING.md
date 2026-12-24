@@ -83,7 +83,8 @@ make package          # make hosttests, then the installer package and zip, into
 <!-- } -->
 
 `make package` must end with `check-package: PASS`.
-It checks the package, the download zip, the end-user scripts, hwtest's prompts and the CHANGELOG. Read that
+It checks the package, the download zip, the end-user scripts, hwtest's prompts and the CHANGELOG, and runs the
+static analyzer (`make analyze`). Read that
 line yourself: never pipe `make package` through `grep`, `tee` or `head` (`docs/TEST-DESIGN.md`, goal 13).
 
 What `make package` builds stays in `build/`. Don't commit it, and don't copy it over the committed
