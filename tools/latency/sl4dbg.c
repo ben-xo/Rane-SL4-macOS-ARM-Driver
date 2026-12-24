@@ -24,6 +24,10 @@
 //                             Serato DJ Pro 2.5.5 then does its changeover with it
 //   sl4dbg packet <hex> ...   a bridge packet from that computer, its first bytes (docs/SL4-COMMANDS.md,
 //                             "Bridge packets"): 00 hello, 01 01 <decks>, 01 01 00 01 goodbye
+//   sl4dbg fault              close the box as after an exception in a USB call (the driver's usb_fault): the next use
+//                             (a stream, a command) opens it again
+//   sl4dbg relist             set the device up again, as a new input safety offset does (it leaves the HAL's list for
+//                             half a second), with nothing streaming
 #include <CoreAudio/CoreAudio.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,20 +47,27 @@ enum {
     SL4_CMD_DBG_RESERVE = 0xF8,   /* [5] n, signed */
     SL4_CMD_DBG_OTHER   = 0xFA,   /* [5] 1 = there, 0 = gone */
     SL4_CMD_DBG_PACKET  = 0xFB,   /* [5..] the packet */
+    SL4_CMD_DBG_FAULT   = 0xF7,   /* no argument */
+    SL4_CMD_DBG_RELIST  = 0xFD,   /* no argument */
 };
 
 static int usage(void) {
-    fprintf(stderr, "usage: sl4dbg stall <ms> | errpkts <n> | lose <ms> | capdepth <n> | caplead <n> | playdepth <n> | noearly 1|0 | oldclock 1|0 | reserve <n> | cfgsafety 1|0 | other 1|0 | packet <hex> ...\n");
+    fprintf(stderr, "usage: sl4dbg stall <ms> | errpkts <n> | lose <ms> | capdepth <n> | caplead <n> | playdepth <n> | noearly 1|0 | oldclock 1|0 | reserve <n> | cfgsafety 1|0 | other 1|0 | packet <hex> ... | fault | relist\n");
     return 2;
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) return usage();
+    // Every command but fault and relist takes an argument.
+    bool fault = argc == 2 && !strcmp(argv[1], "fault"), relist = argc == 2 && !strcmp(argv[1], "relist");
+    bool bare = fault || relist;
+    if (argc < 3 && !bare) return usage();
 
     // Build the command: opcode at [0], argument from [5] (bytes [1..4] are the request tag).
     UInt8 cmd[64] = {0};
-    long v = strtol(argv[2], NULL, 10);
-    if (!strcmp(argv[1], "stall"))          { cmd[0] = SL4_CMD_DBG_STALL; cmd[5] = (UInt8)(v >> 8); cmd[6] = (UInt8)v; }
+    long v = bare ? 0 : strtol(argv[2], NULL, 10);
+    if (fault)                              { cmd[0] = SL4_CMD_DBG_FAULT; }
+    else if (relist)                        { cmd[0] = SL4_CMD_DBG_RELIST; }
+    else if (!strcmp(argv[1], "stall"))          { cmd[0] = SL4_CMD_DBG_STALL; cmd[5] = (UInt8)(v >> 8); cmd[6] = (UInt8)v; }
     else if (!strcmp(argv[1], "errpkts"))   { cmd[0] = SL4_CMD_DBG_ERRPKTS; cmd[5] = (UInt8)v; }
     else if (!strcmp(argv[1], "capdepth") || !strcmp(argv[1], "playdepth")) {
         if (v < 0 || v > 256) return usage();
@@ -90,6 +101,6 @@ int main(int argc, char **argv) {
         fprintf(stderr, "refused (error %d): is the driver a debug build (make plugin DEBUG=1)?\n", (int)e);
         return 1;
     }
-    printf("%s %s: done\n", argv[1], argv[2]);
+    printf("%s%s%s: done\n", argv[1], bare ? "" : " ", bare ? "" : argv[2]);
     return 0;
 }

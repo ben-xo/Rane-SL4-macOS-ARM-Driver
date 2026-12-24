@@ -123,6 +123,8 @@ enum {
     SL4_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep n samples more (or fewer) in the box's playback reserve than DP_RESERVE */
     SL4_CMD_DBG_OTHER      = 0xFA,   /* [5] 1: pretend a computer is on the other USB port; 0: it goes (dbg_other) */
     SL4_CMD_DBG_PACKET     = 0xFB,   /* [5..63]: a bridge packet from that computer */
+    SL4_CMD_DBG_FAULT      = 0xF7,   /* close the box as after an exception (usb_fault): the next use opens it again */
+    SL4_CMD_DBG_RELIST     = 0xFD,   /* set the device up again (relist_device), as a new input safety offset does */
 };
 #define SL4_NDECKS     4          /* decks with a thru switch (notes 0x5C-0x5F); the fifth pair, Aux, has none */
 #define SL4_RATE_48K   48000
@@ -2948,6 +2950,20 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
         case SL4_CMD_DBG_RESERVE:
             atomic_store(&dbg_reserve, (int8_t)c[5]);
             DBG_LOG("DBG playback reserve %+d samples beside the driver's own %d, from the next stream", (int8_t)c[5], DP_RESERVE);
+            return 0;
+        case SL4_CMD_DBG_FAULT: {
+            /* As an exception in a USB call would (usb_guard), under g_mutex, as usb_open_hid and StartIO call it. */
+            pthread_mutex_lock(&g_mutex);
+            bool was_open = g_dev != nil;
+            if (was_open) usb_fault();
+            pthread_mutex_unlock(&g_mutex);
+            DBG_LOG("DBG %{public}s", was_open ? "the box closed as after a USB exception: the next use opens it again" : "no box open to close");
+            return 0;
+        }
+        case SL4_CMD_DBG_RELIST:
+            /* On the hot-plug queue, where the driver relists the device; with nothing streaming, as relist_device needs. */
+            dispatch_async(g_hotplug_q, ^{ relist_device(); });
+            DBG_LOG("DBG the device set up again (nothing happens while a stream runs)");
             return 0;
         case SL4_CMD_DBG_OTHER: {
             bool there = c[5] != 0;
