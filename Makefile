@@ -74,6 +74,12 @@ flashargstest:
 	tools/firmware/test-sl4flash-args.sh
 	tools/firmware/test-rane-attached.sh
 
+# flashstandintest: every way out of sl4flash, its last line and what it would send, the recovery path through the
+# updater included, on a build whose box is a stand-in. It runs the writing paths, so it refuses while a Rane device is
+# attached (tools/firmware/test-sl4flash-standin.sh).
+flashstandintest:
+	tools/firmware/test-sl4flash-standin.sh
+
 # dumpargstest: sl4dump's argument rules, --help and --version, on a build that stops after parsing them: looks for no
 # device (tools/test-sl4dump-args.sh)
 dumpargstest:
@@ -183,4 +189,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest
+.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest flashstandintest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest

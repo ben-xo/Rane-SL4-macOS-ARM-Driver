@@ -129,6 +129,10 @@ arguments, 3 (`--check`) the box would be written.
   its passthrough, around the shared flow.
 - `armflash.inc.m`, `armflash.h` — the flow and its types, the same in the Sixty-series driver
   (`tools/shared.txt`).
+- `test-sl4flash-standin.sh`, `test-sl4flash-standin.m` — every way out of sl4flash, the recovery path through
+  the updater included, on a build whose box is a stand-in (`make flashstandintest`), with the shared
+  `test-armflash-standin.inc.m` and `test-armflash-standin.h`; it refuses while a Rane device is attached, and
+  keeps what it prints in `build/flashstandintest-<date>-<time>.txt`.
 - `rane-attached.sh` — the check that no Rane USB device is attached, failing closed (it also stops when
   the USB device tree can't be read), for any script that exercises more of the flasher than its
   read-only `--check`: such a script sources it first, and refuses while a box is attached. `sl4flash --update`, run by hand to update an attached

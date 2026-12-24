@@ -7,6 +7,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 ### Added
 - `sl4flash` and `sl4dump` answer `--help` (what they do, each option and the exit statuses) and `--version`, without looking for a box.
 - `sl4flash --backup-only` saves the table page of a box in its updater, reading only, as the Sixty-series flasher does.
+- `make flashstandintest` runs every way out of `sl4flash`, the recovery path through the box's updater included, against a stand-in box; it refuses while a Rane device is attached.
 
 ### Changed
 - `sl4flash` is the flow the SL 4 shares with the Sixty-series flasher (`tools/firmware/armflash.inc.m`), with the SL 4's facts in a model row; where the two differed, the stricter check holds: `--check` refuses an image `--update` would refuse, Rane's known build must match its version as well as its SHA-256, the image must have the SL 4's five sections, and `--yes` goes only with `--update` or `--leave-updater`.
