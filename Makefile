@@ -248,6 +248,13 @@ lifecycletest:
 hwtesttest:
 	tools/test-hwtest.sh $(CASES)
 
+# togethertest: tools/validate-together.sh's whole run, for this checkout's box and each of WITH's, on stand-ins for the
+# boxes, their drivers, the Mac and the person at them, case by case (a whole run, nobody there, a failing box, a stuck
+# install, ^C...), about 20 minutes, up to five cases side by side (tools/test-together.sh); not in hosttests:
+#   make togethertest WITH="<SL 2 checkout> <SL 3 checkout>"   CASES="<case>..." for only those
+togethertest:
+	tools/test-together.sh $(WITH) -- $(CASES)
+
 # the hardware tests in one run (tools/hwtest.sh), on the installed driver with a box attached
 # (install a debug build first, make install DEBUG=1, to also run the debug-only tests):
 #   make hwtest ARGS="--loopback"   with the loopback cable in (Deck 1's output to its input); add
@@ -260,4 +267,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: hosttests-begin analyze hwtesttest lifecycletest uidtest dumpargstest apicoretest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest flashstandintest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together lifecycle clean kittest
+.PHONY: hosttests-begin analyze hwtesttest togethertest lifecycletest uidtest dumpargstest apicoretest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest flashstandintest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together lifecycle clean kittest
