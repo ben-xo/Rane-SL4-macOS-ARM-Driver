@@ -6,8 +6,10 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 
 ### Added
 - `sl4flash` and `sl4dump` answer `--help` (what they do, each option and the exit statuses) and `--version`, without looking for a box.
+- `sl4flash --backup-only` saves the table page of a box in its updater, reading only, as the Sixty-series flasher does.
 
 ### Changed
+- `sl4flash` is the flow the SL 4 shares with the Sixty-series flasher (`tools/firmware/armflash.inc.m`), with the SL 4's facts in a model row; where the two differed, the stricter check holds: `--check` refuses an image `--update` would refuse, Rane's known build must match its version as well as its SHA-256, the image must have the SL 4's five sections, and `--yes` goes only with `--update` or `--leave-updater`.
 - A double-click install ends with the SL 4 Control Panel open (`Install.command`, or the package opened in Installer); an install from the command line, or a managed one, opens nothing.
 - README.txt and LEEME.txt are wrapped at 72 characters, so they read whole in any text window; `make package` checks it.
 - The driver reads replies, refusals and the box's own reports by one rule shared with the other Rane drivers: a report of a type it doesn't know is the box's own when its tag bytes are 1C C5 00 or zero, whichever product ID follows, and is logged once.

@@ -1,8 +1,9 @@
 #!/bin/bash
 # test-sl4flash-args.sh: sl4flash's argument rules, tested on a build that stops once the arguments are
-# parsed (-DSL4FLASH_ARGS_ONLY), so no image is read and no device is looked for: safe with a box attached.
-# - No action, two actions, --force or --yes with --check, --force with --leave-updater, and unknown
-#   arguments: a usage error (exit 2) that names the actions, before anything else.
+# parsed (-DARMFLASH_ARGS_ONLY), so no image is read and no device is looked for: safe with a box attached.
+# - No action, two actions, --force with anything but --update, --yes with --check or --backup-only, an
+#   unknown model, an IMAGE argument (--check IMAGE isn't offered for the SL 4), and unknown arguments: a
+#   usage error (exit 2) that names the actions, before anything else.
 # - Each valid action, with its options: parsed as given (exit 0).
 # - --help (-h) and --version: printed on stdout, exit 0, whatever else is given.
 # Prints PASS or FAIL for each case, then the summary; exit status 0 = every case passed.
@@ -10,7 +11,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-clang -fobjc-arc -O0 -DSL4FLASH_ARGS_ONLY -DSL4_VERSION=\"args-test\" -I"$ROOT/tools" -I"$ROOT/plugin" \
+clang -fobjc-arc -O0 -DARMFLASH_ARGS_ONLY -DSL4_VERSION=\"args-test\" -I"$ROOT/tools" -I"$ROOT/plugin" \
     -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost \
     "$ROOT/tools/firmware/sl4flash.m" "$ROOT/tools/SL4Passthrough.m" -o "$T/sl4flash" || { echo "FAIL: build"; exit 1; }
 
@@ -37,15 +38,20 @@ case_ 2 "more than one action"   --check --update
 case_ 2 "more than one action"   --update --leave-updater
 case_ 2 "more than one action"   --leave-updater --check
 case_ 2 "more than one action"   --dry-run --check
-case_ 2 "not --check"            --check --force
-case_ 2 "not --check"            --dry-run --yes
-case_ 2 "--force goes with --update only"   --leave-updater --force
+case_ 2 "more than one action"   --backup-only --update
+case_ 2 "--force goes with --update only"                 --check --force
+case_ 2 "--force goes with --update only"                 --backup-only --force
+case_ 2 "--force goes with --update only"                 --leave-updater --force
+case_ 2 "--yes goes with --update or --leave-updater"     --dry-run --yes
+case_ 2 "--yes goes with --update or --leave-updater"     --backup-only --yes
+case_ 2 "unknown model"          --update --model sixty-two
+case_ 2 "unknown argument"       --check some.bin
 case_ 2 "unknown argument"       --upgrade
-case_ 2 "--update | --check | --leave-updater"   # the usage names the three actions
+case_ 2 "--update | --check | --backup-only | --leave-updater"   # the usage names the four actions
 # --help and --version: answered at once, before the other arguments are judged.
 case_ 0 "write the Rane SL 4's firmware"         --help
 case_ 0 "Exit status:"                           -h
-case_ 0 "--update | --check | --leave-updater"   --help --update --check
+case_ 0 "--update | --check | --backup-only | --leave-updater"   --help --update --check
 case_ 0 "sl4flash args-test"                     --version
 case_ 0 "sl4flash args-test"                     --version --upgrade
 # Valid: parsed as given.
@@ -53,7 +59,9 @@ case_ 0 "action update; force 0; yes 0"          --update
 case_ 0 "action update; force 1; yes 1"          --update --force --yes
 case_ 0 "action check; force 0; yes 0"           --check
 case_ 0 "action check"                           --dry-run
+case_ 0 "action backup-only; force 0; yes 0"     --backup-only
 case_ 0 "action leave-updater; force 0; yes 1"   --leave-updater --yes
-case_ 0 "firmware /x; wait 5"                    --update --firmware /x --wait 5
+case_ 0 "model -; firmware /x; wait 5"           --update --firmware /x --wait 5
+case_ 0 "model sl4; firmware -; wait 0"          --check --model sl4
 
 [ $fails = 0 ] && echo "test-sl4flash-args: PASS" || { echo "test-sl4flash-args: FAIL ($fails)"; exit 1; }

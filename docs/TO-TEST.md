@@ -49,6 +49,7 @@ tested").
 - A real update with `sl4flash --update`, the box left running the firmware (FW-02).
 - `sl4flash --leave-updater` on a box left in its updater by `0x17` alone (FW-05).
 - Power lost mid-update: the box stays in its updater and recovers with `sl4flash --update` (FW-06).
+- `sl4flash --backup-only` on a box in its updater: its table page saved.
 
 ### Timings
 
