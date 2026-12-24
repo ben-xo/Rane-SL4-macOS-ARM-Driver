@@ -179,15 +179,10 @@ static void app_thru_note(void) {
     uint8_t now[NDECKS];
     ST_LOCK();
     for (int d = 0; d < NDECKS; d++) now[d] = g_st.thru[d] ? 1 : 0;
-#if TWO_PORTS
-    bool shared = g_st.port_b != 0;
-#endif
     ST_UNLOCK();
-#if TWO_PORTS
     /* With a computer on the other port the switches are the other DJ's too (the box reports every change to both): what
        they show isn't how this Serato left its decks, so the last value noted alone stays kept. */
-    if (shared) return;
-#endif
+    if (TWO_PORTS && other_computer_here()) return;
     if (!memcmp(now, g_app_thru, sizeof now) && !g_app_thru_unsaved) return;
     memcpy(g_app_thru, now, sizeof now);
     /* Stored too, for the next session: a write that fails is logged once and tried again at the next stop. */
@@ -208,6 +203,7 @@ static void decks_back_after(uint32_t ms, const char *why) {
         pthread_mutex_lock(&g_mutex);
         if (wait == g_decks_wait && !atomic_load(&g_io_running)) {
             g_resume_pending = false;
+            /* Logged only if the decks were set: with a computer on a two-port box's other port, nothing is sent. */
             if (atomic_load(&g_box_present) && usb_ensure_hid() && set_idle_routing()) LOG("%{public}s", why);
             /* The device set up again for the HAL, if a stream ran when the box opened and put that off (relist_device does
                nothing while one runs). Here, not at the stop itself: an app's brief stop would lose the device. */
@@ -223,10 +219,14 @@ static void thru_restore_later(void) { decks_back_after(STOP_WAIT_MS, "Analogue 
 static void app_decks(void) {
     pthread_mutex_lock(&g_mutex);
     if (atomic_load(&g_box_present) && usb_ensure_hid() && !atomic_load(&g_loader_open)) {
+        /* The decks count as set even if nothing was sent (a two-port box with no answer to 0x45, or a computer on its
+           other port): Serato's stream start must not then put them all on USB over the decks it is owed. */
         if (!g_decks_set) {
-            char list[64];
-            if (set_thru(g_app_thru)) LOG("Serato's decks put back as it left them: %{public}s", deck_list(g_app_thru, list, sizeof list));
-            g_decks_set = true;   /* also when not set (set_thru): Serato's decks are owed, or the other computer's DJ has them */
+            if (set_thru(g_app_thru)) {
+                char list[64];
+                LOG("Serato's decks put back as it left them: %{public}s", deck_list(g_app_thru, list, sizeof list));
+            }
+            g_decks_set = true;
         }
         g_app_here = true;
         if (!atomic_load(&g_io_running)) decks_back_after(RESUME_WAIT_MS, "No stream started within 5 s: decks back on thru");
@@ -237,13 +237,15 @@ static void app_decks(void) {
 /* A stream starting (g_mutex held): the first stream takes the decks off thru; any other finds them in use and leaves them
    (see g_decks_set). After a replug they are sent again, as the box may have started up since they were put back. */
 static void decks_at_stream_start(void) {
+    /* The decks are in use from here, whether or not anything was sent (a computer on a two-port box's other port): nothing
+       changes them while this stream runs. */
     if (g_resume_pending) {
         if (set_idle_routing()) LOG("Stream restarted after the replug: decks routed as before it");
         g_resume_pending = false;
     } else if (!g_decks_set) {
         set_usb_switches(true);
     }
-    g_decks_set = true;   /* also when not set (set_thru): nothing changes them while this stream runs */
+    g_decks_set = true;
 }
 /* A stream stopping (g_mutex held): how Serato leaves its decks. */
 static void decks_at_stream_stop(void) {
@@ -254,20 +256,18 @@ static void decks_at_stream_stop(void) {
    where the box's report is the routing. On a box with two ports, while a computer is on the other one, its DJ's changes
    reach this Mac only as reports, so they count too. */
 static void deck_reported(int d, bool thru) {
+    bool known = DECK_REPORTS_KNOWN || (TWO_PORTS && other_computer_here());
     ST_LOCK();
     g_st.thru[d] = thru ? 1 : 0;
-    bool known = DECK_REPORTS_KNOWN;
-#if TWO_PORTS
-    known = known || g_st.port_b != 0;
-#endif
     if (known) g_routing_known[d] = g_st.thru[d];
     ST_UNLOCK();
     atomic_fetch_add(&g_thru_reports, 1);
 }
 
 /* A client's command, sent through the driver's passthrough and taken by the box (req: [0] the command, [5..] its
-   payload): if it sets decks the way deck_write does, the status and the routing the driver knows follow it, so the
-   settle check keeps the client's choice. The inverse of deck_write, over the same facts. Under g_mutex. */
+   payload): if it sets decks the way deck_write does, the routing the driver knows follows it, so the settle check keeps
+   the client's choice. The status waits for the box's own report of the change (deck_reported), which every box sends:
+   it shows what the box did, not what was asked. The inverse of deck_write, over the same facts. Under g_mutex. */
 static void deck_catch(const uint8_t *req) {
     const uint8_t *pl = req + 5, tmpl[DECK_LEN] = DECK_TEMPLATE;
     if (req[0] != DECK_CMD) return;
@@ -285,7 +285,7 @@ static void deck_catch(const uint8_t *req) {
         if (same) value = pl[DECK_VALUE_AT];
 #endif
         if (value != DECK_THRU_VALUE && value != DECK_USB_VALUE) continue;
-        ST_LOCK(); g_st.thru[d] = g_routing_known[d] = value == DECK_THRU_VALUE; ST_UNLOCK();
+        ST_LOCK(); g_routing_known[d] = value == DECK_THRU_VALUE; ST_UNLOCK();
     }
     (void)tmpl;
 }
@@ -338,6 +338,21 @@ static void settle_box(const char *why, uint32_t gen) {
     });
 }
 
+/* The computer on the box's other port has gone (port_report). On a two-port box, if nothing streams here, it was the
+   last one off, and it can't put the decks on thru any more: this one does, after the wait a replug gets (its cable may
+   have been knocked), and then the wait after a stop. set_thru asks the box once more, so if it has come back nothing is
+   sent. A one-port box never hears it. */
+static void other_computer_left(void) {
+#if TWO_PORTS
+    if (!g_hotplug_q) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESUME_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
+        pthread_mutex_lock(&g_mutex);
+        if (!atomic_load(&g_io_running) && atomic_load(&g_box_present) && !g_resume_pending) thru_restore_later();
+        pthread_mutex_unlock(&g_mutex);
+    });
+#endif
+}
+
 /* The lifecycle's hooks for the decks (engine/lifecycle.inc.m), under g_mutex.
    box_before_open: a box back long after the unplug isn't the same session. */
 static void box_before_open(void) {
@@ -346,7 +361,8 @@ static void box_before_open(void) {
 }
 /* box_connected: with nothing streaming, the decks on analogue thru (a box powers up with its own idea of them), as at
    stream stop, so turntables reach the mixer until an app streams; after a replug mid-stream, routed as they were
-   (g_resume_pending), if the open hasn't sent them (routed); and the current rate. */
+   (g_resume_pending), if the open hasn't sent them (routed); and, where the Mac owns the rate, the box set to it (a box
+   that owns its rate is read at every open, a replug mid-stream included: the driver's open calls rate_at_connect). */
 static void box_connected(bool routed) {
     if (!routed) { set_idle_routing(); g_box_routed = mach_absolute_time(); }
     /* Expecting a client back: if no stream starts meanwhile, thru after all. */
@@ -356,7 +372,7 @@ static void box_connected(bool routed) {
         decks_back_after(RESUME_WAIT_MS, "No stream restarted within 5 s of the replug: decks back on thru");
     }
 #if !RATE_BY_BOX
-    rate_at_connect();   /* a box-owned rate is read at every open, a replug mid-stream too: the driver's open calls it */
+    rate_at_connect();
 #endif
 }
 /* box_leaving: at an unplug with a client streaming, remember the decks' routing, to restore after a replug

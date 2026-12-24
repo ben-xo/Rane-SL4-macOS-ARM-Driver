@@ -210,8 +210,19 @@ int main(void) { @autoreleasepool {
     uint8_t other[HID_REPORT_LEN] = { SL4_CMD_HIDI, 1, 0, 0, 0, 0x03, 0x90, 0x61, 0x00 };
     for (int d = 0; d < 4; d++) g_routing_known[d] = g_st.thru[d] = 1;
     deck_catch(usb_2); deck_catch(other);
-    check("a client's deck is caught (deck 2 to USB), another note isn't", g_routing_known[0] == 1 && g_routing_known[1] == 0 &&
-                                                                           g_routing_known[2] == 1 && g_routing_known[3] == 1);
+    check("a client's deck is caught (deck 2 to USB), another note isn't; the status waits for the box's report",
+          g_routing_known[0] == 1 && g_routing_known[1] == 0 && g_routing_known[2] == 1 && g_routing_known[3] == 1 &&
+          g_st.thru[1] == 1);
+    // The other USB port's reports (port_report, [5]: the other port's index): the status follows, clients get each, none is
+    // logged as unknown.
+    static const uint8_t none[1];
+    uint64_t q0 = g_unsol_w; int lines0 = lines;
+    box_sends(SL4_REPORT_OTHER_CAME, none, 1);   // a computer came on port B
+    bool came = g_st.port_b == 2 && other_computer_here();
+    box_sends(SL4_REPORT_BRIDGE, none, 0);       // a packet from it
+    box_sends(SL4_REPORT_OTHER_GONE, none, 1);   // it went
+    check("the other port: a computer coming and going, and its packet, reach the status and the clients",
+          came && g_st.port_b == 0 && !other_computer_here() && g_unsol_w - q0 == 3 && lines == lines0);
 
     printf("test-reports: %s\n", failed ? "FAIL" : "PASS");
     return failed != 0;

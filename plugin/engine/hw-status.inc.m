@@ -5,7 +5,19 @@
    and the command names CMD_VERSION, CMD_PORT_SPEED, CMD_PORT_STATUS and CMD_REPORTS defined, and STATE_BY_DUMP: 1 for
    a box that answers Rane's state dump (with CMD_HIDI defined), 0 for one whose driver defines box_read_state itself.
    version_is_loader is engine/models.inc.m's. It isn't built on its own: it is part of the driver's one translation
-   unit. The driver's engine doc describes this code, and its bug catalogue has its history. */
+   unit. The driver's engine doc describes this code, and its bug catalogue has its history.
+
+   The status fields the engine writes have one name and one meaning in every box's status header; each header keeps
+   its own layout, which clients read by offset (and their types, which writes by name don't depend on):
+     version_maj, version_min  the firmware's version (0x01), 0.00 = not read
+     serial                    the USB serial-number string
+     usb_link                  the box's USB link (0x0a): 2 = high speed, 1 = full speed (no audio), 0 = not known
+     port_a                    this Mac's USB port on the box (0x45): 1 = A, 2 = B, 0 = not known
+     port_b                    the box's other USB port: 1 = A, 2 = B, 0 = no computer there
+     thru[d]                   deck d: 1 = analogue thru, 0 = USB audio (engine/deck.inc.m, a box with decks)
+     box_rate                  the rate the box reports, in Hz (engine/rate.inc.m, a box that owns its rate)
+   and, written by each driver from its box's own report: ext_power, the power supply: 2 = plugged in, 1 = not,
+   0 = not known. */
 
 #ifndef ENGINE_DEBUG
 #error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
@@ -58,6 +70,30 @@ static void hw_read_version(void) {
 
 /* The rest of the status, after the version: the USB link, the serial, the USB ports, and (on a box running its
    firmware) the reports turned on and the state the box reports. */
+/* The box's other USB port, on a box with two (a computer on each: port A and port B). The same command family on every
+   such box: 0x45 says which port this Mac is on and whether a computer is on the other (refresh_hw_status); the box
+   reports a computer there going (0x46) or coming (0x49), with that port's index in [5] (0 = A, 1 = B); and it passes on
+   packets from that computer (0x43, the other's 0x42). A box with one port sends none of them. */
+enum { REPORT_BRIDGE = 0x43, REPORT_OTHER_GONE = 0x46, REPORT_OTHER_CAME = 0x49 };
+static void other_computer_left(void);   /* what the driver does when the computer on the other port goes (engine/deck.inc.m) */
+/* A computer is on the box's other port. */
+static bool other_computer_here(void) {
+    ST_LOCK(); bool here = g_st.port_b != 0; ST_UNLOCK();
+    return here;
+}
+/* A report about the other port, or a packet from the computer there: the status follows it, clients get it, and when
+   that computer goes, other_computer_left. True if b was one. */
+static bool port_report(const uint8_t *b) {
+    if (b[0] == REPORT_OTHER_GONE || b[0] == REPORT_OTHER_CAME) {
+        ST_LOCK(); g_st.port_b = b[0] == REPORT_OTHER_CAME ? (b[5] ? 2 : 1) : 0; ST_UNLOCK();
+        unsol_push(b);
+        if (b[0] == REPORT_OTHER_GONE) other_computer_left();
+        return true;
+    }
+    if (b[0] == REPORT_BRIDGE) { unsol_push(b); return true; }
+    return false;
+}
+
 static void refresh_hw_status(void) {
     uint8_t r[64];
     /* USB speed (0x0a: 1 = full speed, 2 = high speed). At full speed the box offers only its HID interface, so there

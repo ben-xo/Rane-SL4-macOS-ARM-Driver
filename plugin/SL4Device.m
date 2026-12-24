@@ -465,7 +465,7 @@ static void rate_load(void);
 static void rate_at_connect(void);
 static void rate_at_stream_start(void);
 static void rate_reconcile(const char *why);
-static void other_computer_gone(void);
+static bool port_report(const uint8_t *b);   /* engine/hw-status.inc.m, below */
 
 
 /* Reports for clients (see unsol_push) */
@@ -563,19 +563,13 @@ static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
             }
         }
         unsol_push(b);
-    } else if ((b[0] == SL4_REPORT_OTHER_GONE || b[0] == SL4_REPORT_OTHER_CAME)) {
-        /* A computer on the box's other USB port went away or connected: [5] is that port's
-           index (0 = A, 1 = B). */
-        ST_LOCK(); g_st.port_b = b[0] == SL4_REPORT_OTHER_CAME ? (b[5] ? 2 : 1) : 0; ST_UNLOCK();
-        unsol_push(b);
-        if (b[0] == SL4_REPORT_OTHER_GONE) other_computer_gone();
+    } else if (port_report(b)) {
+        /* A computer on the box's other USB port came or went ([5]: that port's index, 0 = A, 1 = B), or a packet from it,
+           for this computer's clients (port_report). */
     } else if (b[0] == SL4_REPORT_RATE) {
         /* The box changed its rate: the device follows it. */
         unsol_push(b);
         rate_follow((uint32_t)b[5] << 16 | (uint32_t)b[6] << 8 | b[7], "The box changed its rate");
-    } else if (b[0] == SL4_REPORT_BRIDGE) {
-        /* A packet from the computer on the other port, for this computer's clients. */
-        unsol_push(b);
     }
     /* A report of the box's own (report_is_boxs) of a type not known here: not for clients. Logged once per type while
        the pipe is open, so a test can see whether a control the driver doesn't follow (a PHONO / CD switch, say) sends
@@ -2252,18 +2246,6 @@ static void rate_gap_wait(void) {
 #include "engine/deck.inc.m"
 
 
-/* The computer on the box's other USB port has gone. If nothing streams here, it was the last one off, and it can't put
-   the decks on thru any more: this one does, after the wait a replug gets (its cable may have been knocked), and then the
-   wait after a stop. set_thru asks the box once more, so if it has come back nothing is sent. */
-static void other_computer_gone(void) {
-    if (!g_hotplug_q) return;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESUME_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
-        pthread_mutex_lock(&g_mutex);
-        if (!atomic_load(&g_io_running) && atomic_load(&g_box_present) && !g_resume_pending) thru_restore_later();
-        pthread_mutex_unlock(&g_mutex);
-    });
-}
-
 /* The box arriving and leaving, the settle check and setting the device up again (connect_box, on_usb_added,
    on_usb_removed, settle_check, on_power, relist_device ..), shared with the other drivers. */
 #include "engine/lifecycle.inc.m"
@@ -2987,7 +2969,7 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
                 ST_UNLOCK();
                 uint8_t b[HID_REPORT_LEN] = { there ? SL4_REPORT_OTHER_CAME : SL4_REPORT_OTHER_GONE, 0x1C, 0xC5, 0x00, 0x0F, port };
                 unsol_push(b);
-                if (!there) other_computer_gone();
+                if (!there) other_computer_left();
             });
             return 0;
         }

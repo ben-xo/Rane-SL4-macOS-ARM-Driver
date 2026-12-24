@@ -572,7 +572,8 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       running too. After a replug the box has just powered up and kept nothing, so a silence then doesn't count as a computer
       on the other port for the replug's decks: they stay owed for the stream's restart and the check (`g_owed_thru`).
     - The other computer leaving (`0x46`) with nothing streaming here leaves nobody to put the decks on thru, so the driver
-      does, after the wait a replug gets and then the one after a stop (`other_computer_gone`).
+      does, after the wait a replug gets and then the one after a stop (`other_computer_left`, called by the shared
+      `port_report`).
     - It replaces the code withdrawn before 1.4.0 (entry 8), which went by a status learned from reports.
     - Test: `make thrutest` (`tools/test-thru.m`, the driver's own source on a pretend box with two ports). Not run with
       two computers.
