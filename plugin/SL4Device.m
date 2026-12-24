@@ -487,6 +487,10 @@ static IONotificationPortRef g_notify_port = NULL;
 static io_iterator_t g_added_iter = 0;
 static io_iterator_t g_removed_iter = 0;
 
+/* Telling the HAL that the report queue or the status changed (engine/usb-close.inc.m), from here and the engine files. */
+enum { PROP_NOTIFY_QUEUE = 1, PROP_NOTIFY_STATUS = 2 };
+static void prop_notify(uint32_t what);
+
 /* Reports for clients ('sl4q'): the box's unsolicited reports, kept in a ring with a running count. Every client process reading 'sl4q' has its own read position,
    so each one gets every report (as Rane's driver delivers each report to every client); a client
    that falls more than UNSOL_Q_MAX behind skips to the oldest still kept. */
@@ -495,6 +499,7 @@ static void unsol_push(const uint8_t pkt[HID_REPORT_LEN]) {
     memcpy(g_unsol_q[g_unsol_w % UNSOL_Q_MAX], pkt, HID_REPORT_LEN);
     g_unsol_w++;
     pthread_mutex_unlock(&g_unsol_mtx);
+    prop_notify(PROP_NOTIFY_QUEUE);
 }
 
 /* The read position of client process pid (registered at its first read, from now on). */
@@ -1831,6 +1836,7 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
     rate_at_connect();
     /* Connected. (Only a box running its firmware is opened, find_box_service.) */
     atomic_store(&g_hw_connected, true);
+    prop_notify(PROP_NOTIFY_STATUS);
     return true;
 }
 
@@ -2144,7 +2150,10 @@ static void usb_stop_streaming(bool box_attached) {
 #define CFG_SAFETY 1   /* the configuration change action for a new input safety offset (a rate change's action is the rate) */
 #endif
 
-/* Closing the box and telling the HAL (usb_release_hid .. notify_device_list_changed), shared with the other drivers. */
+/* Closing the box and telling the HAL (usb_release_hid .. notify_device_list_changed, prop_notify), shared with the other
+   drivers, under the names it uses for the properties it tells the HAL about. */
+#define PROP_UNSOL_QUEUE kSL4PropUnsolQueue
+#define PROP_STATUS      kSL4PropStatus
 #include "engine/usb-close.inc.m"
 
 /* The SL 4, one model (engine/models.inc.m). Its firmware keeps in its main processor's flash, behind a protected firmware

@@ -271,6 +271,13 @@ unless they are in use or a computer is on the other port (`app_decks`, entry 25
 the decks go on thru again, else 0. The driver adds no reports of its own (c.f. the SL 2's `0x4F` rate
 event: the SL 4's own `0x4B` serves).
 
+The driver tells the HAL each time it queues a report in `sl4q`, and when the box opens or closes or its boot mode
+changes (`sl4s`), so a client listening to either reads it at once (`prop_notify`, in `plugin/engine/usb-close.inc.m`).
+It tells the HAL from a queue of its own, as the places these change often hold `g_mutex` inside a HAL call and the
+`sl4s` getter takes it; changes made before it is told share one call; and only while the HAL has the device listed
+(before then, and while it is out of the list, a client finds the change when the list changes). Nothing listens yet:
+SL4Api still polls.
+
 ### 8. SL4Api (`tools/SL4Api.m`)
 
 A replacement for Rane's `SL4Api.framework` 2.0.1f1 (Rane's "Sixty-Eight" API), on top of §7, with the same
