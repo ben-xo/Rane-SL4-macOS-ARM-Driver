@@ -9,7 +9,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-clang -fobjc-arc -O0 -DSL4DUMP_ARGS_ONLY -DSL4_VERSION=\"args-test\" -I"$ROOT/tools" -I"$ROOT/plugin" \
+clang -fobjc-arc -O0 -Wall -Werror -DSL4DUMP_ARGS_ONLY -DSL4_VERSION=\"args-test\" -I"$ROOT/tools" -I"$ROOT/plugin" \
     -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost \
     "$ROOT/tools/sl4dump.m" "$ROOT/tools/SL4Passthrough.m" -o "$T/sl4dump" || { echo "FAIL: build"; exit 1; }
 
