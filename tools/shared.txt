@@ -5,7 +5,7 @@
 AGENTS.md                                          marked   1d4f112006d5d4ac40c0b770b26aeced all
 CONTRIBUTING.md                                    marked   c496098aa2f2754213c76d2b9a3c3507 all
 docs/TO-TEST.md                                    marked   75c0624750dfad54b687ee0f31520591 all
-docs/RELEASING.md                                  marked   09e013859ed5129a6b21da9bbc32ae27 sl2,sl3,sl4
+docs/RELEASING.md                                  marked   548919be650d66bec74124bb2badf2c0 sl2,sl3,sl4
 docs/TESTING-STATUS.md                             marked   177dc98566c7f550a56edee3fa84859a sl2,sl3,sl4
 docs/COMMUNITY-TESTING.md                          marked   12c5c5daee49978f7d3b12323cc37ac6 sl2,sl3,sl4
 docs/FIRMWARE-HISTORY.md                           marked   bf1653bf0fb4454cbaa8d52f0737cf89 all
@@ -38,7 +38,7 @@ tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
 tools/together.sh                                  whole    2fb6261530b20193440bdbad6c1472b5 all
 tools/sections.sh                                  whole    0604d3dc63df5d1f8d6398565e9653b8 all
-tools/lifecycle.sh                                 whole    ba81d8327aaad70c754cfdb2598b0f6f all
+tools/lifecycle.sh                                 whole    2098466b7c0b5333393ce0a0d6739ecb all
 tools/validate-together.sh                         whole    3e5ccec485590ea5b0d78c4a00e6f171 all
 tools/timings.sh                                   whole    45c773b92b340ac2aab02dc6356948e9 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
@@ -88,7 +88,7 @@ Installer/package/scripts/postinstall              whole    4199bf5e2df380c1f4b7
 Installer/package/Distribution.xml                 whole    ad845571b698b13c2d354aa6eca74bb1 all
 Installer/package/resources/en.lproj/Localizable.strings whole    8571a4574c459b629c4aec1eef0da499 all
 Installer/package/resources/es.lproj/Localizable.strings whole    97f77a86c5a7a1e9fa1082c7f532ad9f all
-Installer/build-pkg.sh                             body     fd715d5a6e4c68069905999a8474f04e all
+Installer/build-pkg.sh                             body     8febb09f94c9ad00364c7d1560d5685f all
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
