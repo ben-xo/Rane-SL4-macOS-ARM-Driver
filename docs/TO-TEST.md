@@ -28,6 +28,9 @@ tested").
 - An older Mac with a USB 2 controller: the 6 ms input safety offset at 48 and 96 kHz, the load run beside the SL 2's
   figures, and no dropout counted as a stream starts (`docs/SL4-AUDIO-ENGINE.md`, "On a USB 2 (EHCI) controller"; bug
   catalogue entry 27).
+- On the 2010 MacBook Air (USB 2 only), the short input gaps in a stream's first seconds that 1.5.0 had: around a start,
+  a SAMPLE RATE change and a replug (one glitch 3.3 s into a 96 kHz stream), and 3 gaps of 34 to 66 ms at the start of a
+  Serato DJ Pro 2.5.5 session (1.5.0's release pull request, "Known, and for 1.5.1"). Whether 1.5.1 still has them.
 - The clock read from frame numbers on a box (`sl4dbg oldclock 1`; bug catalogue entry 20).
 - On macOS 12, the rate correction reaching the HAL at each boundary with no IO cycle skipped (bug catalogue entry 23).
 - Long USB stalls close together: playback comes back, sent and captured within 18 samples (bug catalogue entry 24).
