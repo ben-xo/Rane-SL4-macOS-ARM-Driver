@@ -3,39 +3,18 @@
 
 import SwiftUI
 
-/// Written by hand, until it is built from the driver's model row: it must match the box's facts (plugin/SL4Models.h: the
-/// product ID, the full name, VID, the device's name and UID, the 'sl4' properties, the thru notes, the channels, the
-/// rates, and SL4_ALT_PID, the second product ID), tools/device.sh (APP_NAME, DRIVER_PATH) and the plug-in's Info.plist
-/// (its bundle ID). controlpaneltest compares them (driver-facts.m). The newest firmware, the loader's text and the
-/// notices are the panel's own.
+/// From the driver's model row (plugin/SL4Models.h, through SL4Panel-Bridging.h), with the driver's own names, which
+/// tools/device.sh (APP_NAME, DRIVER_PATH) and the plug-in's Info.plist (its bundle ID) also hold, and the panel's wording.
+/// controlpaneltest compares the result with what the driver serves (driver-facts.m).
 let thisBox = BoxModel(
-    name: "SL 4", fullName: "Rane SL 4",
-    deviceUID: "com.rane.sl4.hal.device", pluginBundleID: "io.github.pepeleedj.sl4device",
-    driverBundlePath: "/Library/Audio/Plug-Ins/HAL/SL4Device.driver", propertyPrefix: "sl4",
-    // 0x000F, running its firmware or its firmware updater; 0x0010, the same box after HID command 0x1a until it is
-    // power-cycled (the driver doesn't open it under that ID).
-    vendorID: 0x1cc5, productIDs: [0x000F, 0x0010],
-    // 1.02, the firmware in Rane's last driver (SL4Api 2.0.1f1).
-    latestFirmware: (major: 1, minor: 2),
+    rane_model_at(0).pointee,
+    deviceUID: String(cString: kDeviceUID), pluginBundleID: "io.github.pepeleedj.sl4device",
+    driverBundlePath: "/Library/Audio/Plug-Ins/HAL/SL4Device.driver", propertyPrefix: "sl4", vendorID: Int(SL4_VID),
     // Its firmware updater runs instead of the firmware while an update is in progress, and at power-up when the firmware
     // fails its checksum: a box there passes no audio until its firmware is written again.
     loaderTitle: "The SL 4 is in its firmware updater",
     loaderText: "The SL 4 started in its firmware updater and passes no audio until its firmware is written again.",
-    // The decks as the box marks them: deck n is channels 2n-1/2n, for inputs and outputs alike, its thru note 0x5C + n - 1
-    // (docs/SL4-COMMANDS.md).
-    decks: [BoxModel.Deck(name: "Deck 1 (1/2)", called: "deck 1", thruNote: 0x5C),
-            BoxModel.Deck(name: "Deck 2 (3/4)", called: "deck 2", thruNote: 0x5D),
-            BoxModel.Deck(name: "Deck 3 (5/6)", called: "deck 3", thruNote: 0x5E),
-            BoxModel.Deck(name: "Deck 4 (7/8)", called: "deck 4", thruNote: 0x5F)],
-    // Channels 9/10, metered, with no thru.
-    otherPairs: ["Aux (9/10)"],
-    // Its PHONO / CD switches are not reported to the computer.
-    phonoSwitches: 0,
-    // Set with the SAMPLE RATE switch on the box; the driver follows it.
-    rates: [48000, 96000], rateSetOnBox: true,
-    // Two USB ports, a computer on each; the power supply reported (note 0x60); its firmware update not yet proven on an
-    // SL 4, so not offered.
-    usbPorts: 2, reportsPower: true, flasherProven: false,
+    called: ["deck 1", "deck 2", "deck 3", "deck 4"],
     // The rate set on the box (report 0x4B: the new rate in bytes 5-7, 24-bit big-endian).
     reportNotice: { r in
         r.count >= 8 && r[0] == 0x4B
