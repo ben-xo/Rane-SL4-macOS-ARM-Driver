@@ -1017,6 +1017,52 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       one alone when it is already connected.
     - Test: `make faulttest`: a box asked for before its arrival is neither searched for nor opened; the arrival of the
       device that is open connects it if it wasn't, and does nothing if it was. Both fail before.
+55. **A box unplugged during a relist: the HAL was told the device left a second time.**
+    - Symptom: none heard. Unplugged within the half second a relist takes (a safety-offset change, or a restart while
+      streaming), the HAL got a second DeviceList change, and an IsAlive change for a device it had already dropped; the
+      log said "Device set up again" for a device that wasn't.
+    - Cause: the relist's delayed block told the HAL unconditionally.
+    - Fix: as the SL 2's (its entry 124): the block ends with `hal_sync()`, which tells the HAL only if the listing
+      changed, and logs "set up again" only if the device is listed.
+    - Test: `make faulttest`: a box unplugged during a relist, the HAL told once (fails before); and a box that restarts
+      while streaming, out at once and back half a second later.
+56. **While a restarted box's new device waited, the old connection's settle check still talked to the old device.**
+    - Symptom: none seen. With the new device's arrival first and the old one's removal later, a settle check queued at
+      the old connect or at a wake falling between them sent HID commands to the dead device, each waiting out its
+      timeout under `g_mutex` on the hot-plug queue, which delayed the new device's open.
+    - Cause: the arrival that defers didn't end the old connection, so its queued work still passed the connection
+      number check.
+    - Fix: as the SL 2's (its entry 125): the deferral moves `g_conn_gen` on, which ends the old connection's queued work.
+    - Test: `make faulttest`: the old connection's settle check sends nothing once the new device waits (fails before).
+57. **A restarted box's waiting device was never connected if something else closed the old one first.**
+    - Symptom: none seen. A USB error that closed the old device first (`usb_fault`) left its removal not "ours": the box
+      stayed listed but closed, with no connect-time setup and no settle check, until a StartIO or a passthrough command
+      opened it.
+    - Cause: only the removal of the device that was open opened the waiting one.
+    - Fix: as the SL 2's (its entry 126): the deferral keeps the connection number it ended and the old device's registry
+      entry ID (`g_waiting_gen`, `g_waiting_old`); while no connection has started since, a removal that finds the old
+      device no longer open opens the new one.
+    - Test: `make faulttest`: the old device closed by a USB error, its removal still opens the new one (fails before).
+58. **A client's deck change the box didn't report could be undone at Serato's next launch, or after a replug.**
+    - Symptom: none seen. Where the box didn't report a client's deck command, the DJ's deck choice in Serato DJ Pro
+      2.5.5 was put back as it had been at Serato's next launch, or when the box came back after a replug mid-stream.
+    - Cause: `app_thru_note` and `box_leaving` read the status's `thru`, which follows the box's reports only.
+    - Fix: as the SL 2's (its entry 127): both read `g_routing_known`, what the driver set, what a client set through it
+      (`deck_catch`) and the box's reports. The status still shows only what the box reported.
+    - Test: `make faulttest`: a client's deck change the box doesn't report is kept as Serato's and put back after a
+      replug. The deck cases' "the DJ sets the decks" step is now a client's command through the driver, then the box's
+      report.
+59. **The driver noted decks as set that the box hadn't taken.**
+    - Symptom: none seen. A deck command that timed out or was refused (the SL 4's `0xFE` with its Hidi queue full, a box
+      still starting up) was noted as done: the status showed a routing the box never confirmed, the log said "Analogue
+      thru restored" or "Serato's decks put back", and Serato's kept decks and a replug's resume copied it.
+    - Cause: `deck_write` ignored `hid_cmd`'s result, and `set_thru` returned true whatever happened.
+    - Fix: as the SL 2's (its entry 128): `deck_write` returns whether the box took the deck; `set_thru` notes only the
+      decks it took, and if any wasn't, returns false and marks the decks owed. Owed decks, until now only the SL 4's
+      unanswered `0x45`, are kept on every box, and the settle check sets them.
+    - Test: `make faulttest`: deck commands the box doesn't take leave the known routing and the status as they were, are
+      owed, and are set by the settle check (fails before). The fault harness's stand-in takes deck commands as the box
+      does (their tag back), and refuses them on request (`decks_refused`).
 
 ## Testing
 

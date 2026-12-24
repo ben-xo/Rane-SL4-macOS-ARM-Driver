@@ -93,6 +93,7 @@ static __weak id pending_pipe;      // the pipe that read is queued on: aborting
 static bool other_port;             // the box says a computer is on its other USB port (0x45)
 static bool port_silent;            // the box doesn't answer who is on its ports (0x45)
 static bool decks_lost;             // the box's next answer reports every deck on USB audio, as its state read would
+static bool decks_refused;          // the box refuses deck commands (no answer); it takes them otherwise
 static uint64_t refuse_ahead;       // the capture pipe refuses a request further ahead than this many frames (0: none)
 static int cap_ok, cap_refused;     // capture requests the stand-in took, and refused
 static uint64_t refuse_play_ahead;  // the playback pipe refuses a request further ahead than this many frames (0: none)
@@ -164,11 +165,13 @@ static bool is_deck_cmd(const uint8_t *c) {
 #ifdef DECK_CMD
     if (decks_lost) { decks_lost = false; for (int d = 0; d < NDECKS; d++) deck_reported(d, false); }
 #endif
-    if (c[0] != CMD_PORT_STATUS || port_silent) return NO;
-    // Who is on the box's ports: this Mac on port A, and a computer on the other if other_port. The reply comes on the
-    // queued read, as the box's does; every other command is refused.
+    bool deck = is_deck_cmd(c) && !decks_refused;
+    if ((c[0] != CMD_PORT_STATUS || port_silent) && !deck) return NO;
+    // Who is on the box's ports: this Mac on port A, and a computer on the other if other_port; or a deck taken (its tag
+    // back). The reply comes on the queued read, as the box's does; every other command is refused.
     uint8_t r[HID_REPORT_LEN] = {0};
-    memcpy(r, c, 5); r[5] = 0; r[6] = other_port;
+    memcpy(r, c, 5);
+    if (!deck) { r[5] = 0; r[6] = other_port; }
     NSData *d = [NSData dataWithBytes:r length:sizeof r];
     dispatch_async(g_q, ^{
         Done h = pending; pending = nil;
@@ -537,8 +540,23 @@ int main(void) { @autoreleasepool {
     cmds_sent = 0;
     services = 1; services_regid = 9;
     on_usb_added(NULL, 0);
-    check(cmds_sent == 0 && atomic_load(&g_conn_gen) == gen_before && atomic_load(&g_box_present),
-          "a box's new device arriving while the old one is open: nothing sent, no new connection yet", "");
+    check(cmds_sent == 0 && atomic_load(&g_conn_gen) == gen_before + 1 && atomic_load(&g_box_present) &&
+          atomic_load(&g_dev_regid) == 7,
+          "a box's new device arriving while the old one is open: nothing sent, the old connection's work ended, the new one not opened yet", "");
+    // The old connection's queued work ends there: its settle check sends nothing to the old device.
+    cmds_sent = 0;
+    settle_check("After connecting", gen_before);
+    bool old_quiet = cmds_sent == 0;
+    // And if something other than its removal closes the old device (a USB error), its removal still opens the new one.
+    usb_fault();
+    uint32_t gen_waiting = atomic_load(&g_conn_gen);
+    services = 1; services_regid = 7; attached = 1;
+    on_usb_removed(NULL, 0);
+    attached = 0;
+    check(old_quiet && atomic_load(&g_conn_gen) == gen_waiting + 1 && atomic_load(&g_box_present),
+          "  the old connection's settle check sends nothing; the old device's removal opens the new one, whatever closed it", "");
+    atomic_fetch_add(&g_conn_gen, 1);      // the new connection's retries (the stand-in finds no box to open) stop
+    usleep(150 * 1000);
     services_regid = 0;
     unplug();
 
@@ -728,6 +746,36 @@ int main(void) { @autoreleasepool {
     // know it yet.
     check(atomic_load(&alive_unlisted) >= 1 && atomic_load(&alive_listed) == 0,
           "DeviceIsAlive sent as the device leaves the list, never while it is being added", "");
+
+    // A box unplugged while the device is being set up again: the HAL is told the device left once, as the relist takes it
+    // out; neither the removal nor the relist's end tells it again.
+    box_again();
+    hal_sync();
+    atomic_store(&list_changes, 0); atomic_store(&alive_unlisted, 0); atomic_store(&alive_listed, 0);
+    dispatch_sync(g_hotplug_q, ^{ relist_device(); });
+    services = 1;
+    dispatch_sync(g_hotplug_q, ^{ on_usb_removed(NULL, 0); });
+    usleep(700 * 1000);
+    check(atomic_load(&list_changes) == 1 && atomic_load(&alive_unlisted) == 1 && atomic_load(&alive_listed) == 0 &&
+          !device_published(), "a box unplugged during a relist: the HAL told once that the device left", "");
+    atomic_store(&g_box_present, true);
+
+    // A box that restarts while clients stream: their stream ended with the old device, so the device leaves the HAL's list at
+    // once and comes back half a second later (relist_device), and the clients are counted from zero.
+    box_again();
+    hal_sync();
+    bool was_streaming = DRIVER(StartIO)(NULL, kObjDevice, 7) == 0;
+    atomic_store(&g_dev_regid, 7);
+    atomic_store(&list_changes, 0);
+    services = 1; services_regid = 7;       // the removed device is the open one
+    attached = 1;                           // and a box running its firmware is still attached
+    dispatch_sync(g_hotplug_q, ^{ on_usb_removed(NULL, 0); });
+    services_regid = 0; attached = 0;
+    int left_at_once = atomic_load(&list_changes);
+    usleep(700 * 1000);
+    check(was_streaming && left_at_once == 1 && atomic_load(&list_changes) == 2 && g_io_clients == 0 && !atomic_load(&g_io_running)
+          && device_published(), "a box that restarts while streaming: the device set up again for its clients, half a second later", "");
+    atomic_fetch_add(&g_conn_gen, 1);      // the new connection's retries (the stand-in finds no box to open) stop
 #ifdef STOP_WAIT_MS
     // The same with a stream running when the box opens: the device can't be set up again then. A second after the stream stops it
     // is (the wait after a stop, a box with decks: decks_back_after).
@@ -909,7 +957,15 @@ int main(void) { @autoreleasepool {
     CFNumberRef yes = CFNumberCreate(NULL, kCFNumberIntType, &one);
     enum { ALL = (1 << NDECKS) - 1, FIRST = 1, SECOND = 2 };   // every deck; the first; the second
     #define DECKS(m) (decks_now() == (unsigned)(m))
-    #define BY_HAND(m) do { for (int d_ = 0; d_ < NDECKS; d_++) deck_reported(d_, (m) >> d_ & 1); } while (0)   // as the box reports it
+    // The DJ sets the decks in an app: its commands through the driver's passthrough (deck_catch, which the passthrough calls
+    // for a command the box took), and then, from a box that reports it (REPORTED), the box's report.
+    #define CLIENT_SETS(m, reported) do { for (int d_ = 0; d_ < NDECKS; d_++) { \
+        uint8_t req_[5 + HID_MAX_ARGS] = { DECK_CMD }, pl_[DECK_LEN] = DECK_TEMPLATE; \
+        pl_[DECK_AT] = (uint8_t)(DECK_BASE + DECK_STRIDE * d_); \
+        pl_[DECK_VALUE_AT] = ((m) >> d_ & 1) ? DECK_THRU_VALUE : DECK_USB_VALUE; \
+        memcpy(req_ + 5, pl_, DECK_LEN); deck_catch(req_); \
+        if (reported) deck_reported(d_, (m) >> d_ & 1); } } while (0)
+    #define BY_HAND(m) CLIENT_SETS(m, true)
     #define APP_THRU(m) do { for (int d_ = 0; d_ < NDECKS; d_++) g_app_thru[d_] = (m) >> d_ & 1; } while (0)
     #define SERATO_ASKS() DRIVER(SetPropertyData)(NULL, kObjDevice, 1, &da, 0, NULL, sizeof yes, &yes)
     #define START(app) (thru_sent = 0, box_again(), DRIVER(StartIO)(NULL, kObjDevice, app) == 0)
@@ -954,6 +1010,42 @@ int main(void) { @autoreleasepool {
     check(DECKS(FIRST) && !thru_sent, "it asks twice: nothing more is sent", "");
     usleep((RESUME_WAIT_MS + 400) * 1000);
     check(DECKS(ALL) && !g_decks_set && stored == FIRST, "it starts no stream: every deck on thru after 5 s", "");
+
+    // A box that doesn't report a client's deck change (the SL 3 on firmware 2.31): what Serato set is still how it left
+    // them, and what a replug mid-stream puts back.
+    SERATO_ASKS();
+    START(SERATO);
+    CLIENT_SETS(SECOND, false);
+    STOP(SERATO);
+    bool kept_unreported = stored == SECOND;
+    REST();
+    SERATO_ASKS();
+    START(SERATO);
+    CLIENT_SETS(FIRST, false);
+    unplug();
+    unsigned resume = 0;
+    for (int d = 0; d < NDECKS; d++) if (g_resume_thru[d]) resume |= 1u << d;
+    check(kept_unreported && g_resume_pending && resume == FIRST,
+          "a client's deck change the box doesn't report: kept as Serato's, and put back after a replug", "");
+    g_resume_pending = false;
+    box_again();
+    set_idle_routing();
+    stored = FIRST; APP_THRU(FIRST);
+
+    // Deck commands the box doesn't take: neither the routing the driver knows nor the status changes, and the decks are
+    // owed; the settle check sets them once the box takes them.
+    box_again();
+    set_usb_switches(true);
+    decks_refused = true;
+    bool refused_set = set_usb_switches(false);
+    unsigned known_now = 0;
+    for (int d = 0; d < NDECKS; d++) if (g_routing_known[d]) known_now |= 1u << d;
+    bool unchanged = DECKS(0) && known_now == 0 && g_decks_owed;
+    decks_refused = false;
+    settle_box("Test", atomic_load(&g_conn_gen));
+    check(!refused_set && unchanged && DECKS(ALL) && !g_decks_owed,
+          "deck commands the box doesn't take: nothing noted as set, the decks owed, and set by the settle check", "");
+    usleep((SETTLE_STATE_MS + 100) * 1000);
 
     check(START(MUSIC) && DECKS(0), "Music first: USB audio", "");
     SERATO_ASKS();

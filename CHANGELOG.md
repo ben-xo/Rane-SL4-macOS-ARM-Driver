@@ -31,6 +31,11 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - As it starts, the driver logs each SL 4 it can see on USB, with its product ID and bcdDevice, or that it sees none, as the Sixty-series driver does: a diagnostic then tells a driver that can't see the box from one that saw it and failed to open it.
 
 ### Fixed
+- An SL 4 unplugged within half a second of being set up again no longer has macOS told twice that it left.
+- A restarted SL 4 whose old connection was still settling is connected without waiting out commands to the old one.
+- A restarted SL 4 is connected even when a USB error closed its old connection first.
+- A client's deck change is kept as Serato's even when the box doesn't report it.
+- A deck command the SL 4 refuses or doesn't answer is no longer shown as done: it is sent again by the settle check.
 - A box that a client's command opened before the driver had handled its arrival is connected; it, and every box after it, had stayed unlisted until coreaudiod restarted.
 - The SL 4 Control Panel says an SL 4 in its firmware updater is in its firmware updater, not that its firmware isn't running.
 - The SAMPLE RATE switch moved and moved back quickly no longer leaves the device at the other rate, and a rate change macOS didn't make is asked for again when a stream starts.

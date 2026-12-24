@@ -34,18 +34,18 @@ static void hal_sync(void) {
 /* Have the HAL set the device up again, so it reads a changed input safety offset (it reads safety
    offsets at device setup; neither PropertiesChanged nor a configuration change that changes nothing has it
    read them again): take the device out of the device list and put it back half a second later. Only with nothing
-   streaming; on the hot-plug queue. */
+   streaming; on the hot-plug queue. A box unplugged meanwhile leaves the device out: the HAL is told nothing more. */
 static void relist_device(void) {
     if (atomic_load(&g_io_running) || !device_published()) return;
     if (relist_other_way()) return;
     if (atomic_exchange(&g_unlisted, true)) return;   /* already being set up again */
     notify_device_list_changed();
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), g_hotplug_q, ^{
-        in_safety_apply();
         atomic_store(&g_in_dropouts, 0);
         atomic_store(&g_unlisted, false);
-        notify_device_list_changed();
-        LOG("Device set up again: input safety offset %.1f ms", atomic_load(&g_in_safety_us) / 1000.0);
+        hal_sync();
+        if (atomic_load(&g_hal_listed))
+            LOG("Device set up again: input safety offset %.1f ms", atomic_load(&g_in_safety_us) / 1000.0);
     });
 }
 /* ... if the HAL last read another offset than the driver's choice: after every open of the box, as the HAL can set the
@@ -160,9 +160,12 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
 
     /* A box with firmware while another device is open: a box that restarted, whose new device arrived before the old
        one's removal. Nothing goes to either until that removal, which closes the old one and opens this one
-       (on_usb_removed). */
+       (on_usb_removed): the old connection's queued work (its settle check) ends here, and its number is kept. */
     if (audio && open_id && !open_arrived) {
         LOG_BOX(": a new USB device arrived while the old one is open: it is opened once the old one has gone");
+        uint32_t ended = atomic_fetch_add(&g_conn_gen, 1) + 1;
+        g_waiting_old = open_id;
+        atomic_store(&g_waiting_gen, ended);
     }
     /* A box with firmware: open it (connect_box lists the device once that has settled), unless it is the device already
        open and connected (the old one's removal came first, and opened it). */
@@ -208,6 +211,9 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
     /* The removed service can no longer be asked what it was: see what is still attached. */
     bool audio, bootloader, other, streaming = false;
     scan_attached(&audio, &bootloader, &other);
+    /* A box's new device waits (on_usb_added), no connection has started since, and the old device is no longer open. */
+    uint32_t waiting = atomic_load(&g_waiting_gen);
+    bool waited = audio && waiting && waiting == atomic_load(&g_conn_gen) && atomic_load(&g_dev_regid) != g_waiting_old;
 
     /* The box with firmware is gone, or the device the driver has open is (a box that restarted, whose
        new device arrived first): close everything that was open on it. */
@@ -226,10 +232,11 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
         g_io_clients = 0;
         pthread_mutex_unlock(&g_mutex);
     }
-    /* A box with firmware is still attached: a box that restarted, whose new device arrived while the old one was open.
-       Open it as a new connection; if clients were streaming, the HAL sets the device up again, so they stop and start
-       again on it: their stream ended with the old device, and nothing else tells them. */
-    if (ours && audio) {
+    /* A box with firmware is still attached: a box that restarted, whose new device arrived while the old one was open
+       (this is the old one's removal; or, while the new one waits, any removal once something else has closed the old
+       one). Open it as a new connection; if clients were streaming, the HAL sets the device up again, so they stop and
+       start again on it: their stream ended with the old device, and nothing else tells them. */
+    if ((ours && audio) || waited) {
         connect_box(0, connection_begin());
         if (streaming) {
             LOG_BOX(" restarted while %{public}s: the device is set up again for its clients", "streaming");
