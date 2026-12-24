@@ -22,7 +22,6 @@ Rane-SL3-Macos-ARM-Driver), whose `docs/SL2-AUDIO-ENGINE.md` holds the engine's 
 | `CONTRIBUTING.md` | How to set up, build, install, test and send a pull request; shared with the other Rane drivers but for its per-device lines |
 | `plugin/SL4Device.m` | The driver: a CoreAudio HAL plug-in (runs inside `coreaudiod`) that drives the box over IOUSBHost |
 | `plugin/engine/` | The engine's sections that are the same in the four Rane drivers, each included by the driver at its place (`tools/shared.txt`) |
-| `plugin/SL4Status.h` | The driver's status packet (`'sl4s'`), shared by the driver and every client |
 | `tools/SL4Api.m` | A replacement for Rane's `SL4Api.framework`, used by Serato DJ Pro 2.5.x and Rane's control panel |
 | `tools/sl4panel.m` | Command-line status and control, the box's reports (`watch`), and a test stream (`stream`) |
 | `tools/controlpanel/` | The SL 4 Control Panel app (SwiftUI) |
