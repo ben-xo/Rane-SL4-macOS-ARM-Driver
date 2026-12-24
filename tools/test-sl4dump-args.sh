@@ -43,4 +43,4 @@ case_ 0 "image -; save-table -"
 case_ 0 "image a.bin; save-table -"         --image a.bin
 case_ 0 "image a.bin; save-table t.bin"     --save-table t.bin --image a.bin
 
-[ $fails = 0 ] && echo "test-sl4dump-args: PASS" || { echo "test-sl4dump-args: FAIL ($fails)"; exit 1; }
+if [ $fails = 0 ]; then echo "test-sl4dump-args: PASS"; else echo "test-sl4dump-args: FAIL ($fails)"; exit 1; fi

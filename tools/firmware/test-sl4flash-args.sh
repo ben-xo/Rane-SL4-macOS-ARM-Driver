@@ -64,4 +64,4 @@ case_ 0 "action leave-updater; force 0; yes 1"   --leave-updater --yes
 case_ 0 "model -; firmware /x; wait 5"           --update --firmware /x --wait 5
 case_ 0 "model sl4; firmware -; wait 0"          --check --model sl4
 
-[ $fails = 0 ] && echo "test-sl4flash-args: PASS" || { echo "test-sl4flash-args: FAIL ($fails)"; exit 1; }
+if [ $fails = 0 ]; then echo "test-sl4flash-args: PASS"; else echo "test-sl4flash-args: FAIL ($fails)"; exit 1; fi
