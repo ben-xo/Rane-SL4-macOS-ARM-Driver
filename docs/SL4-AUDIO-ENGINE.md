@@ -269,6 +269,13 @@ A replacement for Rane's `SL4Api.framework` 2.0.1f1 (Rane's "Sixty-Eight" API), 
 exports, signatures and return codes. Serato DJ Pro 2.5.5 uses ten of them (`docs/SL4-COMMANDS.md`, "What
 Serato DJ Pro 2.5.5 uses"); `tools/sl4apitest.c` checks them as Serato calls them.
 
+What every Rane Api does alike is `tools/RaneApiCore.inc.m`, the same in the Api drivers (`tools/shared.txt`): a
+handle per client and its callbacks (`open_handle`, `close_handle`), finding the driver's device and reading its status,
+commands through the driver (`hid_request`, `hid_command`), the box's ports at connect (`0x13`, then `0x45`), and the
+poll of the reports queued for this process. `SL4Api.m` defines the SL 4's names for it (its properties, `0x13` and
+`0x45`, the callbacks with MIDI and the rate) and keeps its own `send_hidi` and `dispatch_report`; its exports wrap the
+core.
+
 ## Platform facts worth knowing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there).
