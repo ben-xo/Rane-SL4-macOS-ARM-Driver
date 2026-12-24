@@ -108,7 +108,7 @@ tools/check-package.sh                             body     d8077281a504e0399a13
 tools/RaneApiCore.inc.m                            whole    28b3efa7fcdae47a1d73f12bad4a229f all
 tools/check-api-exports.sh                         whole    8a5f07fb074252fec915189c6a63a4e7 all
 tools/mark-old-releases.sh                         whole    91a2e8ed48f4d3883bf62455b312f6da all
-tools/test-faults.inc.m                            whole    8bb74884bb870c4601b644e3b3ff51e2 all
+tools/test-faults.inc.m                            whole    cb1dd0452a46d10062c0a8db66b3fe9e all
 tools/test-reports.inc.m                           whole    96686df4513377e2d5cbaa28610e3f32 all
 tools/kit/kittest.sh                               whole    0850665a875447a3ec2c49e8caf38969 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
