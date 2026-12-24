@@ -5,6 +5,7 @@
 // the place of CoreAudio's, as a module's own do over an imported one's.
 //   (no arguments)         the checks; PASS or FAIL for each, exit 1 if any failed
 //   --picture yes|no <png> [12] the window as it looks with the supply in or out (12: with the macOS 12 views)
+//   --picture simulated <png> the window with the driver's simulator in place of the box
 //   --facts                the box's BoxModel, one fact a line, as driver-facts.m prints the driver's and device.sh has
 //                          the rest (test-control-panel.sh compares them)
 
@@ -20,6 +21,7 @@ enum Standin {
     static var onUSB: Bool?             // the box in the USB registry; nil: as attached (a box the driver lists is on USB)
     static var note60: UInt8 = 0xFF     // 1 the supply in, 0 out, 0xFF not known
     static var dropouts: UInt64 = 0, lost: UInt32 = 0     // the input counts the status gives
+    static var simulated: UInt32 = 0                      // the status's simulated: a stand-in for the box (RANE_SIMULATED_*)
     static var deviceID = AudioObjectID(77)
     static var sent = 0                 // commands sent to the box
 
@@ -44,6 +46,7 @@ enum Standin {
             var p = RaneStatusPacket()
             p.connected = 1; p.sample_rate = 48000; p.box_rate = 48000; p.version_maj = 1; p.version_min = 2
             p.usb_link = 2; p.port_a = 2; p.thru = (1, 1, 1, 1)
+            p.simulated = simulated
             p.in_safety_us = 1500; p.early_read = 1; p.hub_depth = 1; p.ext_power = note60 == 1 ? 2 : note60 == 0 ? 1 : 0; p.in_dropouts = dropouts; p.in_lost = lost
             p.in_lost_at = lost > 0 ? 1797500000 : 0
             withUnsafeMutableBytes(of: &p.serial) { $0.copyBytes(from: Array("RH.01.00".utf8)) }
@@ -86,7 +89,10 @@ enum ControlPanelTest {
         if args.count == 2, args[1] == "--facts" { facts(); return }
         Legacy.views = args.count == 5 && args[4] == "12"
         Driver.boxOnUSB = { Standin.onUSB ?? Standin.attached }   // the stand-in box, never this Mac's own USB devices
-        if args.count >= 4, args[1] == "--picture" { picture(power: args[2] == "yes", to: args[3]); return }
+        if args.count >= 4, args[1] == "--picture" {
+            if args[2] == "simulated" { Standin.simulated = UInt32(RANE_SIMULATED) }
+            picture(power: args[2] != "no", to: args[3]); return
+        }
         var failed = 0
         func check(_ what: String, _ got: String, _ want: String) {
             print("\(got == want ? "PASS" : "FAIL")  \(what): \(got)\(got == want ? "" : ", wanted \(want)")"); if got != want { failed += 1 }
@@ -115,6 +121,13 @@ enum ControlPanelTest {
         supply(true); wait(0.8); check("then with the supply in", row(m), "Yes")
         Standin.unplug(); wait(0.8); Standin.plug(); supply(false); wait(0.8); check("back, with the supply out", row(m), "No")
         check("commands sent to the box", "\(Standin.sent)", "0")
+        // The simulator's banner: the status's simulated, as the driver sets it.
+        func simulated() -> String { guard case .connected(let b) = m.state else { return "no box" }
+                                     return b.simulated == 0 ? "a box" : b.simulated == UInt32(RANE_SIMULATED_REPLAY) ? "replay" : "simulated" }
+        check("a box", simulated(), "a box")
+        Standin.simulated = UInt32(RANE_SIMULATED); wait(0.8); check("the driver's simulator", simulated(), "simulated")
+        Standin.simulated = UInt32(RANE_SIMULATED_REPLAY); wait(0.8); check("  replaying", simulated(), "replay")
+        Standin.simulated = 0; wait(0.8)
         // What it says about the input: lost input instead of the dropouts it also caused; dropouts alone; nothing.
         func said(_ lost: Int, _ dropouts: UInt64, at: Date? = nil, safety: Int = 1500, auto: Int = 1500, early: UInt32 = 1) -> String {
             guard case .connected(var b) = m.state else { return "no box" }

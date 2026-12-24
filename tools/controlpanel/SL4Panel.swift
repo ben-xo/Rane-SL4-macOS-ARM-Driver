@@ -6,9 +6,9 @@ import SwiftUI
 /// From the driver's model row (plugin/SL4Models.h, through SL4Panel-Bridging.h), with the driver's own names, which
 /// tools/device.sh (APP_NAME, DRIVER_PATH) and the plug-in's Info.plist (its bundle ID) also hold, and the panel's wording.
 /// controlpaneltest compares the result with what the driver serves (driver-facts.m).
-let thisBox = BoxModel(
-    rane_model_at(0).pointee,
-    deviceUID: String(cString: kDeviceUID), pluginBundleID: "io.github.pepeleedj.sl4device",
+let boxModels = (0..<rane_model_count()).map { i in BoxModel(
+    rane_model_at(i).pointee, family: "SL 4",
+    driverID: String(cString: kDriverID), pluginBundleID: "io.github.pepeleedj.sl4device",
     driverBundlePath: "/Library/Audio/Plug-Ins/HAL/SL4Device.driver", propertyPrefix: "sl4", vendorID: Int(SL4_VID),
     // Its firmware updater runs instead of the firmware while an update is in progress, and at power-up when the firmware
     // fails its checksum: a box there passes no audio until its firmware is written again.
@@ -20,7 +20,7 @@ let thisBox = BoxModel(
         r.count >= 8 && r[0] == 0x4B
             ? "The SL 4's sample rate was changed on the box, to \(rateName(Int(r[5]) << 16 | Int(r[6]) << 8 | Int(r[7])))."
             : nil
-    })
+    }) }
 
 extension PanelView {
     /// The SL 4 has no row of its own in the Decks section: it doesn't report its PHONO / CD switches.
