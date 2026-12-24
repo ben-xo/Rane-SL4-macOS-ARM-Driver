@@ -47,8 +47,8 @@ check-txlists:
 # macos-calls: the program that looks the calls up on a Mac with macOS 12, for tools/macos12-calls.txt; it builds for
 # that Mac, and runs there (tools/macos-calls.m)
 # analyze: the Clang static analyzer over everything built from C and Objective-C, each with its own build's flags, in
-# each slice: the driver (release and debug), SL4Api, the tools, sl4apitest and the latency tools (the host tests,
-# which build the driver's own source, aside). A finding stops it (-analyzer-werror); a proven false alarm is told so
+# each slice: the driver (release and debug), SL4Api, the tools, sl4apitest, the latency tools, and the host tests that
+# build the driver's or SL4Api's own source with stand-ins. A finding stops it (-analyzer-werror); a proven false alarm is told so
 # in the code, with its reason. A stand-in's leak must be found first, so a run that checks nothing can't pass.
 # check-package runs it (check 21).
 ANALYZE = $(CC) --analyze --analyzer-output text -Xanalyzer -analyzer-werror
@@ -66,6 +66,13 @@ analyze:
 	@$(call analyze1,-fobjc-arc -O2 $(WARN) -mmacosx-version-min=12.0 tools/macos-calls.m)
 	@$(call analyze1,-O2 $(WARN) $(OLDEST) tools/sl4apitest.c)
 	@for t in $(LATENCY_TOOLS); do $(call analyze1,-O2 $(WARN) $(OLDEST) tools/latency/$$t.c); done
+	@$(call analyze1,$(CFLAGS) -fobjc-arc-exceptions -Iplugin tools/test-usb-faults.m)
+	@$(call analyze1,$(CFLAGS) -DSL4_DEBUG=1 -fobjc-arc-exceptions -Iplugin tools/test-usb-faults.m)
+	@$(call analyze1,$(CFLAGS) -Iplugin tools/test-reports.m)
+	@$(call analyze1,$(CFLAGS) -Iplugin tools/test-thru.m)
+	@$(call analyze1,$(CFLAGS) -Iplugin -Itools tools/test-api-core.m)
+	@$(call analyze1,$(CFLAGS) -Iplugin -Itools tools/test-panel-peaks.m)
+	@$(call analyze1,$(CFLAGS) -Iplugin -Itools tools/test-panel-commands.m)
 	@echo "analyze: PASS"
 
 macos-calls:
