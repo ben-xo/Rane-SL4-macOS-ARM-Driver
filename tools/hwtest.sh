@@ -205,7 +205,7 @@ dev_box_tests() {
     if echo "$port" | grep -qE '^[AB]([^A-Za-z]|$)'; then
         for i in "${!RESULTS[@]}"; do
             IFS='|' read -r s n d <<< "${RESULTS[$i]}"
-            [ "$n" = status ] && RESULTS[$i]="$s|$n|${d:+$d, }port $port"
+            [ "$n" = status ] && RESULTS[i]="$s|$n|${d:+$d, }port $port"
         done
         CONFIG=${CONFIG/, USB hubs/, USB port $port, USB hubs}
         echo "      status: this Mac on the SL 4's USB $port"

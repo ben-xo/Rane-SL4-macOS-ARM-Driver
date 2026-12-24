@@ -58,8 +58,11 @@ NO_BOX_STEPS=("auto.usb USB-03 USB-04" "auto.status FW-01 USB-01 BOX-01" "auto.s
 # The summary's configuration fields for this box.
 device_config() { printf 'firmware %s, USB port %s, %s link, USB hubs %s, %s Hz' "${CFG_FW:-?}" "${CFG_PORT:-?}" "${CFG_LINK:-?}" "${CFG_HUBS:-?}" "${CFG_RATE:-?}"; }
 box_rate() { field 'Box Rate' | grep -oE '^[0-9]+'; }
+# shellcheck disable=SC2329  # called through wait_until
 rate_is_not() { local r; r=$(box_rate); [ -n "$r" ] && [ "$r" != "$1" ]; }
+# shellcheck disable=SC2329  # called through wait_until
 rate_is() { [ "$(box_rate)" = "$1" ]; }
+# shellcheck disable=SC2329  # called through wait_until
 port_is() { [ "$(field 'USB Port')" = "$1" ]; }
 # The box's own automatic checks, after auto.usb: its status, its USB port and its power supply (note 0x60).
 device_auto() {
@@ -92,7 +95,7 @@ device_guided() {
 
     ask guided.socket "Which socket is the USB cable in: USB A or USB B? Type A or B." \
         "¿En qué conector está el cable USB: USB A o USB B? Escribe A o B."
-    case "$ANSWER" in a | b) SOCKET=$(printf '%s' "$ANSWER" | tr a-z A-Z)
+    case "$ANSWER" in a | b) SOCKET=$(printf '%s' "$ANSWER" | tr '[:lower:]' '[:upper:]')
         record DONE guided.socket USB-01 "tester: socket printed USB $SOCKET; the box reports port ${CFG_PORT:-not known}" ;;
         *) SOCKET=; record SKIP guided.socket USB-01 "no answer" ;; esac
 
