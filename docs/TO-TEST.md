@@ -15,6 +15,7 @@ tested").
 - An Intel Mac with Rane's SL 4 control panel (SYS-03), and the driver opening the box on an Intel Mac with macOS 12
   (bug catalogue entry 22).
 - Audio on USB A: heard, with thru and the SAMPLE RATE switch there (USB-02).
+- The box's full USB descriptors (`lsusb -v`, or `ioreg -l` of its device), against `docs/usb-descriptors.txt`.
 - Two computers, one on each USB port: the decks left as the DJs set them, Serato DJ Pro 2.5.5's bridge packets
   between the two, and a changeover (`docs/SL4-AUDIO-ENGINE.md`, "Still open" item 2; bug catalogue entry 19).
 - The SL 4 beside another Rane box on the same USB bus: no one-sample slip with the reserve packets (bug catalogue
