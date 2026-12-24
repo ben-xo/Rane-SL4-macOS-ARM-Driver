@@ -17,7 +17,8 @@ run() {
       eval "$(fn wait_until)"
       responded() { :; }; left_out() { return 1; }; record() { echo "RECORD $1 $2 $3 | $4"; }; sleep() { :; }
       on_usb() { [ "${BACK:-y}" = y ]; }   # whether this Mac is back on the box
-      UI_LANG=en WAIT_S=${WAIT:-5} PROMPTED=0 BG= OUT=$T CO_LOG=$T/log CFG_PORT=$1 DEV="SL 4"
+      # shellcheck disable=SC2034   # read by the kit's functions evaluated above
+      UI_LANG=en WAIT_S=${WAIT:-5} PROMPTED=0 BG='' OUT=$T CO_LOG=$T/log CFG_PORT=$1 DEV="SL 4"
       changeover_step < <(printf '%s\n' "${@:2}")
       [ -z "$BG" ] && echo "LOG STOPPED" ) 2>&1
 }
