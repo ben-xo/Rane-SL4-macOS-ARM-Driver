@@ -1974,7 +1974,6 @@ static void thru_restore_later(void);
 
 static bool usb_open_all_do(void) {
     if (!usb_ensure_hid()) return false;
-    rate_at_stream_start();   /* nothing on the SL 4, whose box owns its rate */
     NSError *e = nil;
 
     /* Transfers the last stop left queued and still not completed. */
@@ -2000,11 +1999,9 @@ static bool usb_open_all_do(void) {
         return false;
     }
 
-    /* Select the streaming alternate settings and open the pipes. (The box chooses its rate itself,
-       and the device follows it: see rate_follow.) */
-    ST_LOCK(); uint32_t box_rate = g_st.box_rate; ST_UNLOCK();
-    if (box_rate && box_rate != (uint32_t)g_sr)
-        LOG("Streaming at %.0f Hz while the box runs at %u Hz: the device is switching to the box's rate", g_sr, box_rate);
+    /* The box chooses its rate itself, and the device follows it: a stream starting at another asks for the switch
+       again (rate_at_stream_start). Then select the streaming alternate settings and open the pipes. */
+    rate_at_stream_start();
     [g_play selectAlternateSetting:1 error:&e];
     g_ppipe = copy_isoch_pipe(g_play, kIOUSBEndpointDirectionOut, EP_PLAY, 0x02);
     [g_cap selectAlternateSetting:1 error:&e];

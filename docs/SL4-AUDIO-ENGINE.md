@@ -990,6 +990,21 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       early reader's conversion the same. The driver's code before and after (`otool -tV`, both slices, both builds):
       the same instructions by count on arm64; on x86_64 two fewer register moves and one alignment no-op of another
       width, the arithmetic the same.
+53. **A SAMPLE RATE switch moved and moved back quickly left the device at the other rate.**
+    - Symptom: the device at 96 kHz with the box at 48 kHz (or the reverse) until a replug or a wake: wrong speed and
+      pitch, then dropouts. Found by a review of the code.
+    - Cause: `rate_follow` compared the box's rate with `g_sr`, the device's, and asked the HAL to switch; the HAL's
+      configuration change then applied the rate the request named. A switch moved back before the HAL acted was
+      taken as nothing to do, and the stale request then set the old rate. A request the HAL refused or aborted was
+      never asked for again; the stream start only logged the difference. And a box's rate taken while the device
+      wasn't listed could be written just after the HAL had read the old one, as the device was listed.
+    - Fix: `config_change` takes the box's last reported rate (`g_st.box_rate`), not the request's; a stream starting
+      at another rate than the box's asks for the switch again (`rate_at_stream_start`), and a refused request is
+      logged; `rate_follow` asks for the switch as well when the device was listed as it took the box's rate.
+    - Test: `make faulttest`: the switch moved and moved back before the HAL acts, the device stays at the box's
+      rate; a request the HAL aborted is asked for again as a stream starts; the device listed as the box's rate is
+      taken, the change is asked for too. Each fails on the code before.
+
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
