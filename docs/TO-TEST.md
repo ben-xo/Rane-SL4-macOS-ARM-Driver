@@ -38,6 +38,7 @@ tested").
 - The SL 4 restarted while Serato DJ Pro 2.5.5 streams: Serato starts again on it, and its decks play (bug catalogue entry 47).
 - Connecting with nothing streaming: the decks go on thru as before, now after the version read (bug catalogue entry 51).
 - After an install, the driver's log has its "USB at start" line naming the SL 4 (1cc5:000f) and its bcdDevice.
+- A double-click install (`Install.command`, and the package in Installer) ends with the SL 4 Control Panel open; `sudo installer -pkg ...` opens nothing.
 - The Control Panel while a box is plugged in: "The SL 4 isn't ready" shows for no more than a moment while the
   driver lists it.
 
