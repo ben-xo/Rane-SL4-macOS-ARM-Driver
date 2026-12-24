@@ -180,8 +180,10 @@ the same in the four drivers. The SL 4's own part follows its include: `version_
 firmware) and `box_read_state` (the state dump); its open then reads the box's rate (0x4A), which the device follows.
 
 Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
-`plugin/engine/usb-close.inc.m`, the same in the four drivers. `plugin/SL4Device.m` includes it, then defines the SL 4's
-own part of it (`usb_match_pid`, `svc_kind`, `box_stand_in`). The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
+`plugin/engine/usb-close.inc.m`, the same in the four drivers. What a USB device is to the driver comes from the box
+table, `plugin/engine/models.inc.m`: one row per model (the SL 4 has one), with its product ID and name, the bcdDevice of
+its firmware updater (0x9900) and of its firmware (0x0100), and no bootstrap version; `svc_model`, `svc_kind`,
+`svc_name`, `usb_match_pid` and `version_is_loader` read it. The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
 for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`, `on_power`,
 `relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. Its part for the decks at
 connect (`box_before_open`, `box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what the settle
@@ -193,7 +195,7 @@ isn't streamed from. On the SL 4 it is recognised from USB before it is opened (
 bcdDevice 0x9900, which is never opened); no version marks one once open, as its 1.02 is a firmware, so
 `g_loader_open` stays false. The hot-plug notifications, the
 scan of what is attached and the search for the box to open all use one matching dictionary (`usb_matching`: the SL 4's
-vendor and product IDs); as it starts, the driver logs each SL 4 that search finds ("USB at start: sees the Rane SL 4
+vendor and product IDs); as it starts, the driver logs each SL 4 that search finds ("USB at start: sees Rane SL 4
 (1cc5:000f), bcdDevice 0x0100"), or that it finds none.
 
 As the SL 2's, with:

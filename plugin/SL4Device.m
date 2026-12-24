@@ -732,18 +732,10 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
 #define CMD_PORT_SPEED  SL4_CMD_PORT_SPEED
 #define CMD_PORT_STATUS SL4_CMD_PORT_STATUS
 #define CMD_REPORTS     SL4_CMD_REPORTS
+#define CMD_HIDI        SL4_CMD_HIDI
+#define STATE_BY_DUMP   1   /* thru and note 0x60 come as 0x40 reports, once 0x36 has enabled them; Rane's state dump asks for them all */
 #include "engine/hw-status.inc.m"
 
-/* The SL 4's own part of it. version_is_loader: never; the SL 4's firmware updater is told from USB (svc_kind) and
-   never opened, and its 1.02 is a running firmware. box_read_state: thru state arrives as unsolicited 0x40 reports
-   (parsed in hid_read), which the box sends only once 0x36 has enabled them (which also lets the port and rate reports
-   through); a state dump (0x41 SysEx F0 17 04 F7) reports the four decks' thru and note 0x60, so they are known before
-   they change. */
-static bool version_is_loader(uint8_t maj, uint8_t min) { return false; }
-static void box_read_state(void) {
-    uint8_t dump[5] = { 4, 0xF0, 0x17, 0x04, 0xF7 };
-    hid_cmd(SL4_CMD_HIDI, dump, 5, NULL, NULL);
-}
 static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {
     const IOUSBConfigurationDescriptor *cfg = intf.configurationDescriptor;
     const IOUSBInterfaceDescriptor *ifd = intf.interfaceDescriptor;
@@ -1691,17 +1683,6 @@ static void cap_submit_for(int idx, uint32_t gen, uint64_t want) {
  * USB Open / Close Lifecycle
  * ============================================================================ */
 
-/* bcdDevice of a USB device service, or -1 if unreadable: BCD_AUDIO (running firmware) vs
-   BCD_UPDATER (the box's firmware updater, no audio). */
-static int svc_bcd(io_service_t svc) {
-    CFNumberRef n = IORegistryEntryCreateCFProperty(svc, CFSTR("bcdDevice"), kCFAllocatorDefault, 0);
-    if (!n) return -1;
-    int v = -1;
-    CFNumberGetValue(n, kCFNumberIntType, &v);
-    CFRelease(n);
-    return v;
-}
-
 /* USB hubs between the box and the Mac: the USB devices among the box's ancestors (each hub is one;
    the Mac's own ports belong to its controller). Reported in the status. And whether that controller is an
    EHCI one (USB 2 only, in older Macs): see g_late_input. */
@@ -2197,32 +2178,20 @@ static void usb_stop_streaming(bool box_attached) {
 /* Closing the box and telling the HAL (usb_release_hid .. notify_device_list_changed), shared with the other drivers. */
 #include "engine/usb-close.inc.m"
 
-/* The box's own part of closing it, and of finding it: what the shared code above calls.
-   usb_match_pid: the one product ID the SL 4 has. svc_kind: the box in its firmware updater
-   (bcdDevice 0x9900), or running its firmware (0x0100, the only one with the audio interfaces); another bcdDevice, or
-   none, is neither (SVC_UNKNOWN), and is left alone. The matching already leaves out every other device, so none is
-   SVC_NONE. box_stand_in: the
-   SL 4 has no stand-in. (What the HAL was last told, g_hal_listed, which rate_follow reads, is noted by
-   notify_device_list_changed before the HAL is told.) */
-static int usb_match_pid(void) { return PID; }
-static SvcKind svc_kind(io_service_t s) {
-    int bcd = svc_bcd(s);
-    return bcd == BCD_UPDATER ? SVC_LOADER : bcd == BCD_AUDIO ? SVC_AUDIO : SVC_UNKNOWN;
-}
+/* The SL 4, one model (engine/models.inc.m). Its firmware keeps in its main processor's flash, behind a protected firmware
+   updater, which runs instead of the firmware while an update is in progress (0x17 starts one) and whenever a section
+   of the firmware fails its checksum at power-up (an update that didn't finish): the box then enumerates with bcdDevice
+   0x9900, HID only, and passes no audio until its firmware is written again (tools/firmware/sl4flash). The driver never
+   opens it, and leaves it to the firmware tools. Running its firmware it is bcdDevice 0x0100, the only one with the
+   audio interfaces; any other is neither, and left alone. It has no RAM-loaded bootstrap: its 1.02 is a firmware. */
+#define MODEL_ROWS { .pid = PID, .product = "Rane SL 4", .loader_bcd = BCD_UPDATER, .audio_bcd = BCD_AUDIO, \
+                     .bootstrap_version = 0, \
+                     .loader_log = "is in its firmware updater (bcdDevice 0x9900): no audio until its firmware is written " \
+                                   "again (tools/firmware/sl4flash)." }
+#include "engine/models.inc.m"
+/* The SL 4 has no stand-in for the box. */
 static bool box_stand_in(void) { return false; }
-
-/* ----------------------------------------------------------------------------
- * Boot mode detection. The SL 4 keeps its firmware in its main processor's flash, behind a protected
- * firmware updater. The updater runs instead of the firmware while an update is in progress (0x17
- * starts one) and whenever a section of the firmware fails its checksum at power-up (an update that
- * didn't finish), and the box then enumerates with bcdDevice 0x9900 and passes no audio until the
- * firmware is written again (tools/firmware/sl4flash). The driver reports this — in the log and via a
- * boot_mode flag in the 'sl4s' status — and leaves that box to the firmware tools.
- * ---------------------------------------------------------------------------- */
-static void note_bootloader_device(void) {
-    LOG("Rane SL 4 is in its firmware updater (bcdDevice 0x9900): no audio until its firmware is "
-        "written again (tools/firmware/sl4flash).");
-}
+static bool box_arrivals_held(io_iterator_t iter) { return false; }
 
 static dispatch_queue_t g_hotplug_q;
 static void relist_if_hal_stale(void);
@@ -2297,29 +2266,6 @@ static void other_computer_gone(void) {
 /* The box arriving and leaving, the settle check and setting the device up again (connect_box, on_usb_added,
    on_usb_removed, settle_check, on_power, relist_device ..), shared with the other drivers. */
 #include "engine/lifecycle.inc.m"
-
-/* The SL 4's own part of it. box_arrivals_held: the SL 4 has no stand-in. box_adopt, note_other_device: the SL 4 has
-   one model. svc_name: what the start's log calls a device it sees. */
-static bool box_arrivals_held(io_iterator_t iter) { return false; }
-static void box_adopt(io_service_t s, bool first) { }
-static void note_other_device(io_service_t s) { }
-static const char *svc_name(io_service_t s) { return "the Rane SL 4"; }   /* the matching takes only its product ID */
-
-/* Setting the device up again another way. */
-static bool relist_other_way(void) {
-#if ENGINE_DEBUG
-    /* On trial (sl4dbg cfgsafety 1): a configuration change instead, which keeps the device listed. Apple's
-       AudioServerPlugIn.h names "changing the safety offset" among the changes that go through it, and says the
-       HAL works out what changed after PerformDeviceConfigurationChange returns; whether it reads the offset
-       again then is what the trial finds out (the debug log says when the HAL reads it). */
-    if (atomic_load(&dbg_cfg_safety) && g_host) {
-        OSStatus st = g_host->RequestDeviceConfigurationChange(g_host, kObjDevice, CFG_SAFETY, NULL);
-        DBG_LOG("DBG input safety offset %.1f ms asked for by a configuration change: %d", in_safety_setting() / 1000.0, (int)st);
-        if (st == 0) return true;
-    }
-#endif
-    return false;
-}
 
 /* ============================================================================
  * CoreAudio AudioServerPlugIn Interface
