@@ -24,7 +24,7 @@ let thisBox = BoxModel(
 
 extension PanelView {
     /// The SL 4 has no row of its own in the Decks section: it doesn't report its PHONO / CD switches.
-    static func boxDeckRows(_ box: BoxState) -> some View { EmptyView() }
+    func boxDeckRows(_ box: BoxState) -> some View { EmptyView() }
     /// The end of the Decks section's footer.
     static let decksFooterNote = "With a computer on each of the SL 4's USB ports, the decks stay as the DJs set them. Aux has no thru. The PHONO / CD switches on the box are not reported to the computer."
 }
