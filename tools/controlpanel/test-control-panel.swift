@@ -135,7 +135,7 @@ enum ControlPanelTest {
             return PanelView.warnings(b).joined(separator: " | ")
         }
         check("input lost 3 times, and dropouts", said(3, 40),
-              "The Mac missed input from the SL 4 3 times since it was connected. Each time the decks' input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
+              "The Mac missed input from the SL 4 3 times since it was connected. Each time the \(thisBox.name)'s input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
         check("input lost once, with its time", String(said(1, 0, at: Date()).prefix(76)),
               "The Mac missed input from the SL 4 once since it was connected, last at \(Date().formatted(date: .omitted, time: .shortened).prefix(4))")
         check("dropouts only", String(said(0, 2).prefix(45)), "Input dropped out 2 times since the SL 4 was ")

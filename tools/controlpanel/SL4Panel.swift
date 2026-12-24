@@ -14,7 +14,6 @@ let boxModels = (0..<rane_model_count()).map { i in BoxModel(
     // fails its checksum: a box there passes no audio until its firmware is written again.
     loaderTitle: "The SL 4 is in its firmware updater",
     loaderText: "The SL 4 started in its firmware updater and passes no audio until its firmware is written again.",
-    called: ["deck 1", "deck 2", "deck 3", "deck 4"],
     // The rate set on the box (report 0x4B: the new rate in bytes 5-7, 24-bit big-endian).
     reportNotice: { r in
         r.count >= 8 && r[0] == 0x4B
@@ -23,8 +22,8 @@ let boxModels = (0..<rane_model_count()).map { i in BoxModel(
     }) }
 
 extension PanelView {
-    /// The SL 4 has no row of its own in the Decks section: it doesn't report its PHONO / CD switches.
-    func boxDeckRows(_ box: BoxState) -> some View { EmptyView() }
-    /// The end of the Decks section's footer.
-    static let decksFooterNote = "With a computer on each of the SL 4's USB ports, the decks stay as the DJs set them. Aux has no thru. The PHONO / CD switches on the box are not reported to the computer."
+    /// The SL 4's own section: its Decks, the thru switches alone (it doesn't report its PHONO / CD switches).
+    func boxSections(_ box: BoxState) -> some View {
+        decksSection(box, footer: "With a computer on each of the SL 4's USB ports, the decks stay as the DJs set them. Aux has no thru. The PHONO / CD switches on the box are not reported to the computer.") {}
+    }
 }
