@@ -59,6 +59,7 @@
 
 #define NCH          10
 #define FRAME_BYTES  40      /* 10 ch * 4 bytes (24-bit left-justified in 32-bit int) */
+_Static_assert(FRAME_BYTES == NCH * SAMPLE_BYTES, "a frame is a sample per channel");
 #define PKT_MAX      520     /* wMaxPacketSize of EP 0x06/0x82: 13 frames * 40 bytes per microframe (96 kHz) */
 #define CAP_PKTS     8       /* 1 ms per transfer */
 #define CAP_NXF      256     /* capture transfers kept queued: a completion stall up to about 250 ms loses no input [inferred: in the SL 2's #59,
@@ -1063,11 +1064,8 @@ static void dp_write(const float *buf, UInt32 frames, uint64_t pos) {
                 while (k < PLAY_PKTS - 1 && j >= off[k + 1]) k++;
                 uint8_t *q = fbuf + k * PKT_MAX + (j - off[k]) * FRAME_BYTES;
                 const float *src = buf + (size_t)(i + s) * NCH;
-                /* Clip to [-1, 1] and convert to the box's 32-bit integer samples (SL4Mix.h). */
-                for (int c = 0; c < NCH; c++) {
-                    int32_t raw = mix_to_s32(src[c]);
-                    memcpy(q + c * 4, &raw, 4);
-                }
+                /* Clip to [-1, 1] and convert to the box's samples (engine/samples.h). */
+                for (int c = 0; c < NCH; c++) sample_out(src[c], q + c * SAMPLE_BYTES);
             }
             DBG_DO(atomic_fetch_add_explicit(&dbg_dp_written, n, memory_order_relaxed));
         }
@@ -1166,7 +1164,7 @@ static double   g_cap_fill_frac;        /* fraction of a frame carried between s
    every build, at one compare and add per sample, in the conversion loop (cap_frame_to_float). */
 static uint64_t g_cap_samples, g_cap_pad_nonzero;
 /* This stream's playback: the samples the clients' mix held, and how many of them weren't audio (muted
-   in ProcessMix, SL4Mix.h). Added once per IO cycle on the IO thread; read at stream stop. */
+   in ProcessMix, engine/samples.h). Added once per IO cycle on the IO thread; read at stream stop. */
 static _Atomic uint64_t g_mix_samples, g_mix_not_audio;
 static _Atomic uint64_t g_cap_head;     /* timeline position just past the last frame written to the ring */
 #define CAP_VALID_SPAN (RING_FRAMES / 2)   /* ReadInput trusts positions this far behind the head */
@@ -1264,27 +1262,6 @@ static void dbg_er_log(const char *what) {
 }
 #endif
 
-/* One captured frame: each 32-bit sample holds 24-bit audio in its top bytes; scale to float. Returns how
-   many of its samples had a pad byte (the low byte) that wasn't 0 (see g_cap_pad_nonzero). */
-static inline int cap_frame_to_float(const uint8_t *q, float *fr) {
-    int pad_nz = 0;
-    for (int c = 0; c < NCH; c++) {
-        int32_t raw32;
-        memcpy(&raw32, q + c * 4, 4);
-        fr[c] = (float)(raw32 >> 8) * (1.0f / 8388608.0f);
-        pad_nz += (raw32 & 0xFF) != 0;
-    }
-    return pad_nz;
-}
-/* The same, from a buffer the controller may still be writing (the early reader). */
-static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr) {
-    for (int c = 0; c < NCH; c++) {
-        uint32_t u = (uint32_t)q[c * 4] | (uint32_t)q[c * 4 + 1] << 8 | (uint32_t)q[c * 4 + 2] << 16 |
-                     (uint32_t)q[c * 4 + 3] << 24;
-        fr[c] = (float)((int32_t)u >> 8) * (1.0f / 8388608.0f);
-    }
-}
-
 /* The capture completions' progress (cap_prog_*, pfc_get), shared with the other Rane drivers. */
 #include "engine/capture-progress.inc.m"
 
@@ -1352,7 +1329,7 @@ static void cap_read_early(void) {
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_cc_differs, 1, memory_order_relaxed));
             break;
         }
-        for (int i = 0; i < n; i++) cap_frame_to_float_live(p + i * FRAME_BYTES, &tmp[i * NCH]);
+        for (int i = 0; i < n; i++) cap_frame_to_float_live(p + i * FRAME_BYTES, &tmp[i * NCH], NCH);
         /* Still frame f's buffer, not refilled while we read it? */
         atomic_thread_fence(memory_order_acquire);
         if (atomic_load_explicit(&g_cap_tag[idx], memory_order_relaxed) != f) {
@@ -1552,7 +1529,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
             float was[NCH];
             bool early = check_early && ring_pos + got < early_head;
             if (early) memcpy(was, fr, sizeof was);
-            g_cap_pad_nonzero += (uint64_t)cap_frame_to_float(p + s * FRAME_BYTES, fr);
+            g_cap_pad_nonzero += (uint64_t)cap_frame_to_float(p + s * FRAME_BYTES, fr, NCH);
             if (early) {
                 xfer_early = true;
                 if (memcmp(was, fr, sizeof was)) { g_er_differ++; xfer_differs = true; }
@@ -3187,7 +3164,7 @@ static OSStatus SL4_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID oi
         }
 
         /* ProcessMix: the mix of all clients, before WriteMix. First silence, for this buffer, any channel
-           holding data that isn't audio (SL4Mix.h), so it reaches neither the volume, the meters nor the
+           holding data that isn't audio (engine/samples.h), so it reaches neither the volume, the meters nor the
            box; then apply the output volume. */
     } else if (op == kAudioServerPlugInIOOperationProcessMix) {
         if (sid == kObjStreamOut && buf) {

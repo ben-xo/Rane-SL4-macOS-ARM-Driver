@@ -86,6 +86,12 @@ accepts exactly those); the clock tracks the box's real count from capture eithe
 The completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`), is `plugin/engine/capture-progress.inc.m`,
 the same in the four Rane drivers, which `plugin/SL4Device.m` includes.
 
+The samples, both ways, are `plugin/engine/samples.h`, the same in the four drivers: `plugin/SL4Mix.h` sets the SL 4's
+format, `SAMPLE_S32` (a 32-bit integer, the audio in its top 24 bits, the box's low byte 0), and includes it.
+`sample_out` clips each playback sample to full scale (a NaN to 0) and stores it; `cap_frame_to_float` scales each
+captured sample's top 24 bits to a float and counts those whose low byte wasn't 0 (`g_cap_pad_nonzero`). The format is
+fixed when the driver is built, so the IO thread makes no call or branch for it.
+
 As the SL 2's, the early read included: every capture buffer is filled with `0xFF` (`CAP_MARK`) before it
 is queued, and a frame has arrived once the pad bytes of its first and last samples read 0. The SL 4
 writes every pad byte as 0, as the SL 2 does [measured: "Still open" item 1]. The ring is 131072 frames
@@ -437,8 +443,8 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      integer is undefined in C.
    - Fix: in ProcessMix, a channel whose samples in that IO buffer include one that isn't finite or is
      beyond +24 dBFS (`MIX_MAX_AUDIO` 16) is silenced for the buffer, before the volume and the meters
-     (`mix_mute_non_audio`, `plugin/SL4Mix.h`). The whole channel, as the garbage's smaller values would
-     still crackle. Overs up to 16 clip as before, and the conversion maps NaN to 0 (`mix_to_s32`). Every
+     (`mix_mute_non_audio`, `plugin/engine/samples.h`). The whole channel, as the garbage's smaller values would
+     still crackle. Overs up to 16 clip as before, and the conversion maps NaN to 0 (`sample_out`). Every
      build logs one line at stream stop if anything was muted.
    - Found: a booth test of 1.4.0, with the meters read while it buzzed; a test client holding its
      stream across the same changes and writing silence got clean output.
@@ -974,6 +980,16 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       routing.
     - Test: `make faulttest`: the stand-in records the commands at an open: 0x01 first, then 0x45 and the routing (on the
       code before, FAIL).
+52. **The samples were converted by code of each driver's own, in four forms.**
+    - Symptom: none: the same conversions, written four times over (the SL 4's and the SL 2's word for word, the SL 3's
+      and the Sixty's by their formats), so a fix to one reached the others only by hand.
+    - Fix: as the SL 2's (its entry 121): `plugin/engine/samples.h`, shared, replaces the conversions in the driver and
+      `plugin/SL4Mix.h`, which sets `SAMPLE_FORMAT` (S32), and gives `sample_out`, `cap_frame_to_float` and
+      `cap_frame_to_float_live`, chosen when the driver is built. Every conversion keeps its arithmetic.
+    - Test: `make mixtest`: the clipping and known samples, and -1 to 1 out and back within two 24-bit steps, the
+      early reader's conversion the same. The driver's code before and after (`otool -tV`, both slices, both builds):
+      the same instructions by count on arm64; on x86_64 two fewer register moves and one alignment no-op of another
+      width, the arithmetic the same.
 ## Testing
 
 As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there, "Testing"), with `tools/hwtest.sh` for the SL 4: the
