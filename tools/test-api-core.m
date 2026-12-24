@@ -24,7 +24,12 @@ static OSStatus stub_listen(AudioObjectID o, const AudioObjectPropertyAddress *a
 #define AudioObjectGetPropertyData stub_get
 #define AudioObjectSetPropertyData stub_set
 #define AudioObjectAddPropertyListener stub_listen
-#define IOServiceGetMatchingService(port, m) (CFRelease(m), (io_service_t)0)
+// The USB registry: a box with this registry entry ID is attached (0: none).
+static _Atomic uint64_t usb_entry;
+#define IOServiceGetMatchingService(port, m) (CFRelease(m), (io_service_t)(atomic_load(&usb_entry) ? 1 : 0))
+static kern_return_t stub_entry_id(io_registry_entry_t e, uint64_t *id) { *id = atomic_load(&usb_entry); return KERN_SUCCESS; }
+#define IORegistryEntryGetRegistryEntryID stub_entry_id
+#define IOObjectRelease(o) ((void)(o), KERN_SUCCESS)
 #include "SL4Api.m"
 #undef AudioObjectGetPropertyData
 
@@ -151,6 +156,28 @@ int main(void) { @autoreleasepool {
     check("  and only the other gets the next report", hidi_calls[0] == 1 && hidi_calls[1] == 2);
     check("the last closes", RH_close(b) == RH_OK);
 #endif
+    {
+        // A box in the USB registry that the driver doesn't open: the first call waits for it (READY_WAIT_MS) and gives
+        // up; later calls for the same arrival don't wait again; a new arrival is waited for again.
+        void *a = RH_open();
+        atomic_store(&box_attached, 0); atomic_store(&usb_entry, 5);
+        SL4_version_t vv;
+        NSDate *t0 = [NSDate date];
+        int first = RH_get_firmware_version(a, &vv);
+        double waited_first = -[t0 timeIntervalSinceNow];
+        t0 = [NSDate date];
+        int again = RH_get_firmware_version(a, &vv);
+        double waited_again = -[t0 timeIntervalSinceNow];
+        atomic_store(&usb_entry, 6);
+        t0 = [NSDate date];
+        RH_get_firmware_version(a, &vv);
+        double waited_new = -[t0 timeIntervalSinceNow];
+        atomic_store(&usb_entry, 0); atomic_store(&box_attached, 1);
+        check("a box the driver doesn't open: waited for once (2 s), not again for the same arrival, again for a new one",
+              first == RH_ERR_NOT_CONNECTED && again == RH_ERR_NOT_CONNECTED && waited_first > 1.8 && waited_again < 0.2 &&
+              waited_new > 1.8);
+        RH_close(a);
+    }
     {
         // A handle closed while another's callback is running: none of its callbacks runs once its close has returned.
         boot_reply = 0x13; boot_device = 0;

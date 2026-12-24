@@ -1115,6 +1115,16 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       the queue is a `POLL_Q_BLOCK`, which notes its thread, SL4Api's own (`RH_set_midi_channels`) included.
     - Test: `make apicoretest` (new for the SL 4, from the SL 2's test, in `make hosttests`): a handle closed while
       another's callback runs gets none of its callbacks once its close has returned (fails before, three runs of three).
+65. **A box the driver never opened was waited for on every Api call.**
+    - Symptom: none seen. If the driver couldn't open an attached box (macOS refused the open, or something else held the
+      device), every Api command, `RH_is_connected` and Serato's deck request waited the full 2 s for it before returning
+      12: a client calling on its main thread stalled 2 s a call for as long as the box stayed so.
+    - Cause: `ready_hal_device` waits up to `READY_WAIT_MS` for the driver to open a box that has just arrived, and nothing
+      remembered that the wait for the same arrival had already timed out.
+    - Fix: as the SL 2's (its entry 135): the registry entry whose wait timed out is kept (`g_ready_timed_out`); calls
+      for the same arrival return at once, and a new arrival is waited for again.
+    - Test: `make apicoretest`: a box the driver doesn't open is waited for once (2 s), not again for the same arrival,
+      and again for a new one (fails before).
 
 ## Testing
 
