@@ -528,7 +528,7 @@ EXPORT int RH_set_midi_channels(void *h, const RH_midi_ch_data_t *ch) {
     /* Every handle's callback, on the callback queue, as Rane's (from its kernel extension's
        notification), with the value as it is stored: {a, b & 0xFF}. */
     RH_midi_ch_data_t v = { ch->a & 0xFF, ch->b & 0xFF };
-    dispatch_async(g_poll_q, ^{
+    dispatch_async(g_poll_q, POLL_Q_BLOCK(
         int n;
         Client *cs = clients_snapshot(&n);
         for (int i = 0; i < n; i++) {
@@ -537,7 +537,7 @@ EXPORT int RH_set_midi_channels(void *h, const RH_midi_ch_data_t *ch) {
             cs[i].midi(&copy);
         }
         free(cs);
-    });
+    ));
     return RET(RH_OK);
 }
 

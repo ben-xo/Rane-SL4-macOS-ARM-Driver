@@ -85,6 +85,12 @@ flashstandintest:
 dumpargstest:
 	tools/test-sl4dump-args.sh
 
+# apicoretest: SL4Api on the shared Api core against a stand-in driver and box (tools/test-api-core.m): no box, no driver
+apicoretest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-api-core.m -o build/test-api-core
+	build/test-api-core
+
 # kittest: the shared test-kit code (the Serato step, the diagnostic's Serato list) and validate's Serato step and
 # driver-log check, with stand-ins: no box, no app opened, nothing installed (tools/kit/kittest.sh)
 kittest:
@@ -142,7 +148,7 @@ controlpanel:
 # hosttests: every test that needs no box and is safe with one attached (the driver's code on stand-ins, the panels, the kit, the
 # flasher's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
 # (flashstandintest isn't among them: it refuses while a Rane device is attached.)
-hosttests: mixtest flashargstest dumpargstest kittest reporttest faulttest thrutest paneltest controlpaneltest
+hosttests: mixtest flashargstest dumpargstest apicoretest kittest reporttest faulttest thrutest paneltest controlpaneltest
 
 package: hosttests
 	Installer/build-pkg.sh $(VERSION)
@@ -189,4 +195,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest flashstandintest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest
+.PHONY: dumpargstest apicoretest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest flashstandintest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together clean kittest

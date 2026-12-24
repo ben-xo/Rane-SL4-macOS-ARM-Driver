@@ -31,6 +31,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - As it starts, the driver logs each SL 4 it can see on USB, with its product ID and bcdDevice, or that it sees none, as the Sixty-series driver does: a diagnostic then tells a driver that can't see the box from one that saw it and failed to open it.
 
 ### Fixed
+- SL4Api no longer calls a closed handle's callback after its close has returned.
 - A computer that left the SL 4's other USB port while this Mac wasn't listening is noticed, and the decks go back on thru.
 - Serato's stream starting more than 5 s after it asked for its decks gets its own decks, not every deck on USB.
 - Decks owed to Serato while the SL 4 was idle are set as Serato asked, not dropped by the check after connecting.
