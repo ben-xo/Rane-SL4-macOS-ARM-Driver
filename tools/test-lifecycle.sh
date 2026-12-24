@@ -9,9 +9,9 @@
 # state (on USB, connected to its driver, its rate) with its driver's log and the reports its listener hears, made from
 # its checkout's tools/device.sh and hwtest.sh device block (its rates, who sets them, its USB ports). A stand-in
 # person does each step's prompt as its step ID says.
-# PASS: lifecycle.sh ends PASS, each step's results are PASS but for the SKIPs a box that sets its own rate gives by
-# design, and each prompt at the boxes names every box. Prints each step's "N PASS, M FAIL, K SKIP", and keeps
-# lifecycle.sh's output in build/lifecycletest-<date>-<time>.txt. Exit 0 or 1.
+# PASS: lifecycle.sh ends PASS, each step's results are PASS but for the SKIPs a box that sets its own rate, or whose
+# rate is fixed, gives by design, and each prompt at the boxes names every box. Prints each step's "N PASS, M FAIL,
+# K SKIP", and keeps lifecycle.sh's output in build/lifecycletest-<date>-<time>.txt. Exit 0 or 1.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 D=$(mktemp -d "${TMPDIR:-/tmp}/lifecycletest.XXXXXX") || exit 1
@@ -35,7 +35,7 @@ for r in "${ROOTS[@]}"; do
     # Two USB ports where the block's usb_socket does something (a box with one has `usb_socket() { :; }`).
     ports=2; echo "$blk" | grep -qE '^usb_socket\(\) \{ :; \}' && ports=1
     mkdir -p "$D/state/$slug" "$D/co/$slug/tools/latency/bin"
-    read -r vid pid <<< "$ids"
+    read -r vid pid _ <<< "$ids"   # the first pair, where device.sh lists several
     printf 'DEV=%q\nSUBSYS=%q\nPANEL=%q\nVID=%q\nPID=%q\nRATES=%q\nRATE_CONTROL=%q\nPORTS=%q\n' \
         "$dev" "$sub" "$panel" "$vid" "$pid" "$rates" "$rctl" "$ports" > "$D/state/$slug/facts"
     echo "${rates%% *}" > "$D/state/$slug/rate"
@@ -156,10 +156,11 @@ others=(); for r in "${ROOTS[@]:1}"; do others+=("$D/co/$(. "$r/tools/device.sh"
 PATH="$BIN:$PATH" HWTEST_GATE_WAIT=60 HWTEST_WAIT=60 /bin/bash "$C/tools/lifecycle.sh" ${others[@]+"${others[@]}"} > "$D/out.txt" 2>&1
 rc=$?
 ok "$([ $rc = 0 ] && echo 0 || echo 1)" "lifecycle.sh ends PASS" "exit $rc: $(grep '^lifecycle: ' "$D/out.txt" | tail -1)"
-# Each step's results, from its own lines: a SKIP is a FAIL here, but a box that sets its own rate's report SKIPs.
+# Each step's results, from its own lines: a SKIP is a FAIL here, but the report SKIPs of a box that sets its own rate
+# or whose rate is fixed.
 awk '/^--- /{ step = $0; sub(/^--- /, "", step) } /^=== lifecycle summary/{ exit }
      /^(PASS|FAIL|SKIP)  /{ n[step, $1]++; if (!(step in seen)) { seen[step] = 1; order[++k] = step }
-                           if ($1 == "SKIP" && $0 !~ /the device lists one rate/) bad[step] = bad[step] "\n      " $0
+                           if ($1 == "SKIP" && $0 !~ /the device (lists|has) one rate/) bad[step] = bad[step] "\n      " $0
                            if ($1 == "FAIL") bad[step] = bad[step] "\n      " $0 }
      END { for (i = 1; i <= k; i++) { s = order[i]
                printf "%s  %s: %d PASS, %d FAIL, %d SKIP%s\n", (s in bad) ? "FAIL" : "PASS", s, n[s, "PASS"], n[s, "FAIL"], n[s, "SKIP"], bad[s] } }' "$D/out.txt" > "$D/steps"
