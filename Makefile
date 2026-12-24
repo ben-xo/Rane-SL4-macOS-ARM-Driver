@@ -70,6 +70,13 @@ flash:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sl4flash.m tools/SL4Passthrough.m -o sl4flash
 	tools/check-macos-calls.sh sl4flash
 
+# uidtest: each model's device and model UIDs, built by the shared rule from plugin/SL4Models.h, against the last
+# release's: users' settings are kept under them (tools/test-model-uids.c)
+uidtest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Iplugin -Itools tools/test-model-uids.c -o build/test-model-uids
+	build/test-model-uids
+
 # flashargstest: sl4flash's argument rules (exactly one action, and the options that go with it), on a
 # build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sl4flash-args.sh);
 # and the lens-40 guard against an attached Rane device, against a stand-in ioreg (tools/firmware/test-rane-attached.sh)
@@ -151,7 +158,7 @@ controlpanel:
 # hosttests: every test that needs no box and is safe with one attached (the driver's code on stand-ins, the panels, the kit, the
 # flasher's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
 # (flashstandintest isn't among them: it refuses while a Rane device is attached.)
-hosttests: mixtest flashargstest dumpargstest apicoretest kittest reporttest faulttest thrutest paneltest controlpaneltest
+hosttests: mixtest flashargstest dumpargstest apicoretest kittest reporttest faulttest thrutest paneltest controlpaneltest uidtest
 
 package: hosttests
 	Installer/build-pkg.sh $(VERSION)
@@ -205,4 +212,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: dumpargstest apicoretest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest flashstandintest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together lifecycle clean kittest
+.PHONY: uidtest dumpargstest apicoretest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest flashstandintest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together lifecycle clean kittest

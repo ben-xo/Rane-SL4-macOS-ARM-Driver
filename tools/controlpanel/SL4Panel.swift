@@ -3,11 +3,11 @@
 
 import SwiftUI
 
-/// Written by hand, until it is built from the driver's model rows: it must match the driver (plugin/SL4Device.m: its model
-/// row, MODEL_ROWS, for the first product ID and the full name; VID; the device's name and UID; the 'sl4' properties;
-/// NDECKS, DECK_BASE and DECK_STRIDE for the thru notes; NCH; RATES), tools/sl4panel.m (SL4_PRODUCT_ID_ALT, the second
-/// product ID), tools/device.sh (APP_NAME, DRIVER_PATH) and the plug-in's Info.plist (its bundle ID). controlpaneltest
-/// compares them (driver-facts.m). The newest firmware, the loader's text and the notices are the panel's own.
+/// Written by hand, until it is built from the driver's model row: it must match the box's facts (plugin/SL4Models.h: the
+/// product ID, the full name, VID, the device's name and UID, the 'sl4' properties, the thru notes, the channels, the
+/// rates), tools/sl4panel.m (SL4_PRODUCT_ID_ALT, the second product ID), tools/device.sh (APP_NAME, DRIVER_PATH) and the
+/// plug-in's Info.plist (its bundle ID). controlpaneltest compares them (driver-facts.m). The newest firmware, the
+/// loader's text and the notices are the panel's own.
 let thisBox = BoxModel(
     name: "SL 4", fullName: "Rane SL 4",
     deviceUID: "com.rane.sl4.hal.device", pluginBundleID: "io.github.pepeleedj.sl4device",

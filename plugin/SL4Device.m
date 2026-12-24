@@ -45,8 +45,9 @@
 #ifndef SL4_VERSION
 #error "SL4_VERSION is set by the Makefile, from VERSION"
 #endif
-#define VID          0x1cc5
-#define PID          0x000f
+#include "SL4Models.h"   /* the box's facts: its IDs, names, channels, rates, decks (plugin/RaneModel.h) */
+#define VID          SL4_VID
+#define PID          SL4_PID
 #define BCD_UPDATER  0x9900  /* the box's firmware updater (ARM bootloader): HID only, no audio */
 #define BCD_AUDIO    0x0100  /* running firmware: the 4-interface audio device */
 #define IF_PLAY      1
@@ -57,10 +58,10 @@
 #define EP_HID_OUT   0x01
 #define EP_HID_IN    0x81
 
-#define NCH          10
-#define FRAME_BYTES  40      /* 10 ch * 4 bytes (24-bit left-justified in 32-bit int) */
+#define NCH          SL4_NCH
+#define FRAME_BYTES  SL4_FRAME_BYTES   /* 10 ch * 4 bytes (24-bit left-justified in 32-bit int) */
 _Static_assert(FRAME_BYTES == NCH * SAMPLE_BYTES, "a frame is a sample per channel");
-#define PKT_MAX      520     /* wMaxPacketSize of EP 0x06/0x82: 13 frames * 40 bytes per microframe (96 kHz) */
+#define PKT_MAX      SL4_PKT_MAX   /* wMaxPacketSize of EP 0x06/0x82: 13 frames * 40 bytes per microframe (96 kHz) */
 #define CAP_PKTS     8       /* 1 ms per transfer */
 #define CAP_NXF      256     /* capture transfers kept queued: a completion stall up to about 250 ms loses no input [inferred: in the SL 2's #59,
                                 gaps of 5 to 108 ms under load came from stalls of about 60 to 170 ms]. On EHCI too [measured with the SL 2: the 2010
@@ -69,14 +70,6 @@ _Static_assert(FRAME_BYTES == NCH * SAMPLE_BYTES, "a frame is a sample per chann
 #define PLAY_PKTS    8       /* 1 ms per transfer */
 #define RING_FRAMES  131072  /* ~1.36 s at 96 kHz */
 #define RING_MASK    (RING_FRAMES - 1)
-
-/* Custom CoreAudio Property Selectors */
-#define kSL4PropHIDCommand  'sl4h'   /* CFDataRef (64B cmd in -> 64B reply out) */
-#define kSL4PropStatus      'sl4s'   /* CFDataRef (RaneStatusPacket out) */
-#define kSL4PropUnsolQueue  'sl4q'   /* CFDataRef (this client's queued 64B reports, oldest first) */
-#define kSL4PropMeters      'sl4m'   /* CFDataRef (20 Float32: peak level of inputs 1-10, then outputs 1-10) */
-#define kSL4PropAppDecks    'sl4d'   /* CFNumberRef: set by SL4Api inside Serato, which expects its decks back (app_decks); reads 1 from then until they go on thru */
-#define kSL4PropInSafety    'sl4i'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
 
 /* The box's HID protocol (docs/SL4-COMMANDS.md). Every command and reply is one 64-byte report:
    [0] = command, [1..4] = tag (echoed in the reply), [5..] = arguments / results. The box's USB chip
@@ -106,7 +99,7 @@ enum {
     SL4_REPORT_RATE        = 0x4B,   /*   [5..7] the box's new sample rate, 24-bit big-endian */
     SL4_REJECTED           = 0xFF,   /* reply to a command the box doesn't have */
     SL4_REFUSED            = 0xFE,   /* reply to a command the box refused (bad arguments) */
-    SL4_NOTE_THRU_DECK1    = 0x5C,   /* decks 1-4 are notes 0x5C-0x5F: Note On = analogue thru, Note Off = USB audio */
+    SL4_NOTE_THRU_DECK1    = SL4_THRU_BASE,   /* 0x5C: decks 1-4 are notes 0x5C-0x5F: Note On = analogue thru, Note Off = USB audio */
     SL4_NOTE_P020          = 0x60,   /* the box's input P0.20 (not traced): reported only */
     /* Debug commands (debug build only): handled by the driver, never sent to the box. */
     SL4_CMD_DEBUG_FIRST    = 0xF0,   /* this and above are debug commands; a release build refuses them */
@@ -126,9 +119,7 @@ enum {
     SL4_CMD_DBG_FAULT      = 0xF7,   /* close the box as after an exception (usb_fault): the next use opens it again */
     SL4_CMD_DBG_RELIST     = 0xFD,   /* set the device up again (relist_device), as a new input safety offset does */
 };
-#define SL4_NDECKS     4          /* decks with a thru switch (notes 0x5C-0x5F); the fifth pair, Aux, has none */
-#define SL4_RATE_48K   48000
-#define SL4_RATE_96K   96000
+#define SL4_NDECKS     SL4_THRU_PAIRS   /* decks with a thru switch (notes 0x5C-0x5F); the fifth pair, Aux, has none */
 
 enum {
     kObjPlugIn    = kAudioObjectPlugInObject,
@@ -152,7 +143,7 @@ enum {
 static os_log_t g_log;
 #define LOG(fmt, ...) os_log(g_log, "[SL4] " fmt, ##__VA_ARGS__)
 #define LOG_ERR(fmt, ...) os_log_error(g_log, "[SL4] " fmt, ##__VA_ARGS__)
-#define LOG_BOX(fmt, ...) LOG("Rane SL 4" fmt, ##__VA_ARGS__)   /* a line that starts with the box's name (fmt continues it) */
+#define LOG_BOX(fmt, ...) LOG(SL4_PRODUCT fmt, ##__VA_ARGS__)   /* a line that starts with the box's name (fmt continues it) */
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
    "DBG" log lines) and the 'sl4h' debug commands (SL4_CMD_DBG_*, from 0xF0 up: test hooks,
@@ -164,7 +155,7 @@ static os_log_t g_log;
 /* The same switch under a name every Rane driver defines, which the engine (plugin/engine/ and the code that is the
    same in the four drivers) tests; and the driver's reverse-DNS name, for its log subsystem and queue labels. */
 #define ENGINE_DEBUG SL4_DEBUG
-#define DRIVER_ID "com.rane.sl4"
+#define DRIVER_ID SL4_DRIVER_ID
 #if ENGINE_DEBUG
 #define DBG_LOG(fmt, ...) LOG(fmt, ##__VA_ARGS__)
 #define DBG_DO(stmt)      do { stmt; } while (0)
@@ -251,7 +242,7 @@ static pthread_mutex_t g_unsol_mtx = PTHREAD_MUTEX_INITIALIZER;
    (rate_load / rate_save), so the device comes up at it after a restart of coreaudiod and a box that
    stays at 96 kHz doesn't make every connect a configuration change; 48 kHz until a box is read. */
 #define RATE_STORAGE_KEY CFSTR("sample rate")
-static Float64  g_sr = SL4_RATE_48K;
+static Float64  g_sr = SL4_RATE_1;   /* the rate the box powers up at */
 static UInt32   g_io_clients = 0;
 #define IO_CLIENTS_MAX 64
 static UInt32   g_io_cids[IO_CLIENTS_MAX];   /* the client IDs counted in g_io_clients (g_mutex); cleared with
@@ -1761,7 +1752,7 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
         atomic_store(&g_late_input, ehci);
         if (ehci) atomic_store(&g_early_state, EARLY_NONE);   /* known now: nothing to judge on this controller */
         atomic_store(&g_hub_depth, hubs);
-        if (hubs) LOG("Rane SL 4 is connected through %u USB hub%{public}s", hubs, hubs > 1 ? "s" : "");
+        if (hubs) LOG(SL4_PRODUCT " is connected through %u USB hub%{public}s", hubs, hubs > 1 ? "s" : "");
         if (ehci) LOG("The SL 4 is on a USB 2 (EHCI) controller, where input can't be read early: input safety offset %.1f ms",
                       in_safety_setting() / 1000.0);
         IOObjectRelease(svc);
@@ -2074,7 +2065,7 @@ static bool usb_open_all_do(void) {
     g_cap_far_logged = false;
     for (int i = 0; i < g_cap_nxf; i++) cap_submit(i, gen);
 
-    LOG("Streaming started on Rane SL 4 (%.0f Hz)", g_sr);
+    LOG("Streaming started on " SL4_PRODUCT " (%.0f Hz)", g_sr);
     return true;
 }
 static bool usb_open_all(void) {
@@ -2163,7 +2154,7 @@ static void usb_stop_streaming(bool box_attached) {
    0x9900, HID only, and passes no audio until its firmware is written again (tools/firmware/sl4flash). The driver never
    opens it, and leaves it to the firmware tools. Running its firmware it is bcdDevice 0x0100, the only one with the
    audio interfaces; any other is neither, and left alone. It has no RAM-loaded bootstrap: its 1.02 is a firmware. */
-#define MODEL_ROWS { .pid = PID, .product = "Rane SL 4", .loader_bcd = BCD_UPDATER, .audio_bcd = BCD_AUDIO, \
+#define MODEL_ROWS { .pid = PID, .product = SL4_PRODUCT, .loader_bcd = BCD_UPDATER, .audio_bcd = BCD_AUDIO, \
                      .bootstrap_version = 0, \
                      .loader_log = "is in its firmware updater (bcdDevice 0x9900): no audio until its firmware is written " \
                                    "again (tools/firmware/sl4flash)." }
@@ -2198,14 +2189,14 @@ static void rate_gap_wait(void) {
    48 and 96 kHz on its SAMPLE RATE switch and no command that sets it; read with 0x4A (3 bytes, big-endian), reported
    by the box when it changes (0x4B, hid_report), and followed through the HAL's configuration-change handshake
    (rate_follow). It has no rate event of its own and no set command. */
-#define RATE_BY_BOX      1
-#define RATE_FIXED       0
-#define RATES            (Float64)SL4_RATE_48K, (Float64)SL4_RATE_96K
+#define RATE_BY_BOX      (SL4_RATE_OWNER == RANE_RATE_BOX)
+#define RATE_FIXED       (SL4_RATE_OWNER == RANE_RATE_FIXED)
+#define RATES            (Float64)SL4_RATE_1, (Float64)SL4_RATE_2
 #define CMD_GET_RATE     SL4_CMD_GET_RATE
 #define RATE_GET_BYTES   3
 #define CMD_SET_RATE     0
 #define EVT_SAMPLE_RATE  0
-#define BOX_NAME         "the SL 4"
+#define BOX_NAME         "the " SL4_NAME
 #include "engine/rate.inc.m"
 
 /* The decks' analogue thru (engine/deck.inc.m). The SL 4 has four, each set with a Hidi Note On (thru) or Note Off (USB
@@ -2225,7 +2216,7 @@ static void rate_gap_wait(void) {
 #define DECK_RANGE           0
 #define DECK_REPORTS_KNOWN   1    /* a deck's note comes only when it is changed */
 #define SETTLE_STATE_MS      200  /* the state dump's reports arrive within it */
-#define TWO_PORTS            1
+#define TWO_PORTS            (SL4_USB_PORTS == 2)
 #define DECK_REPORT_ALL      0
 #define APP_THRU_STORAGE_KEY CFSTR("decks as serato left them")   /* bit d: deck d + 1 on thru */
 #include "engine/deck.inc.m"
@@ -2332,9 +2323,7 @@ static pthread_mutex_t g_vol_mtx = PTHREAD_MUTEX_INITIALIZER;
 /* The volume controls' names: [0] the master, [1..NCH] each output channel, as printed on the box. The channel order:
    decks 1-4, then Aux (docs/SL4-COMMANDS.md, "Channel order"). */
 static CFStringRef const kVolNames[1 + NCH] = {
-    CFSTR("Output Volume"), CFSTR("Deck 1 Out L"), CFSTR("Deck 1 Out R"), CFSTR("Deck 2 Out L"),
-    CFSTR("Deck 2 Out R"), CFSTR("Deck 3 Out L"), CFSTR("Deck 3 Out R"), CFSTR("Deck 4 Out L"),
-    CFSTR("Deck 4 Out R"), CFSTR("Aux Out L"), CFSTR("Aux Out R")
+    CFSTR("Output Volume"), SL4_OUT_NAMES(RANE_CFSTR)
 };
 
 /* The output volume and mute (vol_*), shared with the other SL drivers. */
@@ -2620,7 +2609,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             case kAudioPlugInPropertyTranslateUIDToDevice: {
                 CFStringRef u = (qd && qsz >= sizeof(CFStringRef)) ? *(CFStringRef*)qd : NULL;
-                *(AudioObjectID*)outData = (device_published() && u && CFEqual(u, CFSTR("com.rane.sl4.hal.device")))
+                *(AudioObjectID*)outData = (device_published() && u && CFEqual(u, CFSTR(SL4_DEVICE_UID)))
                                          ? kObjDevice : kAudioObjectUnknown;
                 *outSize = sizeof(AudioObjectID);
                 return 0;
@@ -2634,11 +2623,11 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioObjectPropertyBaseClass: *(AudioClassID*)outData = kAudioObjectClassID; *outSize = sizeof(AudioClassID); return 0;
             case kAudioObjectPropertyClass: *(AudioClassID*)outData = kAudioDeviceClassID; *outSize = sizeof(AudioClassID); return 0;
             case kAudioObjectPropertyOwner: *(AudioObjectID*)outData = kObjPlugIn; *outSize = sizeof(AudioObjectID); return 0;
-            case kAudioObjectPropertyName: *(CFStringRef*)outData = CFSTR("SL 4"); *outSize = sizeof(CFStringRef); return 0;
+            case kAudioObjectPropertyName: *(CFStringRef*)outData = CFSTR(SL4_NAME); *outSize = sizeof(CFStringRef); return 0;
             case kAudioObjectPropertyManufacturer: *(CFStringRef*)outData = CFSTR("Rane Corporation"); *outSize = sizeof(CFStringRef); return 0;
-            case kAudioObjectPropertyModelName: *(CFStringRef*)outData = CFSTR("Rane SL 4"); *outSize = sizeof(CFStringRef); return 0;
-            case kAudioDevicePropertyDeviceUID: *(CFStringRef*)outData = CFSTR("com.rane.sl4.hal.device"); *outSize = sizeof(CFStringRef); return 0;
-            case kAudioDevicePropertyModelUID: *(CFStringRef*)outData = CFSTR("com.rane.sl4.hal.model"); *outSize = sizeof(CFStringRef); return 0;
+            case kAudioObjectPropertyModelName: *(CFStringRef*)outData = CFSTR(SL4_PRODUCT); *outSize = sizeof(CFStringRef); return 0;
+            case kAudioDevicePropertyDeviceUID: *(CFStringRef*)outData = CFSTR(SL4_DEVICE_UID); *outSize = sizeof(CFStringRef); return 0;
+            case kAudioDevicePropertyModelUID: *(CFStringRef*)outData = CFSTR(SL4_MODEL_UID); *outSize = sizeof(CFStringRef); return 0;
             case kAudioDevicePropertyTransportType: *(UInt32*)outData = kAudioDeviceTransportTypeUSB; *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyRelatedDevices: *(AudioObjectID*)outData = kObjDevice; *outSize = sizeof(AudioObjectID); return 0;
             case kAudioDevicePropertyClockDomain: *(UInt32*)outData = 0x52414E34; *outSize = sizeof(UInt32); return 0;
@@ -2700,18 +2689,9 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             }
             case kAudioObjectPropertyElementName: {
-                /* Decks 1-4, then Aux, as measured through a loopback cable on each jack (its descriptors
-                   name the channels only "CH1".."CH10"; docs/SL4-COMMANDS.md, "Channel order"). */
-                static CFStringRef const inNames[NCH] = {
-                    CFSTR("Deck 1 In L"), CFSTR("Deck 1 In R"), CFSTR("Deck 2 In L"), CFSTR("Deck 2 In R"),
-                    CFSTR("Deck 3 In L"), CFSTR("Deck 3 In R"), CFSTR("Deck 4 In L"), CFSTR("Deck 4 In R"),
-                    CFSTR("Aux In L"), CFSTR("Aux In R")
-                };
-                static CFStringRef const outNames[NCH] = {
-                    CFSTR("Deck 1 Out L"), CFSTR("Deck 1 Out R"), CFSTR("Deck 2 Out L"), CFSTR("Deck 2 Out R"),
-                    CFSTR("Deck 3 Out L"), CFSTR("Deck 3 Out R"), CFSTR("Deck 4 Out L"), CFSTR("Deck 4 Out R"),
-                    CFSTR("Aux Out L"), CFSTR("Aux Out R")
-                };
+                /* Decks 1-4, then Aux (SL4Models.h: SL4_IN_NAMES, SL4_OUT_NAMES). */
+                static CFStringRef const inNames[NCH] = { SL4_IN_NAMES(RANE_CFSTR) };
+                static CFStringRef const outNames[NCH] = { SL4_OUT_NAMES(RANE_CFSTR) };
                 UInt32 el = addr->mElement;
                 if (el >= 1 && el <= NCH) {
                     CFStringRef nm = (sc == kAudioObjectPropertyScopeInput) ? inNames[el-1] : outNames[el-1];
@@ -2825,7 +2805,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioObjectPropertyClass: *(AudioClassID*)outData = kAudioStreamClassID; *outSize = sizeof(AudioClassID); return 0;
             case kAudioObjectPropertyOwner: *(AudioObjectID*)outData = kObjDevice; *outSize = sizeof(AudioObjectID); return 0;
             case kAudioObjectPropertyName:
-                *(CFStringRef*)outData = (oid == kObjStreamIn) ? CFSTR("SL 4 Input Stream") : CFSTR("SL 4 Output Stream");
+                *(CFStringRef*)outData = (oid == kObjStreamIn) ? CFSTR(SL4_NAME " Input Stream") : CFSTR(SL4_NAME " Output Stream");
                 *outSize = sizeof(CFStringRef); return 0;
             case kAudioStreamPropertyIsActive: *(UInt32*)outData = 1; *outSize = sizeof(UInt32); return 0;
             case kAudioStreamPropertyDirection: *(UInt32*)outData = (oid == kObjStreamIn) ? 1 : 0; *outSize = sizeof(UInt32); return 0;
