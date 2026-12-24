@@ -118,8 +118,10 @@ while each load ran, 20 s per load at 6 to 12 ms and 120 s at 6 ms, 2026-12-18]:
 run over and over gave no input glitch. A load saturating memory bandwidth (both cores, 3.3 to 3.5 GB/s) gave about 2 brief
 glitches a minute, now and then with a stall of 57 to 131 ms. 8, 10 and 12 ms did no better: the glitches come from rare long
 stalls in completion delivery, which no offset a DJ would accept covers, so 6 ms stays. Serato in REL hears such a glitch as a
-dropout and a small lasting slip (a DVS test on the same Air). The user docs therefore say: memory-heavy work on an older Mac
-causes brief input dropouts; close it while playing. Not measured: an SL 4, or Serato itself, under these loads.
+dropout and a small lasting slip (a DVS test on the same Air). The user docs therefore say only what was measured: heavy
+background work on an older Mac can cause brief input dropouts; close other apps while playing. Not measured: an SL 4, or
+Serato itself, under these loads, and any other kind of load (disk, other USB traffic, graphics), so the user docs give no
+examples of one.
 
 ### 3. Playback: deep schedule with late writes (`dp_*`)
 
@@ -1082,6 +1084,27 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       try goes through `set_thru`, which asks `0x45` again and leaves the decks alone with a computer on the other port.
     - Test: `make faulttest`: Serato's owed decks are set as its stream starts, and a stream's within a second (fails
       before); the case for an unanswered `0x45` as Serato asks now expects its stream's start to set them.
+62. **A computer that left the SL 4's other port unannounced was never noticed.**
+    - Symptom: none seen. If the box's `0x46` (the other computer gone) reached this Mac while its reports were off
+      (asleep, or before the settle check turned them on again), `port_b` kept saying a computer was there: the decks
+      stayed on USB with no DJ, the status showed a phantom second computer, and Serato's decks weren't noted.
+    - Cause: only the `0x46` report led to `other_computer_left`, and nothing asked `0x45` again.
+    - Fix: as the SL 2's (its entry 131): the settle check asks who is on the ports (`ports_ask`, which `set_thru` uses
+      too); a computer gone from the other port is handled as if the `0x46` had come. The decks are still left alone
+      while a computer is on the other port, or while the box doesn't say.
+    - Test: `make faulttest`: a computer gone from the other port unannounced is noticed by the settle check, and the
+      decks go back on thru (fails before).
+63. **Serato's stream starting more than 5 s after it asked for its decks got every deck on USB.**
+    - Symptom: none seen; the gap between Serato's asking and its stream isn't measured (a slow launch or library load).
+      The decks went back on thru after 5 s, Serato's claim was dropped, and its stream then put every deck on USB, the
+      Serato DJ Pro 2.5.5 inversion `app_decks` exists to prevent.
+    - Cause: the claim lasted only the 5 s wait; the stream's start didn't know whose stream it was.
+    - Fix: as the SL 2's (its entry 132): the driver keeps the device's clients with their processes (`SL4_AddDeviceClient`,
+      `SL4_RemoveDeviceClient`, `deck_client_added`) and the process that asked (`app_decks`, from the property write's
+      process ID). When that process's stream starts it gets its own decks, however late; another app's stream gets USB
+      audio; the claim ends with the process's last client.
+    - Test: `make faulttest`: Serato's stream starting long after it asked gets its own decks; another app's stream after
+      the same wait gets USB audio; once Serato's process has gone, nothing is kept (fails before).
 
 ## Testing
 

@@ -21,7 +21,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - The credits in the download, the installer's pages and the commands name both authors: "by pepelee and Ben XO" at INSTALLATION COMPLETE and on the Control Panel command, with Instagram @benxo under @pepeleedj, in English and Spanish.
 - Diagnostic-Capture.command no longer asks you to read the file first, and opens a Finder window with it selected, as the test kit does with its zip; it, Test-Kit.command and README.txt/LEEME.txt say to run one of the two, not both, as the test kit's zip has the diagnostic in it.
 - The test kit's "Connect the SL 4" prompt says that typing n skips it, and a skip is recorded as one, not as the SL 4 not being seen.
-- README.md, README.txt and LEEME.txt advise users of older USB 2 Macs: memory-heavy background work (a video export, a large copy) can cause brief input dropouts, so close it while playing; the driver's 6 ms stays, as a longer offset doesn't help.
+- README.md, README.txt and LEEME.txt advise users of older USB 2 Macs: heavy background work can cause brief input dropouts, so close other apps while playing; a longer delay doesn't help.
 - The download's texts, the test kit, the test report form and COMMUNITY-TESTING.md state what to do and why, with no remarks on how much has been tested.
 - `docs/TO-TEST.md` (new, shared by the four drivers) lists what is still to be tested on a box; hwtest and validate no longer print "not yet timed" for a step with no measured time.
 - The SL 4 Control Panel says when the SL 4 is on USB but the driver isn't loaded ("The SL 4 is connected, but the driver isn't loaded."), or is loaded with no device for it ("The SL 4 isn't ready ... Unplug it and plug it in again."), as the Sixty-series panel does.
@@ -31,6 +31,8 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - As it starts, the driver logs each SL 4 it can see on USB, with its product ID and bcdDevice, or that it sees none, as the Sixty-series driver does: a diagnostic then tells a driver that can't see the box from one that saw it and failed to open it.
 
 ### Fixed
+- A computer that left the SL 4's other USB port while this Mac wasn't listening is noticed, and the decks go back on thru.
+- Serato's stream starting more than 5 s after it asked for its decks gets its own decks, not every deck on USB.
 - Decks owed to Serato while the SL 4 was idle are set as Serato asked, not dropped by the check after connecting.
 - Decks the SL 4 didn't take are tried again within two seconds and when a stream starts, not only just after connecting.
 - An SL 4 unplugged within half a second of being set up again no longer has macOS told twice that it left.

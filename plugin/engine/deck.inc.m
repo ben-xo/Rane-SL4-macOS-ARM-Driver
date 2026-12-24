@@ -69,6 +69,33 @@ static uint8_t g_routing_known[NDECKS];     /* each deck's routing as the driver
                                                routing (DECK_REPORTS_KNOWN, or a computer on the other port), what the box
                                                reported. What the settle check puts back */
 
+/* The device's clients and their processes (the HAL's AddDeviceClient and RemoveDeviceClient), so a stream's start knows
+   whose it is: Serato's stream gets Serato's decks whenever it starts, however long after it asked. g_mutex. */
+#define DECK_CLIENTS 32
+static struct { UInt32 client; pid_t pid; } g_clients[DECK_CLIENTS];
+static pid_t  g_app_pid;          /* the process that asked for Serato's decks (app_decks), until its last client goes */
+static UInt32 g_starting_client;  /* the client whose StartIO is starting the stream (0: a restart, or none) */
+static void deck_client_added(UInt32 client, pid_t pid) {
+    pthread_mutex_lock(&g_mutex);
+    for (int i = 0; i < DECK_CLIENTS; i++)
+        if (!g_clients[i].client) { g_clients[i].client = client; g_clients[i].pid = pid; break; }
+    pthread_mutex_unlock(&g_mutex);
+}
+static void deck_client_removed(UInt32 client) {
+    pthread_mutex_lock(&g_mutex);
+    bool app_left = g_app_pid != 0;
+    for (int i = 0; i < DECK_CLIENTS; i++) {
+        if (g_clients[i].client == client) g_clients[i].client = 0;
+        else if (g_clients[i].client && g_clients[i].pid == g_app_pid) app_left = false;
+    }
+    if (app_left) g_app_pid = 0;
+    pthread_mutex_unlock(&g_mutex);
+}
+static pid_t client_pid(UInt32 client) {
+    for (int i = 0; client && i < DECK_CLIENTS; i++) if (g_clients[i].client == client) return g_clients[i].pid;
+    return 0;
+}
+
 /* The decks, for the log: "left thru, right USB". */
 static const char *deck_list(const uint8_t thru[NDECKS], char *buf, size_t size) {
     size_t at = 0;
@@ -111,6 +138,26 @@ static bool    g_owed_retrying;           /* set_thru is called by the retry its
 #define OWED_RETRIES  4
 static void owed_retry_later(uint32_t call, int left);
 
+#if TWO_PORTS
+/* Ask the box who is on its ports (0x45), up to tries times (it may still be starting up), and note it in the status. True
+   if it answered; *other: a computer is on the other port. A computer gone from the other port that this Mac wasn't told
+   of (a 0x46 missed while its reports were off) is noticed here, and handled as if it had been (other_computer_left). */
+static bool ports_ask(int tries, bool *other) {
+    uint8_t r[HID_REPORT_LEN];
+    bool said = false;
+    for (int i = 0; i < tries && !said; i++) said = hid_cmd(CMD_PORT_STATUS, NULL, 0, r, NULL);
+    if (!said) return false;
+    uint8_t me = r[5] ? 2 : 1;
+    ST_LOCK();
+    bool was = g_st.port_b != 0;
+    g_st.port_a = me; g_st.port_b = r[6] ? (uint8_t)(3 - me) : 0;
+    ST_UNLOCK();
+    *other = r[6] != 0;
+    if (was && !*other) other_computer_left();
+    return true;
+}
+#endif
+
 /* Set every deck (1 = analogue thru), and the status with it. True if every deck was set. A deck the box didn't take keeps
    the routing the driver knew, and the decks are owed. On a box with two ports, with a computer on each the driver sets
    nothing: the box has one set of thru switches for both, and the DJs set them. A client's own commands don't come
@@ -118,19 +165,13 @@ static void owed_retry_later(uint32_t call, int left);
 static bool set_thru(const uint8_t thru[NDECKS]) {
     g_thru_calls++;
 #if TWO_PORTS
-    uint8_t r[HID_REPORT_LEN];
-    bool said = false;
-    for (int i = 0; i < 3 && !said; i++) said = hid_cmd(CMD_PORT_STATUS, NULL, 0, r, NULL);   /* it may still be starting up */
-    if (said) {
-        uint8_t me = r[5] ? 2 : 1;
-        ST_LOCK(); g_st.port_a = me; g_st.port_b = r[6] ? (uint8_t)(3 - me) : 0; ST_UNLOCK();
-    }
+    bool other = false, said = ports_ask(3, &other);
     g_decks_owed = !said;
     if (!said) {
         memcpy(g_owed_thru, thru, sizeof g_owed_thru);
         if (!g_owed_retrying) owed_retry_later(g_thru_calls, OWED_RETRIES);
     }
-    if (!said || r[6]) {
+    if (!said || other) {
         LOG("The decks are left as they are: %{public}s", said ? "a computer is on the box's other USB port"
             : "the box didn't say whether a computer is on its other USB port");
         return false;
@@ -249,10 +290,13 @@ static void decks_back_after(uint32_t ms, const char *why) {
 }
 static void thru_restore_later(void) { decks_back_after(STOP_WAIT_MS, "Analogue thru restored"); }
 
-/* Serato asks for its decks back (the app-decks property), before it asks the box how they are. Decks in use stay as they
-   are: those of an app that streams already, or of a stream that has only just stopped. */
-static void app_decks(void) {
+/* Serato asks for its decks back (the app-decks property; pid: its process), before it asks the box how they are. Decks in
+   use stay as they are: those of an app that streams already, or of a stream that has only just stopped. If its stream
+   doesn't start within RESUME_WAIT_MS the decks go back on thru, and its stream gets them when it does start
+   (decks_at_stream_start). */
+static void app_decks(pid_t pid) {
     pthread_mutex_lock(&g_mutex);
+    g_app_pid = pid;
     if (atomic_load(&g_box_present) && usb_ensure_hid() && !atomic_load(&g_loader_open)) {
         /* The decks count as set even if nothing was sent (a two-port box with no answer to 0x45, or a computer on its
            other port): Serato's stream start must not then put them all on USB over the decks it is owed. */
@@ -269,7 +313,8 @@ static void app_decks(void) {
     pthread_mutex_unlock(&g_mutex);
 }
 
-/* A stream starting (g_mutex held): the first stream takes the decks off thru; any other finds them in use and leaves them
+/* A stream starting (g_mutex held; g_starting_client: whose): the first stream takes the decks off thru (Serato's to its own
+   decks); any other finds them in use and leaves them
    (see g_decks_set). After a replug they are sent again, as the box may have started up since they were put back; and decks
    in use that the box didn't take (Serato's, asked for just before) are set now. */
 static void decks_at_stream_start(void) {
@@ -278,6 +323,11 @@ static void decks_at_stream_start(void) {
     if (g_resume_pending) {
         if (set_idle_routing()) LOG("Stream restarted after the replug: decks routed as before it");
         g_resume_pending = false;
+    } else if (!g_decks_set && g_app_pid && client_pid(g_starting_client) == g_app_pid) {
+        /* Serato's stream, starting after the decks went back on thru: its own decks, not USB audio over them. */
+        g_app_here = true;
+        char list[64];
+        if (set_thru(g_app_thru)) LOG("Serato's stream started: its decks as it left them: %{public}s", deck_list(g_app_thru, list, sizeof list));
     } else if (!g_decks_set) {
         set_usb_switches(true);
     } else if (g_decks_owed && set_thru(g_owed_thru)) {
@@ -334,6 +384,8 @@ static void deck_catch(const uint8_t *req) {
    finishes starting up after it is configured, and is suspended and resumed when the Mac sleeps). On the box open now,
    not one running Rane's bootstrap:
    - decks the box didn't answer about, or didn't take, when they were set (g_decks_owed): set now;
+   - on a box with two ports, who is on them (ports_ask): a computer gone from the other one while this Mac's reports were
+     off is noticed;
    - the rate (rate_reconcile);
    - the box's reports on again, streaming or not: if the try at connect was lost, this Mac would get none until the box
      connected again. It touches neither the decks nor the audio;
@@ -351,6 +403,10 @@ static void settle_box(const char *why, uint32_t gen) {
         if (g_decks_owed && set_thru(g_owed_thru)) LOG("%{public}s: the decks the box didn't take are set now", why);
         seen = atomic_load(&g_thru_reports); sets = atomic_load(&g_thru_sets);
         ST_LOCK(); for (int d = 0; d < NDECKS; d++) known |= (uint32_t)(g_routing_known[d] != 0) << d; ST_UNLOCK();
+#if TWO_PORTS
+        bool other;
+        ports_ask(1, &other);
+#endif
         rate_reconcile(why);
         idle = !atomic_load(&g_io_running);
         reports_on();
