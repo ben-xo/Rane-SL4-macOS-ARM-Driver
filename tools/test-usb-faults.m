@@ -9,6 +9,6 @@ static void box_cases(void);
 
 static void box_cases(void) {
     // The box table's row (engine/models.inc.m): its name, and no version is Rane's bootstrap (its 1.02 is a firmware).
-    check(!strcmp(svc_name((io_service_t)1), "Rane SL 4") && !version_is_loader(1, 2) && !version_is_loader(0, 0),
+    check(!strcmp(svc_name((io_service_t)1), "Rane SL 4") && !version_is_loader(1, 2, 0x4d46f2ac) && !version_is_loader(1, 2, 0) && !version_is_loader(0, 0, 0),
           "the SL 4's row: its name; no version is a bootstrap (its 1.02 is a firmware)", "");
 }
