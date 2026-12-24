@@ -158,7 +158,7 @@ controlpanel:
 # hosttests: every test that needs no box and is safe with one attached (the driver's code on stand-ins, the panels, the kit, the
 # flasher's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
 # (flashstandintest isn't among them: it refuses while a Rane device is attached.)
-hosttests: mixtest flashargstest dumpargstest apicoretest kittest reporttest faulttest thrutest paneltest controlpaneltest uidtest
+hosttests: mixtest flashargstest dumpargstest apicoretest kittest reporttest faulttest thrutest paneltest controlpaneltest uidtest lifecycletest
 
 package: hosttests
 	Installer/build-pkg.sh $(VERSION)
@@ -200,6 +200,12 @@ validate-together:
 lifecycle: latency
 	tools/lifecycle.sh $(WITH) $(ARGS)
 
+# lifecycletest: tools/lifecycle.sh's whole run, every step, on stand-ins for the boxes, their drivers and the person at
+# them, about 2 minutes (tools/test-lifecycle.sh); with WITH, for this checkout's box and each of WITH's at once:
+#   make lifecycletest WITH="<SL 2 checkout> <SL 3 checkout>"
+lifecycletest:
+	tools/test-lifecycle.sh $(WITH)
+
 # the hardware tests in one run (tools/hwtest.sh), on the installed driver with a box attached
 # (install a debug build first, make install DEBUG=1, to also run the debug-only tests):
 #   make hwtest ARGS="--loopback"   with the loopback cable in (Deck 1's output to its input); add
@@ -212,4 +218,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: uidtest dumpargstest apicoretest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest flashstandintest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together lifecycle clean kittest
+.PHONY: lifecycletest uidtest dumpargstest apicoretest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest flashstandintest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together lifecycle clean kittest
