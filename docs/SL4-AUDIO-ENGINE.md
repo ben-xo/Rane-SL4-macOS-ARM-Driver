@@ -267,7 +267,9 @@ event: the SL 4's own `0x4B` serves).
 
 A replacement for Rane's `SL4Api.framework` 2.0.1f1 (Rane's "Sixty-Eight" API), on top of §7, with the same
 exports, signatures and return codes. Serato DJ Pro 2.5.5 uses ten of them (`docs/SL4-COMMANDS.md`, "What
-Serato DJ Pro 2.5.5 uses"); `tools/sl4apitest.c` checks them as Serato calls them.
+Serato DJ Pro 2.5.5 uses"); `tools/sl4apitest.c` checks them as Serato calls them. `make api` checks that it exports
+exactly the names Rane's 2.0.1f1 exports for its API, 61 C functions and five C++ ones (`tools/api-exports/SL4Api.txt`,
+`tools/check-api-exports.sh`), and nothing else.
 
 What every Rane Api does alike is `tools/RaneApiCore.inc.m`, the same in the Api drivers (`tools/shared.txt`): a
 handle per client and its callbacks (`open_handle`, `close_handle`), finding the driver's device and reading its status,

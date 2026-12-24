@@ -53,6 +53,7 @@ install: plugin
 api:
 	$(CC) $(ARCH) -dynamiclib $(CFLAGS) -install_name /Library/Frameworks/SL4Api.framework/Versions/A/SL4Api -current_version $(VERSION) -compatibility_version 1.0.0 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin tools/SL4Api.m -o SL4Api
 	tools/check-macos-calls.sh SL4Api
+	tools/check-api-exports.sh SL4Api tools/api-exports/SL4Api.txt
 
 panel:
 	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Itools -Iplugin tools/sl4panel.m tools/SL4Passthrough.m -o sl4panel
