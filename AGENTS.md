@@ -4,9 +4,10 @@ Guidance for anyone changing this repository, human or AI agent. It records the 
 code follows and the lessons that cost real time to learn, so that later work stays consistent with it.
 How to set up, build, install, test and send a pull request is in `CONTRIBUTING.md`. The design and the bug
 history are in `docs/SL4-AUDIO-ENGINE.md`; the box's command protocol is in `docs/SL4-COMMANDS.md`. Read <!-- per-device: engine and commands docs -->
-both before changing the driver. `docs/MAINTAINING.md` applies only when the person you're working for says
-they're a maintainer of these drivers. Otherwise work in this repository alone, and don't copy changes to
-another one or suggest it.
+both before changing the driver. `docs/FIRMWARE-HISTORY.md` is every firmware Rane released for each box, which
+is best, the firmware updater, and how owners were offered it. `docs/MAINTAINING.md` applies only when the person
+you're working for says they're a maintainer of these drivers. Otherwise work in this repository alone, and don't
+copy changes to another one or suggest it.
 
 <!-- per-device { -->
 The driver shares its engine with the SL 2 and SL 3 drivers (pepeleedj/Rane-SL2-Macos-ARM-Driver and
@@ -194,6 +195,10 @@ the design:
 - Shared helpers live in one place (`SL4Passthrough`, `tools/latency/common.h`); don't copy them. <!-- per-device: the passthrough -->
 - **When you see multiple variations on one idea:** assess whether the differences are essential or just drift, present
   the findings, ask for the common code path for the idea to be implemented, and hook in the essential differences.
+- **Work toward the best available firmware:** "Build the drivers and control panels to work toward the best
+  available firmware. The desired action is not to accommodate firmware bugs in older firmware, but rather to push
+  the user to update the firmware to the best available. That's why the control panels highlight when you are not
+  using the best available firmware, and present you with the upgrade option." (Ben)
 
 **Comments**
 - Describe what the code does now and why. No code archaeology: not "the original code used…", "used to",
