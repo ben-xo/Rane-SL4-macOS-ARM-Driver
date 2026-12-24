@@ -4,7 +4,7 @@
 #import <Foundation/Foundation.h>
 #include <string.h>
 
-#define kSL4PropHIDCommand  'sl4h'
+#include "../plugin/SL4Models.h"   /* the device's UID and the driver's HID property */
 
 AudioObjectID sl4h_find_device(void) {
     AudioObjectPropertyAddress a = {
@@ -12,7 +12,7 @@ AudioObjectID sl4h_find_device(void) {
         kAudioObjectPropertyScopeGlobal,
         kAudioObjectPropertyElementMain
     };
-    CFStringRef uid = CFSTR("com.rane.sl4.hal.device");
+    CFStringRef uid = CFSTR(SL4_DEVICE_UID);
     AudioObjectID dev = kAudioObjectUnknown;
     UInt32 sz = sizeof(dev);
     OSStatus st = AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof(uid), &uid, &sz, &dev);

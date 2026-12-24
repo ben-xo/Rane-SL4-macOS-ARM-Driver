@@ -266,7 +266,7 @@ enum ControlPanelTest {
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
     }
     /// The BoxModel's facts that the driver and tools/device.sh also hold, in driver-facts.m's form, then device.sh's and the
-    /// plug-in's, then the second product ID, which sl4panel names (the driver has a model row only for the first).
+    /// plug-in's, then the second product ID, which SL4Models.h names (the driver's model row has only the first).
     static func facts() {
         let b = thisBox
         print("name \(b.name)")

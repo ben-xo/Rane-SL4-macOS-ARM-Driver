@@ -16,8 +16,8 @@ if [ $# = 0 ]; then
     { "$TMP/facts"
       (. "$HERE/../device.sh"; echo "app name $APP_NAME"; echo "driver path $DRIVER_PATH")
       echo "plugin bundle $(plutil -extract CFBundleIdentifier raw "$HERE/../../plugin/Device-Info.plist")"
-      # The box's second product ID, after HID command 0x1a: the driver has no model row for it, sl4panel names it.
-      echo "alt product $(sed -nE 's/^#define SL4_PRODUCT_ID_ALT +(0x[0-9a-fA-F]+).*/\1/p' "$HERE/../sl4panel.m")"; } > "$TMP/want"
+      # The box's second product ID, after HID command 0x1a: the driver's model row has none, SL4Models.h names it.
+      echo "alt product $(sed -nE 's/^#define SL4_ALT_PID +(0x[0-9a-fA-F]+).*/\1/p' "$HERE/../../plugin/SL4Models.h")"; } > "$TMP/want"
     "$TMP/test" --facts > "$TMP/got"
     if diff "$TMP/want" "$TMP/got" > "$TMP/diff"; then
         echo "PASS  the BoxModel says what the driver, device.sh and the plug-in say of the box ($(wc -l < "$TMP/want" | tr -d ' ') facts)"

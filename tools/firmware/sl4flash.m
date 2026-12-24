@@ -31,6 +31,7 @@
  */
 #import "SL4Passthrough.h"
 #import "armflash.h"
+#include "../../plugin/SL4Models.h"   /* the box's IDs, its name and Rane's last firmware */
 
 #define ARM_REPORT        SL4_REPORT
 #define ARM_CMD_VERSION   SL4_CMD_VERSION
@@ -63,13 +64,13 @@ static const flash_family_t kFamily = {
     .leave_aside = ", untested,",
     .check_asks = "0x01, 0x13, 0x45, 0x0a and 0x4A",
     .check_image_arg = false,   /* --check IMAGE isn't wanted for the SL 4 */
-    .vid = 0x1cc5,
+    .vid = SL4_VID,
 };
 
 /* Its one model [read: Rane's 1.02 image, its header and summary table; the FX2 firmware's descriptors]. */
 static const flash_model_t kModels[] = {
-    { 0x000F, 0x0010, "SL 4", "sl4", { 0x02, 0x1C, 0xC5, 0x00, 0x0F, 0x01, 0x00 }, 5, 0x4000, 0x7D000,
-      1, 2, "93f22e8e241e1ad273f250a3fecd0684b36acd6b33bf2113a27b1f3266312aa1" },
+    { SL4_PID, SL4_ALT_PID, SL4_NAME, "sl4", { 0x02, 0x1C, 0xC5, 0x00, 0x0F, 0x01, 0x00 }, 5, 0x4000, 0x7D000,
+      SL4_FW_LATEST_MAJ, SL4_FW_LATEST_MIN, "93f22e8e241e1ad273f250a3fecd0684b36acd6b33bf2113a27b1f3266312aa1" },
 };
 #define NMODELS (sizeof kModels / sizeof kModels[0])
 

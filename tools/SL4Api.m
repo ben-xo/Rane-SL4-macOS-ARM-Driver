@@ -41,14 +41,10 @@
 #error "SL4_VERSION is set by the Makefile, from VERSION"
 #endif
 
-#define VID              0x1cc5
-#define PID              0x000f
+#include "SL4Models.h"   /* the box's IDs, its device's UID and the driver's properties (plugin/) */
+#define VID              SL4_VID
+#define PID              SL4_PID
 #define BCD_RUNNING      0x0100   /* bcdDevice of the running firmware; 0x9900 = boot mode (no driver) */
-
-#define kSL4PropHIDCommand  'sl4h'
-#define kSL4PropStatus      'sl4s'
-#define kSL4PropUnsolQueue  'sl4q'
-#define kSL4PropAppDecks    'sl4d'
 
 enum {
     RH_OK                = 0,
@@ -143,7 +139,7 @@ typedef void (*rate_cb_t)(SL4_samplerate_t *);
    sequence. Rane's SL4Api asks the box whether it is a boot device (0x13). */
 #define API_SUBSYSTEM    "com.rane.sl4api"
 #define API_EVENT_QUEUE  "com.rane.sl4api.events"
-#define DEVICE_UID       "com.rane.sl4.hal.device"
+#define DEVICE_UID       SL4_DEVICE_UID
 #define PLUGIN_BUNDLE    "io.github.pepeleedj.sl4device"
 #define PROP_HID_COMMAND kSL4PropHIDCommand
 #define PROP_STATUS      kSL4PropStatus

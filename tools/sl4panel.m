@@ -26,20 +26,13 @@
 #ifndef SL4_VERSION
 #error "SL4_VERSION is set by the Makefile, from VERSION"
 #endif
-#define kSL4PropStatus      'sl4s'
-#define kSL4PropInSafety    'sl4i'
-#define kSL4PropUnsolQueue  'sl4q'    /* this process's queued reports from the box, 64 bytes each */
+#include "SL4Models.h"   /* the box's IDs, the driver's properties, its decks and their thru notes */
 
-#define SL4_VENDOR_ID       0x1cc5
-#define SL4_PRODUCT_ID      0x000f    /* the SL 4 */
-#define SL4_PRODUCT_ID_ALT  0x0010    /* the same box after 0x1a (alternate product ID) */
 #define SL4_BCD_BOOT        0x9900    /* bcdDevice of a box in its firmware updater */
 
-#define SL4_DECKS           4
 #define SL4_CMD_HIDI        0x41      /* [5] message length, [6..] MIDI bytes; reply 0x41 = queued, 0xFE = refused */
 #define SL4_MIDI_NOTE_OFF   0x80      /* channel 1: a deck's thru off (USB audio) */
 #define SL4_MIDI_NOTE_ON    0x90      /* channel 1: a deck's thru on (analog thru) */
-#define SL4_NOTE_THRU_DECK1 0x5C      /* decks 1-4: notes 0x5C-0x5F */
 #define SL4_NOTE_POWER      0x60      /* input P0.20: on with the power supply in (docs/OPEN-QUESTIONS.md, BOX-01) */
 
 static const char HELP[] =
@@ -82,12 +75,12 @@ static const char *warn_off(void) { return isatty(STDOUT_FILENO) ? "\033[0m" : "
    is attached, so this tells "no box" from "driver not loaded". Sets *boot_mode if the box is in its
    firmware updater (bcdDevice 0x9900). */
 static bool sl4_on_usb(bool *boot_mode) {
-    const int pids[] = { SL4_PRODUCT_ID, SL4_PRODUCT_ID_ALT };
+    const int pids[] = { SL4_PID, SL4_ALT_PID };
     for (size_t i = 0; i < sizeof pids / sizeof pids[0]; i++) {
         /* Match USB devices with the SL 4's vendor and product IDs. */
         CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_box_service) */
         if (!m) return false;
-        int v = SL4_VENDOR_ID, p = pids[i];
+        int v = SL4_VID, p = pids[i];
         CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
         CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
         CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
@@ -113,7 +106,7 @@ static bool sl4_on_usb(bool *boot_mode) {
 static int deck_index(const char *arg) {
     char *end = NULL;
     long n = strtol(arg, &end, 10);
-    return (end && *end == 0 && n >= 1 && n <= SL4_DECKS) ? (int)n - 1 : -1;
+    return (end && *end == 0 && n >= 1 && n <= SL4_THRU_PAIRS) ? (int)n - 1 : -1;
 }
 
 /* Switch one deck's thru with a Hidi message (0x41): Note On of its note = analog thru, Note Off = USB
@@ -122,7 +115,7 @@ static bool send_thru(AudioObjectID dev, int deck, bool thru) {
     uint8_t req[SL4_REPORT] = { SL4_CMD_HIDI }, reply[SL4_REPORT];
     req[5] = 3;
     req[6] = thru ? SL4_MIDI_NOTE_ON : SL4_MIDI_NOTE_OFF;
-    req[7] = (uint8_t)(SL4_NOTE_THRU_DECK1 + deck);
+    req[7] = (uint8_t)(SL4_THRU_BASE + deck * SL4_THRU_STRIDE);
     req[8] = 0;
     return sl4h_command(dev, req, reply);
 }
@@ -201,7 +194,7 @@ static bool print_status(AudioObjectID dev) {
     printf("  USB Port      : %s\n", port_name(s.port_a));
     printf("  Other Port    : %s%s\n", s.port_b ? "a computer is connected on " : "no computer",
            s.port_b ? port_name(s.port_b) : "");
-    for (int k = 0; k < SL4_DECKS; k++)
+    for (int k = 0; k < SL4_THRU_PAIRS; k++)
         printf("  Deck %d        : %s\n", k + 1, s.thru[k] ? "ANALOG THRU" : "USB AUDIO");
     /* Its power supply (note 0x60), which the driver keeps as the box reports it. */
     printf("  Ext. Power    : %s\n", !s.connected || !s.ext_power ? "not known" : s.ext_power == 2 ? "yes" : "no");
@@ -262,8 +255,8 @@ static void print_report(const uint8_t *b) {
             for (uint8_t i = 0; i + 2 < len; i += 3) {
                 uint8_t st = b[6 + i], note = b[7 + i], vel = b[8 + i];
                 const char *onoff = (st & 0xF0) == 0x90 ? "on" : (st & 0xF0) == 0x80 ? "off" : "?";
-                if (note >= SL4_NOTE_THRU_DECK1 && note < SL4_NOTE_THRU_DECK1 + SL4_DECKS)
-                    printf("note %02X %s (deck %d %s)  ", note, onoff, note - SL4_NOTE_THRU_DECK1 + 1,
+                if (note >= SL4_THRU_BASE && note < SL4_THRU_BASE + SL4_THRU_PAIRS * SL4_THRU_STRIDE)
+                    printf("note %02X %s (deck %d %s)  ", note, onoff, (note - SL4_THRU_BASE) / SL4_THRU_STRIDE + 1,
                            (st & 0xF0) == 0x90 ? "thru" : "USB audio");
                 else if (note == SL4_NOTE_POWER)
                     printf("note 60 %s (power supply %s)  ", onoff, (st & 0xF0) == 0x90 ? "in" : "out");
@@ -482,7 +475,7 @@ static int stream(AudioObjectID dev, double secs, int pair) {
 
 /* "usb" and "thru" [1-4]: one deck's thru, or all four's. */
 static int set_thru(AudioObjectID dev, bool thru, int deck) {
-    for (int d = 0; d < SL4_DECKS; d++) {
+    for (int d = 0; d < SL4_THRU_PAIRS; d++) {
         if (deck >= 0 && d != deck) continue;
         if (!send_thru(dev, d, thru)) {
             printf("The SL 4 didn't answer: Deck %d may not have changed.\n", d + 1);
