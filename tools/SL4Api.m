@@ -8,7 +8,7 @@
  * disassembly; see docs/SL4-COMMANDS.md, "SL4Api exported API"), on top of the
  * SL4Device CoreAudio HAL plug-in's custom properties:
  *   'sl4h'  write a 64-byte HID command; the next read returns the box's reply
- *   'sl4s'  read the driver's status (SL4StatusPacket, plugin/SL4Status.h)
+ *   'sl4s'  read the driver's status (RaneStatusPacket, plugin/RaneStatus.h)
  *   'sl4q'  read this process's queued unsolicited reports (the box's 0x40 0x43 0x46 0x49 0x4B)
  * Without the plug-in there is no path to the box: every call that needs it returns "not connected".
  *
@@ -95,8 +95,8 @@ enum {
     SYSEX_CONTROL_POINT = 0x52,  /* F0 17 52 <1|2> F7: a Sixty-Eight message; the SL 4 refuses it */
 };
 
-/* The driver's status ('sl4s'), defined once in plugin/SL4Status.h */
-#include "SL4Status.h"
+/* The driver's status ('sl4s'), defined once in plugin/RaneStatus.h */
+#include "RaneStatus.h"
 
 /* Rane's API types (sizes from Rane's copies of them) */
 typedef struct {
@@ -148,7 +148,7 @@ typedef void (*rate_cb_t)(SL4_samplerate_t *);
 #define PROP_HID_COMMAND kSL4PropHIDCommand
 #define PROP_STATUS      kSL4PropStatus
 #define PROP_UNSOL_QUEUE kSL4PropUnsolQueue
-#define STATUS_T         SL4StatusPacket
+#define STATUS_T         RaneStatusPacket
 #define CMD_PORT_STATUS  SL4_CMD_PORT_STATUS
 #define CMD_BOOT_DEVICE  SL4_CMD_BOOT_DEVICE
 #define CLIENT_CALLBACKS hidi_cb_t hidi; bridge_cb_t bridge; port_cb_t port; midi_cb_t midi; rate_cb_t rate;

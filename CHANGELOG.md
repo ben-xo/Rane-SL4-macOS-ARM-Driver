@@ -10,6 +10,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - `make flashstandintest` runs every way out of `sl4flash`, the recovery path through the box's updater included, against a stand-in box; it refuses while a Rane device is attached.
 
 ### Changed
+- The driver's status (`'sl4s'`) is in the layout the four Rane drivers share (`plugin/RaneStatus.h`): the box's rate and the input-health fields move, `note60` goes (`ext_power` has it), and the status gains the layout's mark, the model's product ID and the open device's registry entry ID; SL4Api, `sl4panel` and the Control Panel read it, so all four come from the same release.
 - `sl4flash` is the flow the SL 4 shares with the Sixty-series flasher (`tools/firmware/armflash.inc.m`), with the SL 4's facts in a model row; where the two differed, the stricter check holds: `--check` refuses an image `--update` would refuse, Rane's known build must match its version as well as its SHA-256, the image must have the SL 4's five sections, and `--yes` goes only with `--update` or `--leave-updater`.
 - A double-click install ends with the SL 4 Control Panel open (`Install.command`, or the package opened in Installer); an install from the command line, or a managed one, opens nothing.
 - README.txt and LEEME.txt are wrapped at 72 characters, so they read whole in any text window; `make package` checks it.

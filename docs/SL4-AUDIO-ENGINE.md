@@ -263,9 +263,10 @@ as the SL 4 sends them) or zero (`report_is_boxs`), and otherwise a reply that c
 
 As the SL 2's: `'sl4h'` passes any command to the box and gives the reply back to the process that sent
 it (refusals `0xFF`, `0xFE` and `0xFD` included); `'sl4q'` gives every client process the box's
-unsolicited reports (`0x40`, `0x43`, `0x46`, `0x49`, `0x4B`), unchanged; `'sl4s'` is `SL4StatusPacket`
-(`plugin/SL4Status.h`: the SL 2's layout, then the box's rate and note `0x60`, then the input lost and the input safety
-offset the driver would choose); `'sl4m'` is 20 peak levels (inputs 1–10, outputs 1–10). `'sl4d'` is written by SL4Api
+unsolicited reports (`0x40`, `0x43`, `0x46`, `0x49`, `0x4B`), unchanged; `'sl4s'` is `RaneStatusPacket`
+(`plugin/RaneStatus.h`, the one layout of the four drivers: the SL 2's fields, the input lost, the input safety offset the
+driver would choose and the power supply (note `0x60`, as `ext_power`), then the layout's mark, the box's rate, the
+model's product ID and the open device's registry entry ID); `'sl4m'` is 20 peak levels (inputs 1–10, outputs 1–10). `'sl4d'` is written by SL4Api
 inside Serato DJ Pro 2.5.5, before Serato asks the box about its decks: a write puts the decks back as Serato left them,
 unless they are in use or a computer is on the other port (`app_decks`, entry 25). A read gives 1 from that write until
 the decks go on thru again, else 0. The driver adds no reports of its own (c.f. the SL 2's `0x4F` rate

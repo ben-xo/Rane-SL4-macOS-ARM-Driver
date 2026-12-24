@@ -2,7 +2,7 @@
 // connection, firmware and driver versions, the sample rate (chosen on the box), latency, the USB ports A
 // and B, each of the four decks' analog thru, the input and output levels, and the output volume. It talks
 // to the SL4Device HAL plug-in through CoreAudio, as sl4panel does:
-//   'sl4s'  the driver's status (SL4StatusPacket, plugin/SL4Status.h)
+//   'sl4s'  the driver's status (RaneStatusPacket, plugin/RaneStatus.h)
 //   'sl4h'  a 64-byte HID command to the box; reading it back returns the box's reply
 //   'sl4q'  the box's unsolicited reports queued for this app (64 bytes each, oldest first)
 //   'sl4m'  the peak level of each input and output channel since the last read
@@ -122,9 +122,9 @@ enum SL4Driver {
     }
 
     /// The driver's status packet; a shorter packet (an older driver) is zero-filled.
-    static func status(_ dev: AudioObjectID) -> SL4StatusPacket? {
+    static func status(_ dev: AudioObjectID) -> RaneStatusPacket? {
         guard let bytes = data(dev, propStatus) else { return nil }
-        var packet = SL4StatusPacket()
+        var packet = RaneStatusPacket()
         _ = withUnsafeMutableBytes(of: &packet) { dst in
             bytes.copyBytes(to: dst.bindMemory(to: UInt8.self), count: min(bytes.count, dst.count))
         }

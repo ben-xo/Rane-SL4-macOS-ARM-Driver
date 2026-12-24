@@ -16,7 +16,7 @@
 #import <IOKit/usb/IOUSBLib.h>
 #import <IOKit/usb/IOUSBHostFamilyDefinitions.h>
 #import "SL4Passthrough.h"
-#include "SL4Status.h"   /* the driver's status packet ('sl4s') */
+#include "RaneStatus.h"   /* the driver's status packet ('sl4s') */
 #include <sys/time.h>
 #include <math.h>
 #include <signal.h>
@@ -128,7 +128,7 @@ static bool send_thru(AudioObjectID dev, int deck, bool thru) {
 }
 
 /* The driver's status ('sl4s'); a shorter packet (an older driver) is zero-filled. */
-static bool read_status(AudioObjectID dev, SL4StatusPacket *s) {
+static bool read_status(AudioObjectID dev, RaneStatusPacket *s) {
     AudioObjectPropertyAddress a = { kSL4PropStatus, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     CFDataRef d = NULL;
     UInt32 sz = sizeof(d);
@@ -160,7 +160,7 @@ static UInt32 latency(AudioObjectID dev, AudioObjectPropertyScope scope) {
 /* The status, printed; false if the driver doesn't give one. */
 static bool print_status(AudioObjectID dev) {
     /* Read the driver's status ('sl4s'). */
-    SL4StatusPacket s;
+    RaneStatusPacket s;
     if (!read_status(dev, &s)) {
         printf("Error: Could not read SL 4 status from CoreAudio HAL.\n");
         return false;

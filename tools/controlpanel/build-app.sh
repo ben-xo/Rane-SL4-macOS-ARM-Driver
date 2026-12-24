@@ -11,7 +11,7 @@ ROOT=$(cd "$HERE/../.." && pwd)
 # The device, each path from the repository's top. STATUS_HEADER: the driver's status layout, which the app imports.
 # SOURCES: the app's Swift sources. EXEC: its binary, Info.plist's CFBundleExecutable. FIRMWARE_FILES: what the app's
 # firmware update runs, copied into its Resources/Firmware; "": none.
-STATUS_HEADER=plugin/SL4Status.h
+STATUS_HEADER=plugin/RaneStatus.h
 SOURCES=tools/controlpanel/SL4ControlPanel.swift
 EXEC=SL4ControlPanel
 FIRMWARE_FILES=""

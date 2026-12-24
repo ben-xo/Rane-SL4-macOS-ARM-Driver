@@ -45,9 +45,9 @@ static void box_cases(void) {
     for (uint8_t n = 0x5C; n <= 0x60; n++) { note(0x80, n); note(0x90, n); }
     check("the five known notes: none logged", lines == lines0);
     check("and they set every deck's thru and the power supply",
-          g_st.thru[0] && g_st.thru[1] && g_st.thru[2] && g_st.thru[3] && g_st.note60 == 1 && g_st.ext_power == 2);
+          g_st.thru[0] && g_st.thru[1] && g_st.thru[2] && g_st.thru[3] && g_st.ext_power == 2);
     note(0x80, 0x60);
-    check("the power supply out: the status says so", g_st.note60 == 0 && g_st.ext_power == 1 && lines == lines0);
+    check("the power supply out: the status says so", g_st.ext_power == 1 && lines == lines0);
 
     // A note it doesn't know: logged once a connection, and passed on.
     note(0x91, 0x61);
