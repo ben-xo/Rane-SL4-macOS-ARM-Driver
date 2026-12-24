@@ -12,6 +12,9 @@ firmware, and the box comes up as "Rane SL 4" (`1CC5:000F`, bcdDevice `0x0100`),
 Otherwise it stays in its **firmware updater** (bcdDevice `0x9900`): no audio, only the commands that
 read the table and write flash.
 
+Every firmware Rane released for the SL 4, where each came from, and how owners were offered it:
+[`docs/FIRMWARE-HISTORY.md`](../../docs/FIRMWARE-HISTORY.md).
+
 The firmware is Rane's and is **not** included here. You extract it from **your own** copy of Rane's SL 4
 driver, `RaneSL4_2.0.1f1.pkg`, with `extract-sl4-firmware.py`; `.gitignore` keeps the extracted image out of
 the repository. (Serato DJ Pro 2.5.5 carries that package among its resources and offers to install it
