@@ -131,6 +131,7 @@ static void dump_help(void) {
 
 int main(int argc, char **argv) {
   @autoreleasepool {
+    if (!family_consistent()) { printf("sl4dump: its model table doesn't match its own headers (a build error); not running\n"); return 1; }
     /* The arguments: nothing below runs until they are valid. */
     const char *image = NULL, *save = NULL;
     for (int i = 1; i < argc; i++) {

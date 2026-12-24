@@ -61,6 +61,7 @@ static const flash_family_t kFamily = {
     .analysis_note = " and has not been tested on an SL 4",
     .leave_mark = "UNTESTED: ",
     .leave_aside = ", untested,",
+    .check_asks = "0x01, 0x13, 0x45, 0x0a and 0x4A",
     .check_image_arg = false,   /* --check IMAGE isn't wanted for the SL 4 */
     .vid = 0x1cc5,
 };
