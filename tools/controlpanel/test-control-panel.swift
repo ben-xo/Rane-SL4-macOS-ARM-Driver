@@ -5,6 +5,8 @@
 // the place of CoreAudio's, as a module's own do over an imported one's.
 //   (no arguments)         the checks; PASS or FAIL for each, exit 1 if any failed
 //   --picture yes|no <png> [12] the window as it looks with the supply in or out (12: with the macOS 12 views)
+//   --facts                the box's BoxModel, one fact a line, as driver-facts.m prints the driver's and device.sh has
+//                          the rest (test-control-panel.sh compares them)
 
 import AppKit
 import CoreAudio
@@ -38,7 +40,7 @@ enum Standin {
         case kAudioDevicePropertyLatency: return give(UInt32(60), size, out)
         case kAudioDevicePropertySafetyOffset: return give(UInt32(72), size, out)
         case kAudioDevicePropertyStreams: return give(AudioObjectID(6), size, out)
-        case SL4Driver.propStatus:
+        case Driver.propStatus:
             var p = RaneStatusPacket()
             p.connected = 1; p.sample_rate = 48000; p.box_rate = 48000; p.version_maj = 1; p.version_min = 2
             p.usb_link = 2; p.port_a = 2; p.thru = (1, 1, 1, 1)
@@ -46,13 +48,13 @@ enum Standin {
             p.in_lost_at = lost > 0 ? 1797500000 : 0
             withUnsafeMutableBytes(of: &p.serial) { $0.copyBytes(from: Array("RH.01.00".utf8)) }
             return give(data(withUnsafeBytes(of: &p) { [UInt8]($0) }), size, out)
-        case SL4Driver.propQueue: return give(data([]), size, out)
+        case Driver.propQueue: return give(data([]), size, out)
         default: return kAudioHardwareUnknownPropertyError
         }
     }
     static func set(_ s: AudioObjectPropertySelector, _ value: UnsafeRawPointer) -> OSStatus {
         // Showing the supply sends the box nothing: the driver has it already.
-        if s == SL4Driver.propHID { sent += 1 }
+        if s == Driver.propHID { sent += 1 }
         return noErr
     }
 }
@@ -81,8 +83,9 @@ enum ControlPanelTest {
         _ = NSApplication.shared; NSApp.setActivationPolicy(.prohibited)   // the app's meters look for its windows
         setvbuf(stdout, nil, _IOLBF, 0)
         let args = CommandLine.arguments
+        if args.count == 2, args[1] == "--facts" { facts(); return }
         Legacy.views = args.count == 5 && args[4] == "12"
-        SL4Driver.boxOnUSB = { Standin.onUSB ?? Standin.attached }   // the stand-in box, never this Mac's own USB devices
+        Driver.boxOnUSB = { Standin.onUSB ?? Standin.attached }   // the stand-in box, never this Mac's own USB devices
         if args.count >= 4, args[1] == "--picture" { picture(power: args[2] == "yes", to: args[3]); return }
         var failed = 0
         func check(_ what: String, _ got: String, _ want: String) {
@@ -178,7 +181,11 @@ enum ControlPanelTest {
         // drawn with its own layout (the sections a plain stack, each row an HStack), as tall as the macOS 13 one or taller.
         let drawn13 = render(power: false)
         Legacy.views = true
-        check("macOS 12: the Sound pane's link", SL4Driver.soundSettings?.absoluteString ?? "none", "x-apple.systempreferences:com.apple.preference.sound")
+        // The rate set on the box, from its report 0x4B (the new rate in bytes 5-7), as a notice.
+        check("the rate set on the box", thisBox.reportNotice?([0x4B, 0, 0, 0, 0, 0x01, 0x77, 0x00]) ?? "no notice",
+              "The SL 4's sample rate was changed on the box, to 96 kHz.")
+        check("another report", thisBox.reportNotice?([0x40, 0, 0, 0, 0, 0, 0, 0]) ?? "no notice", "no notice")
+        check("macOS 12: the Sound pane's link", Driver.soundSettings?.absoluteString ?? "none", "x-apple.systempreferences:com.apple.preference.sound")
         let drawn12 = render(power: false)
         check("macOS 12: the window drawn with its own layout",
               drawn12.map { $0.pixelsWide > 200 && $0.pixelsHigh > 200 && $0.pixelsHigh != drawn13?.pixelsHigh ? "drawn" : "\($0.pixelsWide) x \($0.pixelsHigh)" } ?? "not drawn", "drawn")
@@ -222,7 +229,7 @@ enum ControlPanelTest {
         for _ in 0..<3 {
             let t0 = cpu()
             for i in 0..<100 {
-                m.meters.levels = (0..<(2 * SL4Driver.channels)).map { Float(-50 + (i * 7 + $0 * 5) % 50) }
+                m.meters.levels = (0..<thisBox.meterChannels).map { Float(-50 + (i * 7 + $0 * 5) % 50) }
                 RunLoop.main.run(until: Date()); onScreen.displayIfNeeded()
             }
             rounds.append((cpu() - t0) * 1000)
@@ -257,6 +264,25 @@ enum ControlPanelTest {
         }
         Standin.loaded = true; Standin.onUSB = nil; Standin.attached = true
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
+    }
+    /// The BoxModel's facts that the driver and tools/device.sh also hold, in driver-facts.m's form, then device.sh's and the
+    /// plug-in's, then the second product ID, which sl4panel names (the driver has a model row only for the first).
+    static func facts() {
+        let b = thisBox
+        print("name \(b.name)")
+        print("full name \(b.fullName)")
+        print("device uid \(b.deviceUID)")
+        print("property prefix \(b.propertyPrefix)")
+        print(String(format: "vendor 0x%04x", b.vendorID))
+        print("products" + b.productIDs.dropLast().map { String(format: " 0x%04x", $0) }.joined())
+        print("decks \(b.decks.count)")
+        print("thru notes" + b.decks.map { String(format: " 0x%02x", $0.thruNote) }.joined())
+        print("meter channels \(b.meterChannels)")
+        print("rates" + b.rates.map { " \($0)" }.joined())
+        print("app name \(b.appName)")
+        print("driver path \(b.driverBundlePath)")
+        print("plugin bundle \(b.pluginBundleID)")
+        print(String(format: "alt product 0x%04x", b.productIDs.last ?? 0))
     }
     /// The window's content, drawn into a PNG without showing it.
     @MainActor static func picture(power: Bool, to path: String) {

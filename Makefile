@@ -129,7 +129,7 @@ thrutest:
 	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-thru.m -o build/test-thru
 	build/test-thru
 
-# controlpaneltest: the control panel's "On External Power" row, on a stand-in driver (tools/controlpanel/test-control-panel.sh)
+# controlpaneltest: the control panel on a stand-in driver (its rows and notices, the warnings, the meters, the menu), and its BoxModel against the driver, device.sh and the plug-in (tools/controlpanel/test-control-panel.sh)
 controlpaneltest:
 	tools/controlpanel/test-control-panel.sh
 
