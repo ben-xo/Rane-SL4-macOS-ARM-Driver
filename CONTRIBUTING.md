@@ -78,6 +78,7 @@ For anything that touches the box you also need an SL 4 and a released driver in
 make plugin DEBUG=1   # the debug driver (diagnostics and debug commands); also checks its kernel buffers
 make                  # everything, release build: driver, SL4Api, sl4panel, sl4dump, sl4flash, the control panel app
 make hosttests        # every test that needs no box, safe with one attached: the driver's code on stand-ins, the panels, the kit, sl4flash's arguments
+make analyze          # the Clang static analyzer over the driver, SL4Api and the tools; any finding fails it
 make package          # make hosttests, then the installer package and zip, into build/, then tools/check-package.sh
 ```
 <!-- } -->
