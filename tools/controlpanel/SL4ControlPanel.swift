@@ -788,8 +788,8 @@ struct PanelView: View {
                 Message(symbol: "exclamationmark.triangle", title: "The SL 4 isn't ready",
                         text: "The SL 4 is connected, but the driver has no device for it. Unplug it and plug it in again.")
             case .bootloader:
-                Message(symbol: "exclamationmark.triangle", title: "The SL 4's firmware isn't running",
-                        text: "It passes no audio until its firmware is restored.")
+                Message(symbol: "exclamationmark.triangle", title: "The SL 4 is in its firmware updater",
+                        text: "The SL 4 started in its firmware updater and passes no audio until its firmware is written again.")
             case .connected(let box):
                 connected(box)
             }
