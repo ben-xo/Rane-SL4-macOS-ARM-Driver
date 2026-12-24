@@ -2220,6 +2220,7 @@ static void rate_gap_wait(void) {
    by the box when it changes (0x4B, hid_report), and followed through the HAL's configuration-change handshake
    (rate_follow). It has no rate event of its own and no set command. */
 #define RATE_BY_BOX      1
+#define RATE_FIXED       0
 #define RATES            (Float64)SL4_RATE_48K, (Float64)SL4_RATE_96K
 #define CMD_GET_RATE     SL4_CMD_GET_RATE
 #define RATE_GET_BYTES   3
