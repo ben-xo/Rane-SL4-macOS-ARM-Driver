@@ -1004,6 +1004,19 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`: the switch moved and moved back before the HAL acts, the device stays at the box's
       rate; a request the HAL aborted is asked for again as a stream starts; the device listed as the box's rate is
       taken, the change is asked for too. Each fails on the code before.
+54. **A box opened by a HAL thread before its arrival ran was never connected, nor any box after it.**
+    - Symptom: none seen; the window is narrow. With a box's arrival held up on the hot-plug queue, a client's
+      passthrough command (Serato, the panel, the flasher's version poll), a rate change or a configuration change opened
+      the box from a HAL thread. Its arrival then waited for that device's removal as for an old one's: the device was
+      never listed, and after the unplug every later arrival waited the same way, until coreaudiod restarted.
+    - Cause: the open searched for a box whenever none was open, whether or not the hot-plug queue had begun a
+      connection; and `on_usb_added` deferred on any open device, without comparing its registry entry ID with the
+      arriving one's.
+    - Fix: as the SL 2's (its entry 123): `find_box_service` returns nothing until the hot-plug queue has begun a
+      connection (`g_box_present`); `on_usb_added` defers only for another device than the open one, and leaves the open
+      one alone when it is already connected.
+    - Test: `make faulttest`: a box asked for before its arrival is neither searched for nor opened; the arrival of the
+      device that is open connects it if it wasn't, and does nothing if it was. Both fail before.
 
 ## Testing
 
