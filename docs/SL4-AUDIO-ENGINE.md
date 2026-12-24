@@ -196,7 +196,7 @@ bcdDevice 0x9900, which is never opened); no version marks one once open, as its
 `g_loader_open` stays false. The hot-plug notifications, the
 scan of what is attached and the search for the box to open all use one matching dictionary (`usb_matching`: the SL 4's
 vendor and product IDs); as it starts, the driver logs each SL 4 that search finds ("USB at start: sees Rane SL 4
-(1cc5:000f), bcdDevice 0x0100"), or that it finds none.
+(1cc5:000f), bcdDevice 0x0100", with ", in its loader" after a box in its firmware updater), or that it finds none.
 
 As the SL 2's, with:
 
