@@ -1047,6 +1047,38 @@ int main(void) { @autoreleasepool {
           "deck commands the box doesn't take: nothing noted as set, the decks owed, and set by the settle check", "");
     usleep((SETTLE_STATE_MS + 100) * 1000);
 
+    // Serato's decks owed while nothing streams (the box didn't take them when it asked): the settle check sets them as
+    // Serato's, and its stream then keeps them.
+    REST();
+    APP_THRU(FIRST);
+    decks_refused = true;
+    SERATO_ASKS();
+    decks_refused = false;
+    settle_box("Test", atomic_load(&g_conn_gen));
+    bool paid = DECKS(FIRST) && g_decks_set && g_app_here;
+    check(paid && START(SERATO) && DECKS(FIRST),
+          "Serato's decks owed while idle: set by the settle check as Serato's, and its stream keeps them", "");
+    STOP(SERATO);
+    REST();
+    usleep((SETTLE_STATE_MS + 100) * 1000);
+
+    // Owed decks with no settle check to come: Serato's, owed as it asks, are set as its stream starts; and a stream's,
+    // owed as it starts, are tried again within a second.
+    decks_refused = true;
+    SERATO_ASKS();
+    decks_refused = false;
+    bool at_start = START(SERATO) && DECKS(FIRST) && !g_decks_owed;
+    STOP(SERATO);
+    REST();
+    decks_refused = true;
+    bool music_owed = START(MUSIC) && DECKS(ALL) && g_decks_owed;
+    decks_refused = false;
+    usleep((OWED_RETRY_MS + 200) * 1000);
+    check(at_start && music_owed && DECKS(0) && !g_decks_owed,
+          "owed decks: Serato's set as its stream starts; a stream's tried again within a second", "");
+    STOP(MUSIC);
+    REST();
+
     check(START(MUSIC) && DECKS(0), "Music first: USB audio", "");
     SERATO_ASKS();
     check(DECKS(0), "then Serato: the decks in use stay as they are", "");
@@ -1168,8 +1200,8 @@ int main(void) { @autoreleasepool {
     check(restored_lines == 1 && DECKS(ALL), "  with this Mac alone they are", "");
     usleep((RESUME_WAIT_MS + 400) * 1000);   // Serato's 5 s wait, from its asking above
 
-    // A box that doesn't say who is on its ports as Serato asks for its decks: they are owed, and in use, so its stream's start
-    // leaves them, and the settle check sets them as Serato left them.
+    // A box that doesn't say who is on its ports as Serato asks for its decks: they are owed, and in use, and its stream's
+    // start sets them as Serato left them (the stream's own decks are those it is owed).
     APP_THRU(0x04 & ALL ? 0x04 : 0x01);
     unsigned owed_mask = app_thru_mask();
     port_silent = true;
@@ -1179,11 +1211,8 @@ int main(void) { @autoreleasepool {
     port_silent = false;
     box_again();
     bool silent_start = START(SERATO);
-    bool silent_left = !thru_sent;
-    settle_check("test", atomic_load(&g_conn_gen));
-    usleep(100 * 1000);
-    check(owed && silent_start && silent_left && DECKS(owed_mask) && !g_decks_owed,
-          "the box silent as Serato asks: its decks owed, left by its stream's start, and set by the settle check", "");
+    check(owed && silent_start && thru_sent && DECKS(owed_mask) && !g_decks_owed,
+          "the box silent as Serato asks: its decks owed, and set as its stream starts", "");
     STOP(SERATO);
     REST();
 #endif

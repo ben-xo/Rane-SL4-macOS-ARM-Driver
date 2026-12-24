@@ -1063,6 +1063,25 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`: deck commands the box doesn't take leave the known routing and the status as they were, are
       owed, and are set by the settle check (fails before). The fault harness's stand-in takes deck commands as the box
       does (their tag back), and refuses them on request (`decks_refused`).
+60. **Decks owed to Serato while idle were dropped by the settle check, and its stream then got every deck on USB.**
+    - Symptom: none seen. Serato DJ Pro 2.5.5 asked for its decks and the box didn't take them (`0x45` unanswered just
+      after connecting); the settle check that followed, before Serato's stream started, put every deck on thru and
+      dropped Serato's claim; its stream then put every deck on USB, the inversion `app_decks` exists to prevent.
+    - Cause: with nothing streaming, the settle check paid owed decks by running the idle routing again, whatever they had
+      been owed for.
+    - Fix: as the SL 2's (its entry 129): the settle check sets the owed decks as they were asked for, streaming or not.
+    - Test: `make faulttest`: Serato's decks owed while idle are set by the settle check as Serato's, and its stream keeps
+      them (fails before).
+61. **Owed decks were tried again only by the settle check, so decks owed after it were never set.**
+    - Symptom: none seen. Decks the box didn't take, or with `0x45` unanswered, at a stream's start long after the connect
+      stayed on thru for the whole stream, with timecode to the mixer; at a stop, they stayed on USB with nothing
+      streaming.
+    - Cause: the settle check runs 2 s after a connect and 4 s after a wake, and nothing else tried owed decks again.
+    - Fix: as the SL 2's (its entry 130): owed decks are tried again 500 ms later, up to four times, while no other setting
+      has been made and the box is the same connection (`owed_retry_later`); a stream's start sets decks owed to it. Each
+      try goes through `set_thru`, which asks `0x45` again and leaves the decks alone with a computer on the other port.
+    - Test: `make faulttest`: Serato's owed decks are set as its stream starts, and a stream's within a second (fails
+      before); the case for an unanswered `0x45` as Serato asks now expects its stream's start to set them.
 
 ## Testing
 
