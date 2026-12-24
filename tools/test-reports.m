@@ -195,6 +195,24 @@ int main(void) { @autoreleasepool {
           request_sample_rate(96000.0) == kAudioDeviceUnsupportedFormatError && request_sample_rate(48000.0) == kAudioHardwareNoError &&
           config_change(kObjDevice, 44100) == kAudioHardwareBadObjectError && g_sr == 48000.0);
 
+    // The decks (engine/deck.inc.m), from the SL 4's facts: a deck's command, and the log's list of them.
+    box_answers = true;
+    deck_write(1, true);
+    bool on = last_cmd[0] == SL4_CMD_HIDI && last_cmd[5] == 0x03 && last_cmd[6] == 0x90 && last_cmd[7] == 0x5D && last_cmd[8] == 0;
+    deck_write(3, false);
+    bool off = last_cmd[0] == SL4_CMD_HIDI && last_cmd[5] == 0x03 && last_cmd[6] == 0x80 && last_cmd[7] == 0x5F && last_cmd[8] == 0;
+    check("a deck's command: Note On (thru) or Off (USB) of its note, 0x5C + the deck", on && off);
+    char list[64]; const uint8_t decks[4] = { 1, 0, 0, 1 };
+    check("the decks in the log: \"deck 1 thru, deck 2 USB, deck 3 USB, deck 4 thru\"",
+          !strcmp(deck_list(decks, list, sizeof list), "deck 1 thru, deck 2 USB, deck 3 USB, deck 4 thru"));
+    // A client's deck command through the passthrough: the routing the driver knows follows it; another note doesn't.
+    uint8_t usb_2[HID_REPORT_LEN] = { SL4_CMD_HIDI, 1, 0, 0, 0, 0x03, 0x80, 0x5D, 0x00 };
+    uint8_t other[HID_REPORT_LEN] = { SL4_CMD_HIDI, 1, 0, 0, 0, 0x03, 0x90, 0x61, 0x00 };
+    for (int d = 0; d < 4; d++) g_routing_known[d] = g_st.thru[d] = 1;
+    deck_catch(usb_2); deck_catch(other);
+    check("a client's deck is caught (deck 2 to USB), another note isn't", g_routing_known[0] == 1 && g_routing_known[1] == 0 &&
+                                                                           g_routing_known[2] == 1 && g_routing_known[3] == 1);
+
     printf("test-reports: %s\n", failed ? "FAIL" : "PASS");
     return failed != 0;
 } }

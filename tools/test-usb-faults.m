@@ -32,6 +32,20 @@ static CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllo
 }
 #define IORegistryEntryCreateCFProperty service_property
 #define IOObjectRelease(o) ((void)(o))
+// The log: lines the driver logs by their reason alone (LOG("%{public}s", why)) that say thru was restored, counted.
+#include <os/log.h>
+#include <stdarg.h>
+static int restored_lines;
+static void keep(const char *fmt, ...) {
+    if (strcmp(fmt, "[SL4] %{public}s")) return;
+    va_list a;
+    va_start(a, fmt);
+    const char *why = va_arg(a, const char *);
+    va_end(a);
+    if (strstr(why, "thru restored")) restored_lines++;
+}
+#undef os_log
+#define os_log(log, fmt, ...) keep(fmt, ##__VA_ARGS__)
 #include "SL4Device.m"
 #undef IOServiceMatching
 
@@ -46,6 +60,7 @@ static Done pending;                // the driver's queued read on the box's rep
 static NSMutableData *pending_buf;
 static __weak id pending_pipe;      // the pipe that read is queued on: aborting another leaves it
 static bool other_port;   // the box says a computer is on its other USB port
+static bool port_silent;  // the box doesn't answer who is on its ports
 static uint64_t frame_zero;         // host time at which the stand-in's frame 1000 starts
 static uint64_t refuse_ahead;       // the capture pipe refuses a request further ahead than this many frames (0: none)
 static int cap_ok, cap_refused;     // capture requests the stand-in took, and refused
@@ -98,7 +113,7 @@ static void maybe_throw(SEL s) {
     if (cmds_sent < (int)sizeof cmd_log) cmd_log[cmds_sent] = c[0];
     cmds_sent++;
     if (c[0] == SL4_CMD_HIDI && c[7] >= SL4_NOTE_THRU_DECK1 && c[7] < SL4_NOTE_THRU_DECK1 + SL4_NDECKS) thru_sent++;
-    if (c[0] != SL4_CMD_PORT_STATUS) return NO;
+    if (c[0] != SL4_CMD_PORT_STATUS || port_silent) return NO;
     // Who is on the box's ports: this Mac only, so the driver may set the decks (set_thru), unless other_port.
     uint8_t r[HID_REPORT_LEN] = {0};
     memcpy(r, c, 5); r[5] = 1; r[6] = other_port;
@@ -684,7 +699,7 @@ int main(void) { @autoreleasepool {
     int one = 1;
     CFNumberRef yes = CFNumberCreate(NULL, kCFNumberIntType, &one);
     #define DECKS(a, b, c, d) (g_st.thru[0] == (a) && g_st.thru[1] == (b) && g_st.thru[2] == (c) && g_st.thru[3] == (d))
-    #define BY_HAND(a, b, c, d) do { g_st.thru[0] = (a); g_st.thru[1] = (b); g_st.thru[2] = (c); g_st.thru[3] = (d); } while (0)   // as the box reports it
+    #define BY_HAND(a, b, c, d) do { deck_reported(0, a); deck_reported(1, b); deck_reported(2, c); deck_reported(3, d); } while (0)   // as the box reports it
     #define SERATO_ASKS() SL4_SetPropertyData(NULL, kObjDevice, 1, &da, 0, NULL, sizeof yes, &yes)
     #define START(app) (thru_sent = 0, box_again(), SL4_StartIO(NULL, kObjDevice, app) == 0)
     #define STOP(app) (SL4_StopIO(NULL, kObjDevice, app), box_again())
@@ -755,7 +770,7 @@ int main(void) { @autoreleasepool {
     for (int k = 0; k < 4; k++) {
         SERATO_ASKS();                                                     // Serato opens, as it always does
         bool went = START(SERATO);
-        for (int d = 0; d < SL4_NDECKS; d++) g_st.thru[d] = left[k][d];   // the DJ sets each deck in Serato
+        for (int d = 0; d < SL4_NDECKS; d++) deck_reported(d, left[k][d]);   // the DJ sets each deck in Serato
         STOP(SERATO);                                                      // and quits
         REST();
         bool on_thru = DECKS(1, 1, 1, 1);
@@ -780,7 +795,7 @@ int main(void) { @autoreleasepool {
     usleep(50 * 1000);
     SERATO_ASKS();
     atomic_fetch_add(&g_thru_reports, SL4_NDECKS);   // the dump's reports of every deck, as the box sends them
-    usleep((SETTLE_DUMP_MS + 200) * 1000);
+    usleep((SETTLE_STATE_MS + 200) * 1000);
     check(DECKS(1, 0, 0, 0), "Serato asks during the settle check: its decks stay as it left them", "");
     usleep((RESUME_WAIT_MS + 400) * 1000);
 
@@ -812,6 +827,65 @@ int main(void) { @autoreleasepool {
     connect_box(0, atomic_load(&g_conn_gen));
     STOP(SERATO);
     REST();
+
+    // With a computer on the other port, a stream's start sends nothing, and the decks count as in use all the same: Serato
+    // asking for its decks mid-stream, once that computer has gone, changes nothing under the stream. The decks going back
+    // on thru after the stop send nothing either, and say nothing of it.
+    other_port = true;
+    box_again();
+    restored_lines = 0;
+    bool started = START(MUSIC);
+    bool in_use = g_decks_set && !thru_sent;
+    other_port = false;
+    thru_sent = 0;
+    SERATO_ASKS();
+    check(started && in_use && !thru_sent, "a computer on the other port: the start sends nothing, and Serato's asking mid-stream changes nothing", "");
+    other_port = true;
+    STOP(MUSIC);
+    REST();
+    check(restored_lines == 0, "  and the decks going back on thru after the stop, sending nothing, aren't logged as restored", "");
+    other_port = false;
+    box_again();
+    START(MUSIC); STOP(MUSIC); REST();
+    check(restored_lines == 1 && DECKS(1, 1, 1, 1), "  with this Mac alone they are", "");
+    usleep((RESUME_WAIT_MS + 400) * 1000);   // Serato's 5 s wait, from its asking above
+
+    // A box that doesn't say who is on its ports as Serato asks for its decks: they are owed, and in use, so its stream's start
+    // leaves them, and the settle check sets them as Serato left them.
+    for (int d = 0; d < SL4_NDECKS; d++) g_app_thru[d] = d == 2;
+    port_silent = true;
+    box_again();
+    SERATO_ASKS();
+    bool owed = g_decks_owed && g_decks_set;
+    port_silent = false;
+    box_again();
+    bool silent_start = START(SERATO);
+    bool silent_left = !thru_sent;
+    settle_check("test", atomic_load(&g_conn_gen));
+    usleep(100 * 1000);
+    check(owed && silent_start && silent_left && DECKS(0, 0, 1, 0) && !g_decks_owed,
+          "the box silent as Serato asks: its decks owed, left by its stream's start, and set by the settle check", "");
+    STOP(SERATO);
+    REST();
+
+    // A connect reads the box's rate once, in the open (rate_at_connect), streaming or not: the decks' part adds no read.
+    unplug();
+    plug_in();
+    cmds_sent = 0;
+    connect_box(0, atomic_load(&g_conn_gen));
+    int rate_reads = 0;
+    for (int i = 0; i < cmds_sent && i < (int)sizeof cmd_log; i++) rate_reads += cmd_log[i] == SL4_CMD_GET_RATE;
+    check(cmds_sent <= (int)sizeof cmd_log && rate_reads == 1, "a connect with nothing streaming reads the box's rate once", "");
+
+    // The settle check puts back decks the box has lost: its state dump reports them otherwise than the driver knows them.
+    box_again();
+    set_idle_routing();
+    bool was_thru = DECKS(1, 1, 1, 1);
+    settle_check("test", atomic_load(&g_conn_gen));
+    usleep(50 * 1000);
+    BY_HAND(0, 0, 0, 0);   // the dump: every deck on USB audio, which nothing set
+    usleep((SETTLE_STATE_MS + 200) * 1000);
+    check(was_thru && DECKS(1, 1, 1, 1) && g_routing_known[0] && g_routing_known[3], "the settle check puts back decks the box has lost", "");
 
     stored = 1;
     memset(g_app_thru, 0, sizeof g_app_thru);

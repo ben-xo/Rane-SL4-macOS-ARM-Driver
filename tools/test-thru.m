@@ -158,7 +158,7 @@ int main(void) { @autoreleasepool {
     printf("A computer on each port\n");
     unplug(); other = true; at_box("uTuu"); plug_in();
     check("plugged in while the other one plays: nothing is sent", decks("uTuu") && thru_sent == 0);
-    wait_ms(SETTLE_CHECK_MS + SETTLE_DUMP_MS + 300);
+    wait_ms(SETTLE_CHECK_MS + SETTLE_STATE_MS + 300);
     check("nor by the check 2 s later", decks("uTuu") && thru_sent == 0);
     check("a stream starts: nothing is sent", start(7) && decks("uTuu") && thru_sent == 0);
     at_box("uTuT");
@@ -174,7 +174,7 @@ int main(void) { @autoreleasepool {
     check("nor as the stream comes back", decks("TuuT") && thru_sent == 0);
     stop(7); wait_ms(AFTER_STOP);
     dispatch_sync(g_q, ^{ box_thru[0] = false; });   // changed while this Mac slept: no report
-    settle_check("After the Mac woke", atomic_load(&g_conn_gen)); wait_ms(SETTLE_DUMP_MS + 300);
+    settle_check("After the Mac woke", atomic_load(&g_conn_gen)); wait_ms(SETTLE_STATE_MS + 300);
     check("the other one changed a deck while this Mac slept: nothing is sent", decks("uuuT") && thru_sent == 0);
     uint8_t on[4] = {3, 0x90, SL4_NOTE_THRU_DECK1, 0};
     hid_cmd(SL4_CMD_HIDI, on, 4, NULL, NULL); settle();
@@ -209,7 +209,7 @@ int main(void) { @autoreleasepool {
     check("it counts as a computer being there: nothing is sent", start(7) && decks("uTuu") && thru_sent == 0);
     stop(7); wait_ms(AFTER_STOP); unplug(); plug_in();
     check("nor as it is plugged in", decks("uTuu") && thru_sent == 0);
-    silent = 0; wait_ms(SETTLE_CHECK_MS + SETTLE_DUMP_MS + 300);
+    silent = 0; wait_ms(SETTLE_CHECK_MS + SETTLE_STATE_MS + 300);
     check("but the check 2 s later puts the decks on thru, once it does", decks("TTTT"));
 
     printf("The box doesn't answer at a replug\n");   // it has just powered up: its decks are back on thru, and it has kept nothing

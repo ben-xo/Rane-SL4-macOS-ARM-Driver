@@ -183,9 +183,9 @@ Closing the box and telling the HAL the device list changed (`usb_release_hid` t
 `plugin/engine/usb-close.inc.m`, the same in the four drivers. `plugin/SL4Device.m` includes it, then defines the SL 4's
 own part of it (`usb_match_pid`, `svc_kind`, `box_stand_in`). The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
 for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`, `on_power`,
-`relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. The SL 4's own part of it
-follows its include: the decks at connect (`box_before_open`,
-`box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what the settle check checks (`settle_box`).
+`relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. Its part for the decks at
+connect (`box_before_open`, `box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what the settle
+check checks (`settle_box`) is `plugin/engine/deck.inc.m`.
 A removal knows the device the driver has open by its registry entry ID (`g_dev_regid`, set when the device is opened
 and cleared when it closes), which a terminated service still has, so it needs no lock. A box that is attached but not
 running its firmware is one state: the device is listed in boot mode, the box gets no routing and no settle check, and
@@ -209,8 +209,17 @@ As the SL 2's, with:
   (`F0 17 04 F7`: the four decks' thru and note `0x60`), and the rate (`0x4A`).
 - **The settle check** (2 s after connecting, 4 s after a wake): with nothing streaming, the decks'
   routing from a state dump is put back if the box lost it (the box itself forces every deck to thru
-  while its input P0.20 is high and no USB port is active); the rate as above; and the box's reports switched on
-  again (`0x36`), streaming or not, in case the first try at connect was lost.
+  while its input P0.20 is high and no USB port is active), against the routing the driver knows
+  (`g_routing_known`: what it set, what a client set through it, caught by `deck_catch`, and what the box
+  reported); the rate as above; and the box's reports switched on again (`0x36`), streaming or not, in case
+  the first try at connect was lost.
+- **The decks' policy** is `plugin/engine/deck.inc.m`, the same in the SL drivers. A deck's command comes from
+  the box's facts (`deck_write`: on the SL 4, a Hidi Note On or Off of note 0x5C + the deck, through 0x41). The
+  SL 4 has two USB ports (`TWO_PORTS`): no deck is set while a computer is on the other port, and decks the box
+  didn't say it could set are owed, and set by the settle check. The decks count as in use from Serato's asking
+  or a stream's start even when nothing was sent, so its stream's start doesn't put them on USB over the decks
+  it is owed. The SL 4 reports each deck in its own note, so it has no report of every deck to hide while half
+  done (`DECK_REPORT_ALL`).
 - **The routing across a replug mid-stream** is kept for all four decks, as on the SL 2 (entry 53 there).
 - **The decks' thru is set at two moments only** (`g_decks_set`), as on the SL 2. The first stream to start takes the
   decks off thru: to USB audio or, for Serato, to how it left them (entry 25). 1 s after the last one stops
