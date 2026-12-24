@@ -79,8 +79,8 @@ static void forget_note(int note) {
     pthread_mutex_unlock(&g_mtx);
 }
 
-// Wait up to a second for a report of the note (the library polls the driver every 15 ms); its
-// status, or 0 if none came.
+// Wait up to a second for a report of the note (the library reads the driver's queue when the driver says it has
+// changed); its status, or 0 if none came.
 static int wait_note(int note) {
     for (int i = 0; i < 100; i++) {
         usleep(10000);

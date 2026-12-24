@@ -139,10 +139,10 @@ typedef void (*port_cb_t)(RH_usb_port_status_t *);
 typedef void (*midi_cb_t)(RH_midi_ch_data_t *);
 typedef void (*rate_cb_t)(SL4_samplerate_t *);
 
-/* The shared core (tools/RaneApiCore.inc.m): handles, the driver's device and status, commands, polling, the connect
+/* The shared core (tools/RaneApiCore.inc.m): handles, the driver's device and status, commands, its events, the connect
    sequence. Rane's SL4Api asks the box whether it is a boot device (0x13). */
 #define API_SUBSYSTEM    "com.rane.sl4api"
-#define API_POLL_QUEUE   "com.rane.sl4api.poll"
+#define API_EVENT_QUEUE  "com.rane.sl4api.events"
 #define DEVICE_UID       "com.rane.sl4.hal.device"
 #define PLUGIN_BUNDLE    "io.github.pepeleedj.sl4device"
 #define PROP_HID_COMMAND kSL4PropHIDCommand
@@ -173,7 +173,7 @@ static int send_hidi(const uint8_t *msg, uint8_t len) {
 }
 
 /* ============================================================================
- * Reports and events, polled from the driver and passed to the client's callbacks
+ * Reports and events, read from the driver as it tells of them and passed to the client's callbacks
  * ============================================================================ */
 
 /* One report from 'sl4q' to the callbacks, as Rane's HandleUnsolicitedData. */
@@ -528,7 +528,7 @@ EXPORT int RH_set_midi_channels(void *h, const RH_midi_ch_data_t *ch) {
     /* Every handle's callback, on the callback queue, as Rane's (from its kernel extension's
        notification), with the value as it is stored: {a, b & 0xFF}. */
     RH_midi_ch_data_t v = { ch->a & 0xFF, ch->b & 0xFF };
-    dispatch_async(g_poll_q, POLL_Q_BLOCK(
+    dispatch_async(g_event_q, EVENT_Q_BLOCK(
         int n;
         Client *cs = clients_snapshot(&n);
         for (int i = 0; i < n; i++) {

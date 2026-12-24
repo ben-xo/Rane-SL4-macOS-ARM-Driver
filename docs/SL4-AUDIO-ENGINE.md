@@ -276,8 +276,8 @@ The driver tells the HAL each time it queues a report in `sl4q`, and when the bo
 changes (`sl4s`), so a client listening to either reads it at once (`prop_notify`, in `plugin/engine/usb-close.inc.m`).
 It tells the HAL from a queue of its own, as the places these change often hold `g_mutex` inside a HAL call and the
 `sl4s` getter takes it; changes made before it is told share one call; and only while the HAL has the device listed
-(before then, and while it is out of the list, a client finds the change when the list changes). Nothing listens yet:
-SL4Api still polls.
+(before then, and while it is out of the list, a client finds the change when the list changes). SL4Api listens to both
+(§8).
 
 ### 8. SL4Api (`tools/SL4Api.m`)
 
@@ -289,8 +289,13 @@ exactly the names Rane's 2.0.1f1 exports for its API, 61 C functions and five C+
 
 What every Rane Api does alike is `tools/RaneApiCore.inc.m`, the same in the Api drivers (`tools/shared.txt`): a
 handle per client and its callbacks (`open_handle`, `close_handle`), finding the driver's device and reading its status,
-commands through the driver (`hid_request`, `hid_command`), the box's ports at connect (`0x13`, then `0x45`), and the
-poll of the reports queued for this process. `SL4Api.m` defines the SL 4's names for it (its properties, `0x13` and
+commands through the driver (`hid_request`, `hid_command`), the box's ports at connect (`0x13`, then `0x45`), and its
+events. It doesn't poll: it listens to IOKit for the box's USB device arriving and going, as Rane's monitor thread did,
+and to the driver's `sl4q` and `sl4s`, which the driver says have changed (`prop_notify`, §7). Reports are read when
+`sl4q` changes and passed to every handle's callbacks on the core's own queue (`EVENT_Q_BLOCK`). When the driver has a box
+open that the clients haven't been told of, the core asks it `0x13` and `0x45` and calls the port-status callbacks with
+the answer (a command left without a reply is asked again, 10 times, 100 ms apart); `{0, 0}` ("gone") only when the USB
+device they were told of goes, by its registry entry ID, which the status carries. `SL4Api.m` defines the SL 4's names for it (its properties, `0x13` and
 `0x45`, the callbacks with MIDI and the rate) and keeps its own `send_hidi` and `dispatch_report`; its exports wrap the
 core.
 
@@ -1133,6 +1138,22 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       for the same arrival return at once, and a new arrival is waited for again.
     - Test: `make apicoretest`: a box the driver doesn't open is waited for once (2 s), not again for the same arrival,
       and again for a new one (fails before).
+66. **One failed status read told the Api's clients the box had gone; a reply a little late gave them no port.**
+    - Symptom: none seen on a box. The Api core polled the driver every 15 ms and took any poll that didn't find the box
+      open (the status read failing once, the device list changing, coreaudiod restarting, the driver closing and
+      opening the box again) for the box gone: every client, Serato DJ Pro 2.5.5 included, got `{0, 0}`, then a fresh
+      connect, as if it had been unplugged. And a `0x45` unanswered at connect gave `{0, 0}` for good.
+    - Cause: "gone" came from the driver's status, not from the USB device; Rane's libraries say it only when IOKit
+      says the device has gone.
+    - Fix: as the SL 2's (its entry 136): no polling. IOKit's notifications for the box's USB device (its removal the only
+      "gone", and only for the device the clients were told of); the driver tells the HAL when its queue or status
+      changes (`prop_notify`, §7), and the core listens to both and to the device list. The
+      connect sequence runs once for each device the driver opens, asked again for a command without a reply, up to 10
+      times. SL4Api's own block on the core's queue is an `EVENT_Q_BLOCK`.
+    - Test: `make apicoretest`: a failed status read and a reopen of the same device tell nothing; only the told device's
+      removal is "gone"; a restart's new device first gives `{0, 0}` then its port; the listeners follow a list change and
+      read what was queued meanwhile; `0x45` asked again, and `{0, 0}` after 10. On a box: `tools/lifecycle.sh`'s listen
+      step and the Serato Api proof, at the 1 January sitting.
 
 ## Testing
 
