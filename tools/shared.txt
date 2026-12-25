@@ -26,7 +26,7 @@ tools/latency/README.md                            marked   318cd208fb9ffc8f387f
 CLAUDE.md                                          whole    59d2f4edd68a67bf38016d9a50329e52 all
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
-docs/LOCALISATION.md                               whole    8c0d723e05381041ad0b09c088f1c230 all
+docs/LOCALISATION.md                               whole    c42aa06a6d109de0dbd80d80bb615145 all
 docs/MAINTAINING.md                                whole    b513cb02b5749a3b03a4d2455cfd6f00 all
 docs/PHRASES.md                                    whole    85da33144694a873ce21640ebb0a5a76 all
 docs/TEST-DESIGN.md                                whole    fb18c623a6185afc5c0569638e8040bb all
@@ -127,7 +127,8 @@ plugin/engine/playback-start.inc.m                 whole    135e8d696e14ade6ba07
 plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59fcfb35e17bd8 all
 plugin/engine/samples.h                            whole    c2c15e9f76762a6083c30287c89fbee0 all
 tools/controlpanel/build-app.sh                    body     9f5457eb524998e863331b7d099e9d46 all
-tools/controlpanel/RanePanel.swift                 whole    37306b5168f16bd6388c6367cfffea75 all
+tools/controlpanel/RanePanel.swift                 whole    e903a855ab1855480b9a5ada74690187 all
+tools/controlpanel/test-panel-core.swift           whole    6c955782b00842789ad768c50f51c516 all
 tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad19025e0407f97 all
 
 # The shared bodies, and the names each one's device block sets.
