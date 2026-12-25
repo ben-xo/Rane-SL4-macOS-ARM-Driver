@@ -218,6 +218,10 @@ package: hosttests
 	Installer/build-pkg.sh $(VERSION)
 	tools/check-package.sh build/$(PKG_FILE) $(VERSION)
 
+# format: lays out the Swift as .swift-format says, layout only (tools/format.sh); check-package's check 23 checks it.
+format:
+	tools/format.sh
+
 # sl4apitest: checks SL4Api as Serato DJ Pro 2.5.5 uses it (run the x86_64 slice with arch -x86_64)
 apitest:
 	$(CC) $(ARCH) -O2 $(WARN) $(OLDEST) tools/sl4apitest.c -o sl4apitest
@@ -285,4 +289,4 @@ clean:
 	rm -f SL4Device SL4Api sl4panel sl4apitest sl4dump sl4flash
 	rm -rf tools/latency/bin "SL 4 Control Panel.app" build
 
-.PHONY: facts factstest hosttests-begin analyze hwtesttest togethertest lifecycletest uidtest dumpargstest apicoretest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest flashstandintest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together lifecycle clean kittest
+.PHONY: format facts factstest hosttests-begin analyze hwtesttest togethertest lifecycletest uidtest dumpargstest apicoretest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash flashargstest flashstandintest mixtest reporttest faulttest thrutest paneltest controlpaneltest controlpanel package apitest latency hwtest validate validate-together lifecycle clean kittest

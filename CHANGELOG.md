@@ -9,6 +9,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - `sl4flash` and `sl4dump` answer `--help` (what they do, each option and the exit statuses) and `--version`, without looking for a box.
 - `sl4flash --backup-only` saves the table page of a box in its updater, reading only, as the Sixty-series flasher does.
 - `make flashstandintest` runs every way out of `sl4flash`, the recovery path through the box's updater included, against a stand-in box; it refuses while a Rane device is attached.
+- For developers: `make format` lays out the Swift, to the settings in `.swift-format`; the C and Objective-C are still laid out by hand.
 
 ### Changed
 - The test tools and the download's test kit take the SL 4's facts that its model table holds (its name, USB IDs, rates, channels, decks and switches) from `tools/facts.sh`, which `make facts` writes from the table, instead of keeping copies.
