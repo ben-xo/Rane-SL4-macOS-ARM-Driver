@@ -9,7 +9,7 @@ at a 64-frame buffer at 48 kHz and 7.2 ms at 96 kHz (see "Expected results"). Se
 <!-- } -->
 
 Most of them are the same in the four drivers (`tools/shared.txt`), and the measurement tools work with any
-CoreAudio device. The scripts read the device's name, the driver's log subsystem and its tag from `tools/device.sh`.
+CoreAudio device. The scripts read the driver's log subsystem and its tag from `tools/device.sh`, and the device's name from `tools/facts.sh`.
 `dptest.sh` and `restartcheck.sh` take the
 loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets, or
 `SL_LOOP_CH`, one channel for both. By themselves they use the loop in hwtest's device block, `LOOP_CH` and, where the loop comes back on another channel, `LOOP_IN_CH`: channel 1, Deck 1 L. <!-- per-device: the default channel -->

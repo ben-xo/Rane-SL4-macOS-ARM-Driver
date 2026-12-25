@@ -11,6 +11,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - `make flashstandintest` runs every way out of `sl4flash`, the recovery path through the box's updater included, against a stand-in box; it refuses while a Rane device is attached.
 
 ### Changed
+- The test tools and the download's test kit take the SL 4's facts that its model table holds (its name, USB IDs, rates, channels, decks and switches) from `tools/facts.sh`, which `make facts` writes from the table, instead of keeping copies.
 - The SL 4 Control Panel switches a deck's thru through the driver (`sl4t`) instead of sending the SL 4 a command of its own, and its switches follow a change Serato or `sl4panel` makes at once, not up to half a second later.
 - A deck switched by hand (from Serato or `sl4panel`) is no longer switched back by the driver after a replug, a setting the SL 4 refused, or the check after it connects or wakes (bug catalogue entry 67).
 - The SL 4 Control Panel shows the box's channels in its Audio section: "10 in, 10 out".

@@ -57,15 +57,17 @@
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 B="$ROOT/tools/latency/bin"
-# The device's facts: its name, log subsystem, driver, panel, flasher and USB identity.
-[ -r "$ROOT/tools/device.sh" ] || { echo "not run: no tools/device.sh (the device's facts); run it from a checkout"; exit 2; }
+# The device's facts: its log subsystem, driver, panel and flasher (device.sh); its name, USB identity, rates, channels,
+# decks and switches (facts.sh, from its model table).
+[ -r "$ROOT/tools/device.sh" ] && [ -r "$ROOT/tools/facts.sh" ] || { echo "not run: no tools/device.sh or tools/facts.sh (the device's facts); run it from a checkout"; exit 2; }
 . "$ROOT/tools/device.sh"
+. "$ROOT/tools/facts.sh"
 . "$ROOT/tools/together.sh"          # where this run waits for other boxes' runs, if it isn't by itself
 . "$ROOT/tools/sections.sh"          # the sections, and the options that choose them
 PANEL="$ROOT/$PANEL_NAME"           # the status tool: "  <name> : <value>" lines (status, safety)
 
 # ============================================================================================================
-# The device: everything here is particular to the SL 4, with its facts in tools/device.sh. The rest of this file
+# The device: everything here is particular to the SL 4, with its facts in tools/device.sh and tools/facts.sh. The rest of this file
 # is the same in the SL 2, SL 3, SL 4 and Sixty-series drivers.
 MODEL=""                            # the model, in the configuration line, where the driver serves several; "": one
 # The driver's log lines the checks look for that aren't the same in every driver, as extended regular
@@ -89,19 +91,13 @@ FLASH_HINT="no firmware image installed (tools/firmware/sl4-firmware-install.sh)
 FLASH_NOBOX='no SL 4 found'         # what the flasher's --check prints, in a line, when no box is attached
 FLASH_COMPARES=version              # what its --check compares: image (the box's whole firmware) or version (the
                                     # SL 4's: its sections can be read only in its updater)
-RATES="48000 96000"                 # the device's rates
-RATE_CONTROL=box                    # who sets the rate: host (the Mac, so hwtest sets each), box, or fixed
 RATE_SWITCH="SAMPLE RATE switch"    # where the box sets it: the control, as printed
 RATE_SWITCH_WHERE="on the back of the SL 4"   # where that control is, for the prompt
-NCH_IN=10                           # input channels
-NCH_OUT=10                          # output channels
-NDECKS_THRU=4                       # decks with analogue thru (AUX has none)
 THRU_RE='^  Deck [1-4] *: ANALOG THRU'   # a deck on analogue thru in the panel's status, one line a deck (grep -E)
 USB_RE='^  Deck [1-4] *: USB AUDIO'     # a deck on USB audio there
 VOLUME=yes                          # the driver has an output volume and mute (volctl)
 PANEL_STREAM=yes                    # the panel has a stream command (the test kit's stream), yes or no
 PAD_BYTE=yes                        # each capture sample has a pad byte the box writes as 0 (the debug build counts)
-SWITCHES_REPORTED=0                 # input switches the box reports: none (docs/OPEN-QUESTIONS.md, question 5)
 SWITCH_POSITIONS="CD PHONO"         # their positions: the loopback's first
 # The loopback is a stereo cable from a deck's output to its input. The tests that need one channel use this one,
 # unless SL_LOOP_CH gives another: 1 = Deck 1 L (9 = AUX L). The body makes it LOOP_OUT, the output the tests play
