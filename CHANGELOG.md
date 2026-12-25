@@ -10,6 +10,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - `make flashstandintest` runs every way out of `sl4flash`, the recovery path through the box's updater included, against a stand-in box; it refuses while a Rane device is attached.
 
 ### Changed
+- The SL 4 Control Panel shows the box's channels in its Audio section: "10 in, 10 out".
 - The SL 4 Control Panel is built from the source the four Rane drivers share (`tools/controlpanel/RanePanel.swift`), with the SL 4's own facts in `SL4Panel.swift`, which `make controlpaneltest` checks against the driver; its deck thru switches are named with their channels, as its meters are ("Deck 1 (1/2) analogue thru").
 - SL4Api no longer polls the driver: it learns of the SL 4 arriving and going from macOS's USB notifications, as Rane's did, and of its reports and connection from the driver, which says when they change; a failed read or a restart of coreaudiod no longer tells Serato the SL 4 has gone.
 - The driver's status (`'sl4s'`) is in the layout the four Rane drivers share (`plugin/RaneStatus.h`): the box's rate and the input-health fields move, `note60` goes (`ext_power` has it), and the status gains the layout's mark, the model's product ID and the open device's registry entry ID; SL4Api, `sl4panel` and the Control Panel read it, so all four come from the same release.

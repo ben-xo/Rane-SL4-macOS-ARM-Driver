@@ -22,6 +22,7 @@ enum Standin {
     static var note60: UInt8 = 0xFF     // 1 the supply in, 0 out, 0xFF not known
     static var dropouts: UInt64 = 0, lost: UInt32 = 0     // the input counts the status gives
     static var simulated: UInt32 = 0                      // the status's simulated: a stand-in for the box (RANE_SIMULATED_*)
+    static var model = 0                                  // which of Boxes.all is attached: the driver lists its UID only
     static var deviceID = AudioObjectID(77)
     static var sent = 0                 // commands sent to the box
 
@@ -32,9 +33,12 @@ enum Standin {
         out.storeBytes(of: value, as: T.self); size.pointee = UInt32(MemoryLayout<T>.size); return noErr
     }
     static func data(_ bytes: [UInt8]) -> Unmanaged<CFData> { Unmanaged.passRetained(Data(bytes) as CFData) }
-    static func get(_ s: AudioObjectPropertySelector, _ size: UnsafeMutablePointer<UInt32>, _ out: UnsafeMutableRawPointer) -> OSStatus {
+    static func get(_ s: AudioObjectPropertySelector, _ q: UnsafeRawPointer?, _ size: UnsafeMutablePointer<UInt32>,
+                    _ out: UnsafeMutableRawPointer) -> OSStatus {
         switch s {
-        case kAudioHardwarePropertyTranslateUIDToDevice: return give(attached && loaded ? deviceID : 0, size, out)
+        case kAudioHardwarePropertyTranslateUIDToDevice:
+            let uid = q.map { $0.load(as: CFString.self) as String }
+            return give(attached && loaded && uid == Boxes.all[model].deviceUID ? deviceID : 0, size, out)
         case kAudioHardwarePropertyTranslateBundleIDToPlugIn: return give(AudioObjectID(loaded ? 5 : 0), size, out)
         case kAudioDevicePropertyVolumeScalar: return give(Float32(1), size, out)
         case kAudioDevicePropertyVolumeDecibels: return give(Float32(0), size, out)
@@ -63,7 +67,7 @@ enum Standin {
 }
 
 func AudioObjectGetPropertyData(_ o: AudioObjectID, _ a: UnsafePointer<AudioObjectPropertyAddress>, _ qs: UInt32, _ q: UnsafeRawPointer?,
-                                _ size: UnsafeMutablePointer<UInt32>, _ out: UnsafeMutableRawPointer) -> OSStatus { Standin.get(a.pointee.mSelector, size, out) }
+                                _ size: UnsafeMutablePointer<UInt32>, _ out: UnsafeMutableRawPointer) -> OSStatus { Standin.get(a.pointee.mSelector, q, size, out) }
 @discardableResult
 func AudioObjectSetPropertyData(_ o: AudioObjectID, _ a: UnsafePointer<AudioObjectPropertyAddress>, _ qs: UInt32, _ q: UnsafeRawPointer?,
                                 _ size: UInt32, _ value: UnsafeRawPointer) -> OSStatus { Standin.set(a.pointee.mSelector, value) }
@@ -128,6 +132,23 @@ enum ControlPanelTest {
         Standin.simulated = UInt32(RANE_SIMULATED); wait(0.8); check("the driver's simulator", simulated(), "simulated")
         Standin.simulated = UInt32(RANE_SIMULATED_REPLAY); wait(0.8); check("  replaying", simulated(), "replay")
         Standin.simulated = 0; wait(0.8)
+        // Another model of the driver attached, with more channels, then the first again, the window laid out each time:
+        // the meters sized for the model shown (a meter past the end of its levels traps). The window goes at the end of
+        // the pool: kept (as an autoreleased object is, until this function returns), it would draw every meter again in
+        // the checks after, and the meters' CPU check would count both windows.
+        autoreleasepool {
+            Boxes.all = [boxModels[0], biggerModel()]
+            let window = NSHostingView(rootView: PanelView(model: m))
+            @MainActor func swapTo(_ i: Int) -> String {
+                Standin.model = i; Standin.deviceID += 1; wait(0.8)
+                window.frame = NSRect(origin: .zero, size: window.fittingSize); window.layoutSubtreeIfNeeded()
+                return "\(thisBox.name), \(m.meters.levels.count) levels"
+            }
+            check("a bigger model attached", swapTo(1), "\(Boxes.all[1].name), \(Boxes.all[1].meterChannels) levels")
+            check("  then the first again", swapTo(0), "\(Boxes.all[0].name), \(Boxes.all[0].meterChannels) levels")
+            Boxes.all = boxModels
+        }
+        wait(0.1)
         // What it says about the input: lost input instead of the dropouts it also caused; dropouts alone; nothing.
         func said(_ lost: Int, _ dropouts: UInt64, at: Date? = nil, safety: Int = 1500, auto: Int = 1500, early: UInt32 = 1) -> String {
             guard case .connected(var b) = m.state else { return "no box" }
@@ -296,6 +317,20 @@ enum ControlPanelTest {
         print("app name \(b.appName)")
         print("driver path \(b.driverBundlePath)")
         print("plugin bundle \(b.pluginBundleID)")
+    }
+    /// A stand-in second model of the driver: the first's row with 16 channels each way, as eight pairs (more than the
+    /// SL 4's ten), and its own UID.
+    static func biggerModel() -> BoxModel {
+        var row = rane_model_at(0).pointee
+        let names = (0..<16).map { c in "Pair \(c / 2 + 1) In \(c % 2 == 0 ? "L" : "R")" }
+        let list = UnsafeMutablePointer<UnsafePointer<CChar>?>.allocate(capacity: names.count)
+        for (i, n) in names.enumerated() { list[i] = UnsafePointer(strdup(n)) }
+        row.nch_in = 16; row.nch_out = 16; row.in_names = UnsafePointer(list); row.out_names = UnsafePointer(list)
+        row.title = UnsafePointer(strdup("SL Big")); row.uid = UnsafePointer(strdup("big"))
+        let b = thisBox
+        return BoxModel(row, family: b.family, driverID: String(cString: kDriverID), pluginBundleID: b.pluginBundleID,
+                        driverBundlePath: b.driverBundlePath, propertyPrefix: b.propertyPrefix, vendorID: b.vendorID,
+                        loaderTitle: b.loaderTitle, loaderText: b.loaderText, reportNotice: nil)
     }
     /// The window's content, drawn into a PNG without showing it.
     @MainActor static func picture(power: Bool, to path: String) {
