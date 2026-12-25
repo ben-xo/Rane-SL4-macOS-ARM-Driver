@@ -5,25 +5,20 @@
 import CoreAudio
 
 /// The SL 4 behind the stand-in driver: it reports its power supply by itself (note 0x60), which the driver keeps in its
-/// status, and only when it changes, so a box just plugged in hasn't said; it takes Hidi messages (HID 0x41) from the app.
+/// status, and only when it changes, so a box just plugged in hasn't said; the app sends it no commands (its decks are
+/// switched through the driver's thru property).
 enum BoxStandin {
     static var note60: UInt8 = 0xFF         // 1 the supply in, 0 out, 0xFF not said since it was plugged in
-    static var sent = 0                     // commands sent to the box
 
-    /// The box's part of the driver's status: its rate (set on the box), the USB port the Mac is on, the decks on thru,
-    /// its power supply as its note 0x60 left it, and its serial number.
+    /// The box's part of the driver's status: its rate (set on the box), the USB port the Mac is on, its power supply as
+    /// its note 0x60 left it, and its serial number.
     static func status(_ p: inout RaneStatusPacket) {
-        p.box_rate = 48000; p.port_a = 2; p.thru = (1, 1, 1, 1)
+        p.box_rate = 48000; p.port_a = 2
         p.ext_power = note60 == 1 ? 2 : note60 == 0 ? 1 : 0
         withUnsafeMutableBytes(of: &p.serial) { $0.copyBytes(from: Array("RH.01.00".utf8)) }
     }
-    /// A command from the app: its reply (the command echoed, as the box does), or nil where the box doesn't answer. The
-    /// app may switch thru, nothing else.
-    static func command(_ c: [UInt8]) -> [UInt8]? {
-        guard c[0] == 0x41 else { fatalError("sent the box command \(c[0])") }
-        sent += 1
-        return Standin.answers ? c : nil
-    }
+    /// A command from the app: none is sent.
+    static func command(_ c: [UInt8]) -> [UInt8]? { fatalError("sent the box command \(c[0])") }
     /// Another of the driver's properties: the SL 4's has none the app reads beyond the shared ones.
     static func property(_ s: AudioObjectPropertySelector) -> [UInt8]? { nil }
     /// ... nor any the app writes.
@@ -47,8 +42,6 @@ enum BoxTest {
     /// The CPU 100 meter ticks may take: the SL 4's 20 meters take about 35 ms on an Apple silicon Mac's performance
     /// cores, about 65 on its efficiency cores.
     static let cpuLimitMs = 60.0
-    /// The facts' thru line, as driver-facts.m prints it: each deck's thru note.
-    static var thruFact: String { "thru notes" + thisBox.decks.map { String(format: " 0x%02x", $0.thruNote) }.joined() }
 
     /// The power supply row, from the driver's status (the app never asks the box), and the rate set on the box.
     @MainActor static func checks(_ check: Check) {
@@ -58,7 +51,7 @@ enum BoxTest {
             let m = PanelModel(); wait(0.3)
             check("opened with the supply \(on ? "in" : "out")", row(m), on ? "Yes" : "No")
         }
-        BoxStandin.sent = 0
+        let sent = Standin.commands
         let m = PanelModel(); wait(0.3)
         BoxStandin.supply(true); wait(0.8); check("plugged in while open", row(m), "Yes")
         BoxStandin.supply(false); wait(0.8); check("plugged out again", row(m), "No")
@@ -76,7 +69,7 @@ enum BoxTest {
         BoxStandin.plugUnsaid(); wait(0.8); check("back, the box not having said", row(m), "—")
         BoxStandin.supply(true); wait(0.8); check("then with the supply in", row(m), "Yes")
         Standin.unplug(); wait(0.8); BoxStandin.plug(power: false); wait(0.8); check("back, with the supply out", row(m), "No")
-        check("commands sent to the box", "\(BoxStandin.sent)", "0")
+        check("commands sent to the box", "\(Standin.commands - sent)", "0")
         // The rate set on the box, from its report 0x4B (the new rate in bytes 5-7), as a notice.
         check("the rate set on the box", thisBox.reportNotice?([0x4B, 0, 0, 0, 0, 0x01, 0x77, 0x00]) ?? "no notice",
               "The SL 4's sample rate was changed on the box, to 96 kHz.")

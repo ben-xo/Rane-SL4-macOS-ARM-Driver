@@ -274,8 +274,9 @@ it, one byte a deck (1 analogue thru, 0 USB audio), while the box is connected. 
 by hand, as a client's own command does: `deck_write`, then `deck_manual` (entry 67), and with a computer on the other
 port too, as the THRU rules let either DJ set a deck (the driver's own settings, `set_thru`, send nothing then). The
 status waits for the box's report. Refusals: no box (not running), a value not 2 bytes
-(bad size), a deck or value out of range (illegal), not taken (unspecified). Serato and `sl4panel` send their own
-commands over `sl4h`, as with Rane's driver. The driver adds no reports of its own (c.f. the SL 2's `0x4F` rate
+(bad size), a deck or value out of range (illegal), not taken (unspecified). The SL 4 Control Panel switches a deck
+through it, and listens to it so its switches follow a change made elsewhere at once; it reads the decks from the
+status. Serato and `sl4panel` send their own commands over `sl4h`, as with Rane's driver. The driver adds no reports of its own (c.f. the SL 2's `0x4F` rate
 event: the SL 4's own `0x4B` serves).
 
 The driver tells the HAL each time it queues a report in `sl4q`, when the box opens or closes or its boot mode
