@@ -4,7 +4,7 @@
 // box, and opens none.
 #define DRIVER_SOURCE "SL4Device.m"
 #define DRIVER(fn)    SL4_##fn
-#define OWN_PROPS     kSL4PropHIDCommand, kSL4PropStatus, kSL4PropUnsolQueue, kSL4PropMeters, kSL4PropAppDecks, kSL4PropInSafety
+#define OWN_PROPS     kSL4PropHIDCommand, kSL4PropStatus, kSL4PropUnsolQueue, kSL4PropMeters, kSL4PropAppDecks, kSL4PropInSafety, kSL4PropThru
 #define KEEP_ALSO     ""
 static void box_cases(void);
 #include "test-reports.inc.m"

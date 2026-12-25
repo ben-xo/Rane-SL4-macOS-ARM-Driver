@@ -18,6 +18,8 @@
 #define kSL4PropMeters       'sl4m'   /* CFDataRef (20 Float32: peak level of inputs 1-10, then outputs 1-10) */
 #define kSL4PropAppDecks     'sl4d'   /* CFNumberRef: set by SL4Api inside Serato, which expects its decks back (app_decks); reads 1 from then until they go on thru */
 #define kSL4PropInSafety     'sl4i'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
+#define kSL4PropThru         'sl4t'   /* CFDataRef: read, each deck's thru (1 = analogue thru, 0 = USB audio), as the status has it;
+                                         written, [deck, 1 or 0]: that deck set by hand. Announced when a deck changes */
 
 /* Its USB identity: one product ID, running its firmware and in its firmware updater alike; 0x0010 after HID 0x1A,
    until it is power-cycled (docs/SL4-COMMANDS.md). */

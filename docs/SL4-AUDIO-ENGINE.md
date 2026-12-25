@@ -254,7 +254,7 @@ As the SL 2's, with:
   packets") [read], which the driver and SL4Api pass on in both directions [read]. The rule above fits each step, as
   none of them needs the driver to switch a deck.
 
-### 7. The HID path for clients (`sl4h`, `sl4s`, `sl4q`, `sl4m`, `sl4i`, `sl4d`)
+### 7. The HID path for clients (`sl4h`, `sl4s`, `sl4q`, `sl4m`, `sl4i`, `sl4d`, `sl4t`)
 
 How the driver reads what comes back on the HID IN pipe is `plugin/engine/hid-rules.inc.m`, the same in the four drivers:
 a refusal is 0xFD to 0xFF (`reply_refused`); a reply is its command, or a refusal, with its request's tag
@@ -269,11 +269,17 @@ driver would choose and the power supply (note `0x60`, as `ext_power`), then the
 model's product ID and the open device's registry entry ID); `'sl4m'` is 20 peak levels (inputs 1–10, outputs 1–10). `'sl4d'` is written by SL4Api
 inside Serato DJ Pro 2.5.5, before Serato asks the box about its decks: a write puts the decks back as Serato left them,
 unless they are in use or a computer is on the other port (`app_decks`, entry 25). A read gives 1 from that write until
-the decks go on thru again, else 0. The driver adds no reports of its own (c.f. the SL 2's `0x4F` rate
+the decks go on thru again, else 0. `'sl4t'` is the decks' thru. Reading it gives each deck's thru as the status has
+it, one byte a deck (1 analogue thru, 0 USB audio), while the box is connected. Writing [deck, 1 or 0] sets that deck
+by hand, as a client's own command does: `deck_write`, then `deck_manual` (entry 67), and with a computer on the other
+port too, as the THRU rules let either DJ set a deck (the driver's own settings, `set_thru`, send nothing then). The
+status waits for the box's report. Refusals: no box (not running), a value not 2 bytes
+(bad size), a deck or value out of range (illegal), not taken (unspecified). Serato and `sl4panel` send their own
+commands over `sl4h`, as with Rane's driver. The driver adds no reports of its own (c.f. the SL 2's `0x4F` rate
 event: the SL 4's own `0x4B` serves).
 
-The driver tells the HAL each time it queues a report in `sl4q`, and when the box opens or closes or its boot mode
-changes (`sl4s`), so a client listening to either reads it at once (`prop_notify`, in `plugin/engine/usb-close.inc.m`).
+The driver tells the HAL each time it queues a report in `sl4q`, when the box opens or closes or its boot mode
+changes (`sl4s`), and when a deck's thru changes (`sl4t`: the box's report, the driver's own setting; `deck_status`), so a client listening to either reads it at once (`prop_notify`, in `plugin/engine/usb-close.inc.m`).
 It tells the HAL from a queue of its own, as the places these change often hold `g_mutex` inside a HAL call and the
 `sl4s` getter takes it; changes made before it is told share one call; and only while the HAL has the device listed
 (before then, and while it is out of the list, a client finds the change when the list changes). SL4Api listens to both

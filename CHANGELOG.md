@@ -5,6 +5,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 ## [Unreleased]
 
 ### Added
+- The driver's thru property (`sl4t`): a deck set through it as by hand, with a computer on the other USB port too, and each change of a deck's thru announced, so a client listening to it sees a change at once.
 - `sl4flash` and `sl4dump` answer `--help` (what they do, each option and the exit statuses) and `--version`, without looking for a box.
 - `sl4flash --backup-only` saves the table page of a box in its updater, reading only, as the Sixty-series flasher does.
 - `make flashstandintest` runs every way out of `sl4flash`, the recovery path through the box's updater included, against a stand-in box; it refuses while a Rane device is attached.

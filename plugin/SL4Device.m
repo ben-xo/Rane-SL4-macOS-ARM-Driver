@@ -481,7 +481,7 @@ static io_iterator_t g_added_iter = 0;
 static io_iterator_t g_removed_iter = 0;
 
 /* Telling the HAL that the report queue or the status changed (engine/usb-close.inc.m), from here and the engine files. */
-enum { PROP_NOTIFY_QUEUE = 1, PROP_NOTIFY_STATUS = 2 };
+enum { PROP_NOTIFY_QUEUE = 1, PROP_NOTIFY_STATUS = 2, PROP_NOTIFY_THRU = 8 };
 static void prop_notify(uint32_t what);
 
 /* Reports for clients ('sl4q'): the box's unsolicited reports, kept in a ring with a running count. Every client process reading 'sl4q' has its own read position,
@@ -2149,6 +2149,7 @@ static void usb_stop_streaming(bool box_attached) {
    drivers, under the names it uses for the properties it tells the HAL about. */
 #define PROP_UNSOL_QUEUE kSL4PropUnsolQueue
 #define PROP_STATUS      kSL4PropStatus
+#define PROP_THRU        kSL4PropThru
 #include "engine/usb-close.inc.m"
 
 /* The SL 4, one model (engine/models.inc.m). Its firmware keeps in its main processor's flash, behind a protected firmware
@@ -2341,6 +2342,7 @@ static const AudioServerPlugInCustomPropertyInfo kCustomProps[] = {
     { kSL4PropMeters,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
     { kSL4PropAppDecks,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
     { kSL4PropInSafety,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL4PropThru,       kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
 };
 #define CUSTOM_PROPS_N (sizeof kCustomProps / sizeof *kCustomProps)
 
@@ -2400,6 +2402,7 @@ static Boolean SL4_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, 
             case kSL4PropMeters:
             case kSL4PropAppDecks:
             case kSL4PropInSafety:
+            case kSL4PropThru:
             case kAudioObjectPropertyCustomPropertyInfoList:
                 return true;
         }
@@ -2435,7 +2438,8 @@ static Boolean SL4_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, 
 static OSStatus SL4_IsPropertySettable(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr, Boolean *outSettable) {
     *outSettable = false;
     if (oid == kObjDevice && (addr->mSelector == kAudioDevicePropertyNominalSampleRate || addr->mSelector == kSL4PropHIDCommand ||
-                              addr->mSelector == kSL4PropAppDecks || addr->mSelector == kSL4PropInSafety)) {
+                              addr->mSelector == kSL4PropAppDecks || addr->mSelector == kSL4PropInSafety ||
+                              addr->mSelector == kSL4PropThru)) {
         *outSettable = true;
     } else if ((oid == kObjStreamIn || oid == kObjStreamOut) &&
                (addr->mSelector == kAudioStreamPropertyVirtualFormat || addr->mSelector == kAudioStreamPropertyPhysicalFormat)) {
@@ -2553,7 +2557,8 @@ static OSStatus SL4_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObjec
             case kSL4PropHIDCommand:
             case kSL4PropStatus:
             case kSL4PropUnsolQueue:
-            case kSL4PropMeters: *outSize = sizeof(CFDataRef); return 0;
+            case kSL4PropMeters:
+            case kSL4PropThru: *outSize = sizeof(CFDataRef); return 0;
             case kSL4PropAppDecks:
             case kSL4PropInSafety: *outSize = sizeof(CFNumberRef); return 0;
             case kAudioObjectPropertyCustomPropertyInfoList: *outSize = sizeof kCustomProps; return 0;
@@ -2767,6 +2772,12 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *(CFNumberRef*)outData = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &live);
                 *outSize = sizeof(CFNumberRef);
                 return 0;
+            }
+            case kSL4PropThru: {
+                /* Each deck's thru, as the status has it (engine/deck.inc.m). */
+                OSStatus st = thru_prop_get((CFDataRef*)outData);
+                if (!st) *outSize = sizeof(CFDataRef);
+                return st;
             }
             case kSL4PropInSafety: {
                 /* The input safety offset setting, in us (the status says what the HAL is using). */
@@ -2998,6 +3009,11 @@ static OSStatus SL4_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
         LOG("Input safety offset setting: %.1f ms", us / 1000.0);
         relist_if_safety_changed();
         return 0;
+    }
+    /* 'sl4t': a deck set by hand, [deck, 1 = analogue thru or 0 = USB audio] (engine/deck.inc.m). */
+    if (oid == kObjDevice && addr->mSelector == kSL4PropThru) {
+        if (inSize != sizeof(CFDataRef) || !inData) return kAudioHardwareBadPropertySizeError;
+        return thru_prop_set(*(CFDataRef*)inData);
     }
     /* 'sl4d': Serato asks for its decks back. The value says nothing more. */
     if (oid == kObjDevice && addr->mSelector == kSL4PropAppDecks) {
