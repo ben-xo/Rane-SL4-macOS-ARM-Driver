@@ -26,6 +26,10 @@ enum BoxStandin {
     }
     /// Another of the driver's properties: the SL 4's has none the app reads beyond the shared ones.
     static func property(_ s: AudioObjectPropertySelector) -> [UInt8]? { nil }
+    /// ... nor any the app writes.
+    static func set(_ s: AudioObjectPropertySelector, _ value: UnsafeRawPointer) -> OSStatus? { nil }
+    /// The driver has the box's output volume.
+    static let volume = true
     /// Back on USB, with the supply in or out, as the box says once it has been plugged in.
     static func plug(power on: Bool) { Standin.plugged(); note60 = on ? 1 : 0 }
     /// Back on USB, the box not having said yet.
