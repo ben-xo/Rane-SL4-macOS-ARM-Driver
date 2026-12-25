@@ -148,7 +148,6 @@ enum ControlPanelTest {
             check("  then the first again", swapTo(0), "\(Boxes.all[0].name), \(Boxes.all[0].meterChannels) levels")
             Boxes.all = boxModels
         }
-        wait(0.1)
         // What it says about the input: lost input instead of the dropouts it also caused; dropouts alone; nothing.
         func said(_ lost: Int, _ dropouts: UInt64, at: Date? = nil, safety: Int = 1500, auto: Int = 1500, early: UInt32 = 1) -> String {
             guard case .connected(var b) = m.state else { return "no box" }
@@ -318,14 +317,14 @@ enum ControlPanelTest {
         print("driver path \(b.driverBundlePath)")
         print("plugin bundle \(b.pluginBundleID)")
     }
-    /// A stand-in second model of the driver: the first's row with 16 channels each way, as eight pairs (more than the
-    /// SL 4's ten), and its own UID.
+    /// A stand-in second model of the driver: the first's row with twice its channels each way, in pairs, and its own UID.
     static func biggerModel() -> BoxModel {
         var row = rane_model_at(0).pointee
-        let names = (0..<16).map { c in "Pair \(c / 2 + 1) In \(c % 2 == 0 ? "L" : "R")" }
+        let count = 2 * Int(max(row.nch_in, row.nch_out))
+        let names = (0..<count).map { c in "Pair \(c / 2 + 1) In \(c % 2 == 0 ? "L" : "R")" }
         let list = UnsafeMutablePointer<UnsafePointer<CChar>?>.allocate(capacity: names.count)
         for (i, n) in names.enumerated() { list[i] = UnsafePointer(strdup(n)) }
-        row.nch_in = 16; row.nch_out = 16; row.in_names = UnsafePointer(list); row.out_names = UnsafePointer(list)
+        row.nch_in = UInt8(count); row.nch_out = UInt8(count); row.in_names = UnsafePointer(list); row.out_names = UnsafePointer(list)
         row.title = UnsafePointer(strdup("SL Big")); row.uid = UnsafePointer(strdup("big"))
         let b = thisBox
         return BoxModel(row, family: b.family, driverID: String(cString: kDriverID), pluginBundleID: b.pluginBundleID,
