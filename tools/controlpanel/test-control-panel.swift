@@ -8,7 +8,7 @@ import CoreAudio
 /// status, and only when it changes, so a box just plugged in hasn't said; the app sends it no commands (its decks are
 /// switched through the driver's thru property).
 enum BoxStandin {
-    static var note60: UInt8 = 0xFF         // 1 the supply in, 0 out, 0xFF not said since it was plugged in
+    static var note60: UInt8 = 0xFF   // 1 the supply in, 0 out, 0xFF not said since it was plugged in
 
     /// The box's part of the driver's status: its rate (set on the box), the USB port the Mac is on, its power supply as
     /// its note 0x60 left it, and its serial number.
@@ -69,8 +69,9 @@ enum BoxTest {
         Standin.unplug(); wait(0.8); BoxStandin.plug(power: false); wait(0.8); check("back, with the supply out", row(m), "No")
         check("commands sent to the box", "\(Standin.commands - sent)", "0")
         // The rate set on the box, from its report 0x4B (the new rate in bytes 5-7), as a notice.
-        check("the rate set on the box", thisBox.reportNotice?([0x4B, 0, 0, 0, 0, 0x01, 0x77, 0x00]) ?? "no notice",
-              "The SL 4's sample rate was changed on the box, to 96 kHz.")
+        check(
+            "the rate set on the box", thisBox.reportNotice?([0x4B, 0, 0, 0, 0, 0x01, 0x77, 0x00]) ?? "no notice",
+            "The SL 4's sample rate was changed on the box, to 96 kHz.")
         check("another report", thisBox.reportNotice?([0x40, 0, 0, 0, 0, 0, 0, 0]) ?? "no notice", "no notice")
     }
 }
