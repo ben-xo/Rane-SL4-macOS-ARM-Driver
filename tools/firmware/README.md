@@ -1,8 +1,7 @@
 # Rane SL 4 firmware tools
 
-Everything for getting firmware onto a Rane SL 4. **None of it has been tried on an SL 4**: the protocol
-and the image format come from the analysis of Rane's driver, API and firmware
-(`docs/SL4-COMMANDS.md`, "Firmware storage and update").
+Everything for getting firmware onto a Rane SL 4. The protocol and the image format come from the analysis
+of Rane's driver, API and firmware (`docs/SL4-COMMANDS.md`, "Firmware storage and update").
 
 The SL 4's firmware lives in the flash of its main processor (an ARM7, LPC2148-class): a protected boot
 program at 0x0000–0x3FFF, a summary table at 0x4000 (address, length and CRC of every section), a copy of
