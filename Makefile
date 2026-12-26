@@ -1,5 +1,7 @@
 CC = clang
-ARCH = -arch arm64 -arch x86_64
+# CC_BOTH: clang for both architectures in one command. Apple's clang leaves four empty folders in TMPDIR each time it
+# does that (none for one architecture), so here TMPDIR is build/tmp, which make clean removes with build/.
+CC_BOTH = mkdir -p build/tmp && TMPDIR=build/tmp $(CC) -arch arm64 -arch x86_64
 VERSION ?= $(shell tr -d '[:space:]' < VERSION)
 ifeq ($(VERSION),)
 $(error no version: VERSION is missing or empty)
@@ -30,7 +32,7 @@ all: plugin api panel dump flash controlpanel
 # -fobjc-arc-exceptions: the driver catches exceptions from USB calls and carries on (usb_guard), so what the
 # interrupted function held has to be released too, or a leaked interface would keep the box busy
 plugin:
-	$(CC) $(ARCH) -bundle $(CFLAGS) -fobjc-arc-exceptions $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL4Device.m -o SL4Device
+	$(CC_BOTH) -bundle $(CFLAGS) -fobjc-arc-exceptions $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL4Device.m -o SL4Device
 	tools/check-kernel-buffers.sh SL4Device
 	tools/check-macos-calls.sh SL4Device
 
@@ -77,7 +79,7 @@ analyze:
 
 macos-calls:
 	@mkdir -p build
-	$(CC) $(ARCH) -fobjc-arc -O2 $(WARN) -mmacosx-version-min=12.0 -framework Foundation tools/macos-calls.m -o build/macos-calls
+	$(CC_BOTH) -fobjc-arc -O2 $(WARN) -mmacosx-version-min=12.0 -framework Foundation tools/macos-calls.m -o build/macos-calls
 
 # build the driver and install it into the installed driver bundle, then restart coreaudiod
 # (tools/install-sl4.sh; asks for administrator approval). The release package must be installed first.
@@ -86,20 +88,20 @@ install: plugin
 	sudo tools/install-sl4.sh
 
 api:
-	$(CC) $(ARCH) -dynamiclib $(CFLAGS) -install_name /Library/Frameworks/SL4Api.framework/Versions/A/SL4Api -current_version $(VERSION) -compatibility_version 1.0.0 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin tools/SL4Api.m -o SL4Api
+	$(CC_BOTH) -dynamiclib $(CFLAGS) -install_name /Library/Frameworks/SL4Api.framework/Versions/A/SL4Api -current_version $(VERSION) -compatibility_version 1.0.0 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin tools/SL4Api.m -o SL4Api
 	tools/check-macos-calls.sh SL4Api
 	tools/check-api-exports.sh SL4Api tools/api-exports/SL4Api.txt
 
 panel:
-	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Itools -Iplugin tools/sl4panel.m tools/SL4Passthrough.m -o sl4panel
+	$(CC_BOTH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Itools -Iplugin tools/sl4panel.m tools/SL4Passthrough.m -o sl4panel
 	tools/check-macos-calls.sh sl4panel
 
 dump:
-	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/sl4dump.m tools/SL4Passthrough.m -o sl4dump
+	$(CC_BOTH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/sl4dump.m tools/SL4Passthrough.m -o sl4dump
 	tools/check-macos-calls.sh sl4dump
 
 flash:
-	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sl4flash.m tools/SL4Passthrough.m -o sl4flash
+	$(CC_BOTH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sl4flash.m tools/SL4Passthrough.m -o sl4flash
 	tools/check-macos-calls.sh sl4flash
 
 # uidtest: each model's device and model UIDs, built by the shared rule from plugin/SL4Models.h, against the last
@@ -224,7 +226,7 @@ format:
 
 # sl4apitest: checks SL4Api as Serato DJ Pro 2.5.5 uses it (run the x86_64 slice with arch -x86_64)
 apitest:
-	$(CC) $(ARCH) -O2 $(WARN) $(OLDEST) tools/sl4apitest.c -o sl4apitest
+	$(CC_BOTH) -O2 $(WARN) $(OLDEST) tools/sl4apitest.c -o sl4apitest
 	tools/check-macos-calls.sh sl4apitest
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
@@ -234,7 +236,7 @@ latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h
 	@mkdir -p tools/latency/bin
-	$(CC) $(ARCH) -O2 $(WARN) $(OLDEST) -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
+	$(CC_BOTH) -O2 $(WARN) $(OLDEST) -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
 
 # a whole validation pass in one window (tools/validate.sh, docs/TEST-DESIGN.md goal 1a): it installs the
 # debug build and then the release package itself (it asks for administrator approval once), captures the driver's log,
