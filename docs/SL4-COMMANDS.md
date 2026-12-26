@@ -90,6 +90,11 @@ The SL 4 is **not** a single-FX2 box like the SL 2 and SL 3. The firmware image 
   in its firmware updater (bcdDevice `0x9900`) is not opened by the driver; `sl4flash` opens it
   directly.
 
+- **Clearing an endpoint's halt.** The FX2 accepts `CLEAR_FEATURE(ENDPOINT_HALT)` on both HID endpoints at any
+  time [read: `FX2 CODE:10ea`]. It clears the endpoint's stall bit (`0x01`: XDATA `E6A1`; `0x81`: `E6A2`, by the
+  table at `CODE:1e3b`), resets its data toggle (`E683`) and acknowledges, with no path that refuses. The image has one
+  running FX2 firmware, so USB A and USB B answer alike [the two FX2s are inferred, above].
+
 ### Report layout
 
 | byte | request | reply |
