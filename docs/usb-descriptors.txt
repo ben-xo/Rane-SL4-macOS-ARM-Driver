@@ -1,7 +1,8 @@
-Firmware 1.02, bcdDevice 1.00 (running its firmware), decoded 2026-11-17; the registry checked 2026-12-08.
-Rane SL 4 USB descriptors, decoded from the FX2 firmware image in Rane's SL4 driver 2.0.1f1 (firmware
-1.02). Read from a box since, in the Mac's USB registry, and the same: idVendor, idProduct 0x000f, bcdDevice
-1.00, the product string, the serial string and the high-speed link [measured: kit-20261208-192330, 2026-12-08].
+Rane SL 4 USB descriptors: firmware 1.02, bcdDevice 1.00 (running its firmware), decoded 2026-11-17
+from the FX2 firmware image in Rane's SL4 driver 2.0.1f1. Read from a box since, in the Mac's USB registry,
+and the same: idVendor, idProduct 0x000f, bcdDevice 1.00, the product string, the serial string and the
+high-speed link [measured: kit-20261208-192330, 2026-12-08]. The rest is from the image alone, not read from
+a box (docs/TO-TEST.md).
 Addresses are FX2 CODE addresses; 'file' offsets are in the decrypted 0x1B040-byte update image.
 
 Device Descriptor  (FX2 0x0a00, file 0x19b81)                       [read]

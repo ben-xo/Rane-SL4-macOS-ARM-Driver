@@ -171,7 +171,9 @@ Aux), with the debug build:
   | 48 kHz | 7.5 | 8.2 | 8.9 | 10.2 | 11.5 | 16.9 | 27.5 |
   | 96 kHz | 6.5 | 6.8 | 7.2 | 7.8 | 8.5 | 11.2 | 16.5 |
 
-- The `DBG dp` and `DBG early read` counters as for the SL 2 below, with sent − captured within 1–2 frames.
+- The debug build's `DBG dp` counters (`logq.sh`): late 0, unscheduled flat after start-up, enqueue refused
+  0, resyncs 0, sent − captured within ±2 of the reserve (2), rewritten samples 0. Its `DBG early read` lines: completion
+  found 0 different, SILENCE (not captured yet) 0, least margin above 0.5 ms.
 - The fault hooks (debug build). The sizes of the gaps are the SL 2's [measured on an SL 2]; on an SL 4, hwtest's
   "fault hook" tests check only that the stall's gap is logged, that playback stays matched to capture after the
   errored packets, and that the stream carries on.
@@ -181,14 +183,4 @@ Aux), with the debug build:
   - `sl4dbg stall 150`: no gap (on USB 2, with no early read, the input reaches the HAL late, as silence).
     `sl4dbg stall 20`: no gap (the early capture read covers it).
   - `sl4dbg errpkts 20`: a gap of about 3 ms, sent − captured within ±2 of the reserve.
-
-The SL 2 driver (the same engine) at 44.1 kHz, for comparison:
-
-- `restartcheck.sh`: three streams, each "DVS round trip est. 12.2 ms (4/4 clicks)" at a 128-frame
-  buffer, then PASS.
-- `rtlat "SL 2" 1 1 20 64` (a 64-frame buffer): "DVS round trip est. 9.3 ms".
-- `dptest.sh 60` (debug build): "0 glitches" idle and loaded, `memload`'s GB/s for the loaded run, then PASS.
-- The debug build's `DBG dp` counters (`logq.sh`): late 0, unscheduled flat after start-up, enqueue refused
-  0, resyncs 0, sent − captured within ±2 of the reserve (2), rewritten samples 0. Its `DBG early read` lines: completion
-  found 0 different, SILENCE (not captured yet) 0, least margin above 0.5 ms.
 <!-- } -->

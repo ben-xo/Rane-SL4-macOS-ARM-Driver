@@ -43,7 +43,7 @@ The SL 4 is **not** a single-FX2 box like the SL 2 and SL 3. The firmware image 
 | `0x5000` | `0x3000` | ARM bootloader (firmware updater) | ARM vectors `ldr pc,[pc,#0x18]`; IRQ vector `ldr pc,[pc,#-0xff0]` |
 | `0x8000` | `0x4500` | ARM application (linked at `0x8000`) | same; literal pools point into `0x8000–0xC500` |
 | `0x68000` | `0x11C00` | Xilinx bitstream: sync `AA 99 55 66`, IDCODE write `0x01C10093` = **Spartan-3E XC3S100E** (72,668-byte bitstream) | read; loaded by `ARM 0x8414` |
-| `0x7A000` | `0x1E00` | Cypress **FX2** firmware in EEPROM "C2" format: `C2 C5 1C 0F 00 00 41 00`, 14 records, code `0x0000–0x1E8C` | read |
+| `0x7A000` | `0x1E00` | Cypress **FX2** firmware in EEPROM "C2" format: `C2 C5 1C 0F 00 00 00 41`, 14 records, code `0x0000–0x1E8C` | read |
 
 - **ARM:** an **NXP LPC2000** (ARM7TDMI): VIC at `0xFFFFF000` (IRQ vector reads `0xFFFFF030`), fast GPIO
   at `0x3FFFC000`, SCS `0xE01FC1A0` GPIOM bit, PINSEL `0xE002C000`, I2C0 `0xE001C000`, I2C1
@@ -282,7 +282,7 @@ as 3-byte messages (`ARM 0xa250`; read):
   `0x60`. It follows the box's DC power supply: the note comes on when a 7.5 V supply goes in (next section).
 - **FPGA load (read, `ARM 0xb7cc`, `0xaa50`):** the ARM loads the FPGA (`0x8414`) at power-up, and again when
   the box goes out of use: P0.20 low and neither USB port running (port state 2). P0.20 coming on doesn't
-  reload it.
+  reload it: an earlier reading here, that its rising edge does, was wrong.
 
 ### Note `0x60`, PHONO/CD, other notes
 

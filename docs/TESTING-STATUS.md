@@ -29,7 +29,11 @@ follows it.
 | Setup | Result |
 |---|---|
 | An SL 4 on firmware 1.02, an Apple silicon Mac on macOS 27, through two USB hubs | **Works**: 1.5.0 passed every automatic and hands-on test on it before release, at 48 and 96 kHz, with Serato DJ Pro 2.5.5 |
-| The same SL 4 on an Intel Mac with USB 2 only (a 2010 MacBook Air), macOS 12 | **Works** in 1.5.0: the test kit and Serato DJ Pro 2.5.5, with the longer input safety offset the driver picks there |
+| The same SL 4 on an Intel Mac with USB 2 only (a 2010 MacBook Air), macOS 12 | **Works** in 1.5.0, with brief input glitches: see below |
+
+On the 2010 MacBook Air, with the longer input safety offset the driver picks there, no step of the test kit failed, and
+Serato DJ Pro 2.5.5 played a track cleanly. The automatic tests gave 29 PASS, 3 FAIL, 10 SKIP: the FAILs were one glitch
+in the 30 s glitch test at each rate, and one input dropout.
 
 The driver is made for firmware 1.02, the only firmware Rane released for the SL 4.
 <!-- } -->
@@ -57,8 +61,7 @@ Serato DJ Pro 2.5.5 if you want to test DVS (later versions don't support the SL
 
 **Known problems:**
 - on an older Mac with USB 2 only (no USB 3 ports), heavy background work can cause brief input dropouts:
-  close other apps while you play. The driver already gives the input more time there; a longer delay doesn't
-  help;
+  close other apps while you play. The driver already gives the input more time there;
 - the SL 4 doesn't report its PHONO / CD switches, so the Control Panel can't show them: check them on the box;
 - the installer removes Rane's own SL 4 driver and its control panel pane: this driver replaces them. It
   removes its kext, the "SL 4 Audio Control Panel" pane and the SL4SettingsService service. Uninstalling
