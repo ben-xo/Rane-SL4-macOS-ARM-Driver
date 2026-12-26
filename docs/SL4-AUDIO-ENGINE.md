@@ -18,7 +18,7 @@ SL 4's protocol is in `docs/SL4-COMMANDS.md`.
 > 3. Run `tools/latency/restartcheck.sh` and `tools/latency/dptest.sh 60`. Both print PASS or FAIL.
 > 4. Reproduce stalls and errors on demand with `tools/latency/bin/sl4dbg` (stall the USB queue, error capture
 >    packets), and read the driver's log with `tools/latency/logq.sh`.
-> 5. The SL 2's [bug catalogue](#bug-catalogue) gives each past bug's symptom and regression test for the
+> 5. The SL 2's [bug catalogue][sl2-bugs] gives each past bug's symptom and regression test for the
 >    shared engine; the SL 4's own entries are below.
 
 ## Results
@@ -85,15 +85,6 @@ accepts exactly those); the clock tracks the box's real count from capture eithe
 
 ### 2. Capture
 
-The completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`), is `plugin/engine/capture-progress.inc.m`,
-the same in the four Rane drivers, which `plugin/SL4Device.m` includes.
-
-The samples, both ways, are `plugin/engine/samples.h`, the same in the four drivers: `plugin/SL4Mix.h` sets the SL 4's
-format, `SAMPLE_S32` (a 32-bit integer, the audio in its top 24 bits, the box's low byte 0), and includes it.
-`sample_out` clips each playback sample to full scale (a NaN to 0) and stores it; `cap_frame_to_float` scales each
-captured sample's top 24 bits to a float and counts those whose low byte wasn't 0 (`g_cap_pad_nonzero`). The format is
-fixed when the driver is built, so the IO thread makes no call or branch for it.
-
 As the SL 2's, the early read included: every capture buffer is filled with `0xFF` (`CAP_MARK`) before it
 is queued, and a frame has arrived once the pad bytes of its first and last samples read 0. The SL 4
 writes every pad byte as 0, as the SL 2 does [measured: "Still open" item 1]. The ring is 131072 frames
@@ -123,7 +114,17 @@ stalls in completion delivery, which no offset a DJ would accept covers, so 6 ms
 dropout and a small lasting slip (a DVS test on the same Air). The user docs therefore say only what was measured: heavy
 background work on an older Mac can cause brief input dropouts; close other apps while playing. Not measured: an SL 4, or
 Serato itself, under these loads, and any other kind of load (disk, other USB traffic, graphics), so the user docs give no
-examples of one.
+examples of one. The SL 4's own few runs on the same Mac, at 6 ms and with 8 ms set by hand, are in "Still open", item 4,
+and entry 29: other tests than these.
+
+**Where the code is.** The completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`), is
+`plugin/engine/capture-progress.inc.m`, the same in the four Rane drivers, which `plugin/SL4Device.m` includes.
+
+The samples, both ways, are `plugin/engine/samples.h`, the same in the four drivers: `plugin/SL4Mix.h` sets the SL 4's
+format, `SAMPLE_S32` (a 32-bit integer, the audio in its top 24 bits, the box's low byte 0), and includes it.
+`sample_out` clips each playback sample to full scale (a NaN to 0) and stores it; `cap_frame_to_float` scales each
+captured sample's top 24 bits to a float and counts those whose low byte wasn't 0 (`g_cap_pad_nonzero`). The format is
+fixed when the driver is built, so the IO thread makes no call or branch for it.
 
 ### 3. Playback: deep schedule with late writes (`dp_*`)
 
@@ -155,12 +156,6 @@ each time the device is published, as after a replug.
 
 ### 5. Sample-rate changes
 
-The rate policy is `plugin/engine/rate.inc.m`, the same in the four drivers: the host owns the rate (the SL 2 and
-SL 3: `RATE_BY_BOX 0`) or the box does (the SL 4: `RATE_BY_BOX 1`). On the SL 4 the device follows the box's rate
-(`rate_follow`): read with 0x4A at connect (`rate_at_connect`) and in the settle check (`rate_reconcile`), and reported
-by the box when its SAMPLE RATE switch moves (0x4B); a client's other rate is refused (`request_sample_rate`), and the
-HAL's configuration change (`config_change`) switches the device with IO stopped.
-
 The SL 4 chooses its rate itself, 48 or 96 kHz, from the SAMPLE RATE switch on its back panel (an input on
 its main processor, P0.29), and the host cannot set it: `0x30`/`0x31` don't exist (`0xFF`), and the USB
 Audio Class sampling-frequency SET is STALLed (`docs/SL4-COMMANDS.md`, FX2 0x1AD6). So the device publishes
@@ -184,31 +179,13 @@ Audio Class sampling-frequency SET is STALLed (`docs/SL4-COMMANDS.md`, FX2 0x1AD
 - The last rate seen is kept in the plug-in's storage, so after a restart of coreaudiod the device comes up
   at it (48 kHz until a box has been read).
 
+**Where the code is.** The rate policy is `plugin/engine/rate.inc.m`, the same in the four drivers: on the SL 4 the box owns
+the rate (`RATE_BY_BOX 1`; 0 where the host does). The device follows the box's rate (`rate_follow`): read with 0x4A at
+connect (`rate_at_connect`) and in the settle check (`rate_reconcile`), and reported by the box when its SAMPLE RATE switch
+moves (0x4B); a client's other rate is refused (`request_sample_rate`), and the HAL's configuration change (`config_change`)
+switches the device with IO stopped.
+
 ### 6. Connect, disconnect and status
-
-What the driver reads from a box it has just opened (`hw_read_version` first, then the routing, then `refresh_hw_status`:
-the USB link, the serial, the USB ports, the reports turned on and the state dump) is `plugin/engine/hw-status.inc.m`,
-the same in the four drivers. The SL 4's own part follows its include: `version_is_loader` (never: its 1.02 is a
-firmware) and `box_read_state` (the state dump); its open then reads the box's rate (0x4A), which the device follows.
-
-Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
-`plugin/engine/usb-close.inc.m`, the same in the four drivers. What a USB device is to the driver comes from the box
-table, `plugin/engine/models.inc.m`: one row per model (the SL 4 has one), with its product ID and name, the bcdDevice of
-its firmware updater (0x9900) and of its firmware (0x0100), and no bootstrap version; `svc_model`, `svc_kind`,
-`svc_name`, `usb_match_pid` and `version_is_loader` read it. The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
-for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`, `on_power`,
-`relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. Its part for the decks at
-connect (`box_before_open`, `box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what the settle
-check checks (`settle_box`) is `plugin/engine/deck.inc.m`.
-A removal knows the device the driver has open by its registry entry ID (`g_dev_regid`, set when the device is opened
-and cleared when it closes), which a terminated service still has, so it needs no lock. A box that is attached but not
-running its firmware is one state: the device is listed in boot mode, the box gets no routing and no settle check, and
-isn't streamed from. On the SL 4 it is recognised from USB before it is opened (`svc_kind`: its firmware updater,
-bcdDevice 0x9900, which is never opened); no version marks one once open, as its 1.02 is a firmware, so
-`g_loader_open` stays false. The hot-plug notifications, the
-scan of what is attached and the search for the box to open all use one matching dictionary (`usb_matching`: the SL 4's
-vendor and product IDs); as it starts, the driver logs each SL 4 that search finds ("USB at start: sees Rane SL 4
-(1cc5:000f), bcdDevice 0x0100", with ", in its loader" after a box in its firmware updater), or that it finds none.
 
 As the SL 2's, with:
 
@@ -227,13 +204,12 @@ As the SL 2's, with:
   (`g_routing_known`: what it set, what a client set through it, caught by `deck_catch`, and what the box
   reported); the rate as above; and the box's reports switched on again (`0x36`), streaming or not, in case
   the first try at connect was lost.
-- **The decks' policy** is `plugin/engine/deck.inc.m`, the same in the SL drivers. A deck's command comes from
+- **The decks' policy** is `plugin/engine/deck.inc.m`, the same in the three SL drivers. A deck's command comes from
   the box's facts (`deck_write`: on the SL 4, a Hidi Note On or Off of note 0x5C + the deck, through 0x41). The
   SL 4 has two USB ports (`TWO_PORTS`): no deck is set while a computer is on the other port, and decks the box
   didn't say it could set are owed, and set by the settle check. The decks count as in use from Serato's asking
   or a stream's start even when nothing was sent, so its stream's start doesn't put them on USB over the decks
-  it is owed. The SL 4 reports each deck in its own note, so it has no report of every deck to hide while half
-  done (`DECK_REPORT_ALL`).
+  it is owed.
 - **The routing across a replug mid-stream** is kept for all four decks, as on the SL 2 (entry 53 there).
 - **The decks' thru is set at two moments only** (`g_decks_set`), as on the SL 2. The first stream to start takes the
   decks off thru: to USB audio or, for Serato, to how it left them (entry 25). 1 s after the last one stops
@@ -258,12 +234,31 @@ As the SL 2's, with:
   packets") [read], which the driver and SL4Api pass on in both directions [read]. The rule above fits each step, as
   none of them needs the driver to switch a deck.
 
-### 7. The HID path for clients (`sl4h`, `sl4s`, `sl4q`, `sl4m`, `sl4i`, `sl4d`, `sl4t`)
+**Where the code is.** What the driver reads from a box it has just opened (`hw_read_version` first, then the routing, then
+`refresh_hw_status`: the USB link, the serial, the USB ports, the reports turned on and the state dump) is
+`plugin/engine/hw-status.inc.m`, the same in the four drivers. The SL 4's own part follows its include: `version_is_loader`
+(never true: a box in its firmware updater is known from its bcdDevice, before it is opened) and `box_read_state` (the state
+dump); its open then reads the box's rate (0x4A), which the device follows.
 
-How the driver reads what comes back on the HID IN pipe is `plugin/engine/hid-rules.inc.m`, the same in the four drivers:
-a refusal is 0xFD to 0xFF (`reply_refused`); a reply is its command, or a refusal, with its request's tag
-(`reply_is_awaited`); anything else is the box's own report when its tag bytes are Rane's vendor ID and 00 (1C C5 00,
-as the SL 4 sends them) or zero (`report_is_boxs`), and otherwise a reply that came after `hid_cmd` gave up.
+Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
+`plugin/engine/usb-close.inc.m`, the same in the four drivers. What a USB device is to the driver comes from the box
+table, `plugin/engine/models.inc.m`: one row per model (the SL 4 has one), with its product ID and name, the bcdDevice of
+its firmware updater (0x9900) and of its firmware (0x0100), and no bootstrap version; `svc_model`, `svc_kind`,
+`svc_name`, `usb_match_pid` and `version_is_loader` read it. The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
+for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`, `on_power`,
+`relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. Its part for the decks at
+connect (`box_before_open`, `box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what the settle
+check checks (`settle_box`) is `plugin/engine/deck.inc.m`, the same in the three SL drivers.
+A removal knows the device the driver has open by its registry entry ID (`g_dev_regid`, set when the device is opened
+and cleared when it closes), which a terminated service still has, so it needs no lock. A box that is attached but not
+running its firmware is one state: the device is listed in boot mode, the box gets no routing and no settle check, and
+isn't streamed from. On the SL 4 it is recognised from USB before it is opened (`svc_kind`: its firmware updater,
+bcdDevice 0x9900, which is never opened), so `g_loader_open` stays false. The hot-plug notifications, the
+scan of what is attached and the search for the box to open all use one matching dictionary (`usb_matching`: the SL 4's
+vendor and product IDs); as it starts, the driver logs each SL 4 that search finds ("USB at start: sees Rane SL 4
+(1cc5:000f), bcdDevice 0x0100", with ", in its loader" after a box in its firmware updater), or that it finds none.
+
+### 7. The HID path for clients (`sl4h`, `sl4s`, `sl4q`, `sl4m`, `sl4i`, `sl4d`, `sl4t`)
 
 As the SL 2's: `'sl4h'` passes any command to the box and gives the reply back to the process that sent
 it (refusals `0xFF`, `0xFE` and `0xFD` included); `'sl4q'` gives every client process the box's
@@ -290,6 +285,11 @@ It tells the HAL from a queue of its own, as the places these change often hold 
 (before then, and while it is out of the list, a client finds the change when the list changes). SL4Api listens to both
 (§8).
 
+**Where the code is.** How the driver reads what comes back on the HID IN pipe is `plugin/engine/hid-rules.inc.m`, the same
+in the four drivers: a refusal is 0xFD to 0xFF (`reply_refused`); a reply is its command, or a refusal, with its request's
+tag (`reply_is_awaited`); anything else is the box's own report when its tag bytes are Rane's vendor ID and 00 (1C C5 00, as
+the SL 4 sends them) or zero (`report_is_boxs`), and otherwise a reply that came after `hid_cmd` gave up.
+
 ### 8. SL4Api (`tools/SL4Api.m`)
 
 A replacement for Rane's `SL4Api.framework` 2.0.1f1 (Rane's "Sixty-Eight" API), on top of §7, with the same
@@ -313,7 +313,8 @@ core.
 ## Bug catalogue
 
 Each entry: symptom → cause → fix → how to test for it again → commit. Tests marked *(debug)* need a debug
-build; *(hook)* uses `tools/latency/bin/sl4dbg`.
+build; *(hook)* uses `tools/latency/bin/sl4dbg`. An entry that names only another box was seen there. "Its entry N" is in
+that box's catalogue, and isn't needed to follow the entry. What is still to run on an SL 4 is in `docs/TO-TEST.md`.
 
 **The shared engine.** The SL 2 driver's catalogue (`docs/SL2-AUDIO-ENGINE.md` there) covers the engine
 this driver shares: the timeline, capture, the deep schedule, teardown, connect and status handling, the
@@ -400,7 +401,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      starting a silent stream: 5–12 frames of the tone in 6 of 6.
    - Test: `tools/latency/bin/startcheck "SL 4" <ch> <ch> 10` with the loopback cable (in `make hwtest
      ARGS="--loopback"`): "0 of 10". Debug build: the "odd capture packet" log lines say "discarded at
-     stream start", and every stream's `DBG dp result` has sent − captured max 1 or 2 frames.
+     stream start", and every stream's `DBG dp result` has sent − captured within ±2 of the reserve (2, entry 17).
    - Commit `99fc554` (the test, `startcheck`: `25d5e5d`).
 10. **The SL 4 shared the SL 2's clock domain, so the HAL took the two boxes' clocks as one.**
    - Cause: `kAudioDevicePropertyClockDomain` returned `'RAN2'` (`0x52414E32`), the SL 2 driver's value,
@@ -548,8 +549,13 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
      completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
    - Commit `18da0a5`.
-17. **The audio slips by one sample while another Rane box streams on the same USB bus.** Open: the cause. Seen on the
-   SL 2, not on the SL 4.
+17. **The audio slips by one sample while another Rane box streams on the same USB bus.** Seen on the SL 2, not on
+   the SL 4.
+   - Cause, found since: the SL 2's was its playback running dry by one sample, and two samples more in reserve cured it
+     beside an SL 4 (13 streams of 15 slipped with none, 0 of 30 with two; its entry 87). The SL 4 keeps the same two
+     (`DP_RESERVE`): its playback is balanced the same way, and its endpoint holds two packets of up to 25 frames, so there
+     is room. Each sample plays 0.02 ms later at 48 kHz, and the latency reported includes them. `sl4dbg reserve <n>`
+     *(hook)* sets more or fewer. Test: `make faulttest` checks the first packets and the latency reported.
    - Symptom: on the SL 2, hwtest's 30 s glitch test at 48 kHz had 1 glitch, and `dptest.sh` failed straight after it,
      with an SL 3 and an SL 4 being tested on the same Mac. Both passed when they ran again with the other boxes idle (the
      SL 2's `docs/SL2-AUDIO-ENGINE.md`, bug catalogue entry 87). The SL 4's own glitch tests in that run passed
@@ -572,8 +578,8 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
    - USB reported no failed playback packet on the SL 4 in any of its streams there, and its driver logged nothing unusual
      [measured: the same run].
    - What it is: the sound carries on at the same level, exactly one sample later [measured: the same entry].
-   - Cause: not known. Whether another box's streams can do the same to the SL 4 isn't known either: its tests beside
-     the others passed, but it hasn't had a run like the SL 2's.
+   - Whether another box's streams can do the same to the SL 4 isn't known: its tests beside the others passed,
+     but it hasn't had a run like the SL 2's.
    - Diagnostics, debug builds only, no change to behaviour (the SL 2's): the playback completion counts the packets
      whose status isn't success (`dbg_dp_count`), which nothing in the driver looked at. The result line at stream stop
      ends "playback packets failed on USB N of M", and the first 8 in a stream are logged with their status and time.
@@ -581,11 +587,6 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      acknowledged.
    - Test: `make plugin` before and after gives the same file, byte for byte. On an SL 4, 280 streams of the stress
      test counted 0 failed of 2,832,576 packets [measured: the same run].
-   - Since: the SL 2's cause was its playback running dry by one sample, and two samples more in reserve cured it beside
-     an SL 4 (13 streams of 15 slipped with none, 0 of 30 with two; its entry 87). The SL 4 keeps the same two (`DP_RESERVE`):
-     its playback is balanced the same way, and its endpoint holds two packets of up to 25 frames, so there is room. Each
-     sample plays 0.02 ms later at 48 kHz, and the latency reported includes them. `sl4dbg reserve <n>` *(hook)* sets more or
-     fewer. Test: `make faulttest` checks the first packets and the latency reported.
 
 18. **A note from the box that the driver doesn't know left no trace.**
     - Symptom: none seen, which is the fault. Firmware 1.02 sends only the five notes the driver knows [read], but one
@@ -637,7 +638,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       function's interfaces are released too.
     - Not covered: USB calls made in blocks on the USB queue, the completions' re-queues and the clock's frame calls. libdispatch
       ends the process on an exception that leaves a block, so one there would stop the driver's host process; every method called
-      there is one `check-macos-calls` finds on macOS 12 (the SL 2's 1.5.0 review, driver-core-6).
+      there is one `check-macos-calls` finds on macOS 12 (the SL 2's 1.5.0 review).
     - Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a connect, a rate
       change and a command; the locks are free afterwards and the next stream starts.
 
@@ -731,9 +732,10 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`: Serato asks during the settle check's dump, and its decks stay; it fails on the code before.
 
 29. **On a USB 2 controller, the HAL kept the 1.5 ms input offset after coreaudiod started with the box attached.**
-    - Symptom: after an install on the Monterey Mac, the round trip at 64 frames was 8.8 to 9.1 ms, the 1.5 ms figure, while
-      the driver logged and reported 6 ms, and the glitch test found 33 to 61 glitches at 48 kHz, each a jump of about half
-      a period of the tone. Set up again at 6 ms: 13.3 ms, and 1 glitch; at 8 ms, none [measured, 2026-12-17].
+    - Symptom: with an SL 4, after an install on the 2010 MacBook Air (macOS 12.7.6), the round trip at 64 frames was 8.8 to
+      9.1 ms, the 1.5 ms figure, while the driver logged and reported 6 ms, and the glitch test found 33 to 61 glitches at
+      48 kHz, each a jump of about half a period of the tone. Set up again at 6 ms: 13.3 ms, and 1 glitch; at 8 ms, none
+      [measured, 2026-12-17].
     - Cause: the HAL reads the input offset as it sets the device up. When coreaudiod starts with the box attached, that can
       be before the box is open, so before the driver knows it is on a USB 2 controller (`g_late_input`), and it reads
       1.5 ms. The driver set the device up again only for an open on a later attempt, and compared its own two values, not
@@ -756,7 +758,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       at the open, it reads 6 ms a second after the stream stops. Each fails on the code before.
 
 30. **With a computer on each USB port, the other DJ's decks were kept as how Serato left them on this Mac.**
-    - Symptom: none seen; found by the code review for 1.5.0 (thru-serato-3) [read]. After a changeover, this DJ's next Serato
+    - Symptom: none seen; found by the code review for 1.5.0 [read]. After a changeover, this DJ's next Serato
       alone would open with every deck as the other DJ had left it (entry 25's put-back), not as this Serato left them.
     - Cause: at a stream's stop, and at the unplug of a changeover, the driver notes the box's thru switches as how Serato left
       its decks (`app_thru_note`). With a computer on the other port the box reports every switch to both computers, so what it
@@ -772,12 +774,14 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Cause: a gap is USB frames with no capture request queued. The driver kept 64 requests of 1 ms queued, each re-queued from its
       own completion, so a completion stall of more than about 60 ms left the next frame passed. The input safety offset can't cover
       it: the input was never collected.
-    - Fix: the SL 2's (its entry 99). 256 requests on a USB 3 (XHCI) controller (`CAP_NXF`); 64 on an EHCI one (`CAP_NXF_EHCI`). A
-      request refused for a frame more than 64 ahead (`CAP_FAR`) waits until it is 64 ahead and asks for that frame again, logged
-      once a stream, so a controller that takes less keeps what it takes. At the SL 4's 4,160-byte transfers, the 256 capture
-      buffers are about 1 MB [estimate, from the sizes asked for].
-    - Test: `make faulttest`: 256 requests queued, those a stand-in refuses as too far ahead asked for once more and taken; 64 on
-      EHCI; it fails on the code before. On a box: `sl4dbg stall 100` and `150` during a stream, none "not captured" after.
+    - Fix: the SL 2's (its entry 99). 256 requests on a USB 3 (XHCI) controller (`CAP_NXF`); 64 on an EHCI one
+      (`CAP_NXF_EHCI`; entry 34: now 256 there too). A request refused for a frame more than 64 ahead (`CAP_FAR`) waits
+      until it is 64 ahead and asks for that frame again, logged once a stream, so a controller that takes less keeps what
+      it takes. At the SL 4's 4,160-byte transfers, the 256 capture buffers are about 1 MB [estimate, from the sizes asked
+      for].
+    - Test: `make faulttest`: 256 requests queued, those a stand-in refuses as too far ahead asked for once more and taken;
+      64 on EHCI (now 256); it fails on the code before. On a box: `sl4dbg stall 100` and `150` during a stream, none "not
+      captured" after.
 
 32. **On a USB 3 controller, a stall over about 110 ms could still break the output, and leave Serato's REL playing late.**
     - Symptom: not seen on the SL 4; the SL 2's #59 Serato DVS test (its entry 100), with capture already 256 deep: stalls of 130 to
@@ -786,18 +790,18 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Cause: the playback schedule held 128 ms, so a longer stall emptied it and it restarted, passing over the positions of the
       frames that got nothing. The driver keeps time through that; the lasting delay is Serato's own response to the output's gap,
       so the cure is not to have the gap.
-    - Fix: the SL 2's (its entry 100). 256 transfers on a USB 3 (XHCI) controller (`DP_SLOTS`), and 128 on EHCI (`DP_SLOTS_EHCI`).
-      A slot whose request is refused for a frame more than 128 ahead (`DP_FAR`) gives the frame back, with its packet sizing as it
-      was, and stays out for the stream, logged once. With entry 31, the SL 4's capture and playback buffers are about 2.1 MB
-      [estimate, from the sizes asked for].
-    - Test: `make faulttest`: 256 slots; with a stand-in refusing playback more than 150 frames ahead, 144 taken and 112 left out
-      once, the frames and their positions in a row; 128 on EHCI; it fails on the code before. On a box: `sl4dbg stall 150` during
-      a stream, no playback restart.
+    - Fix: the SL 2's (its entry 100). 256 transfers on a USB 3 (XHCI) controller (`DP_SLOTS`), and 128 on EHCI
+      (`DP_SLOTS_EHCI`; entry 34: now 256 there too). A slot whose request is refused for a frame more than 128 ahead
+      (`DP_FAR`) gives the frame back, with its packet sizing as it was, and stays out for the stream, logged once. With
+      entry 31, the SL 4's capture and playback buffers are about 2.1 MB [estimate, from the sizes asked for].
+    - Test: `make faulttest`: 256 slots; with a stand-in refusing playback more than 150 frames ahead, 144 taken and 112
+      left out once, the frames and their positions in a row; 128 on EHCI (now 256); it fails on the code before. On a box:
+      `sl4dbg stall 150` during a stream, no playback restart.
 
 33. **On a USB 2 controller, a stream's stop could log "Capture enqueue refused … 63 ahead", and hwtest's restarts failed on it.**
-    - Symptom: on the 2010 MacBook Air (EHCI, macOS 12.7.6), one such line in hwtest's "restarts" at 48 kHz in the final 1.5.0
-      check, which failed that test though every stream had all its clicks [measured, 2026-12-18]. The SL 2 saw 7 in 143 streams
-      there (its entry 101).
+    - Symptom: with an SL 4 on the 2010 MacBook Air (EHCI, macOS 12.7.6), one such line in hwtest's "restarts" at 48 kHz in
+      the final 1.5.0 check, which failed that test though every stream had all its clicks [measured, 2026-12-18]. The SL 2
+      saw 7 in 143 streams there (its entry 101).
     - Cause: the stop turns the stream off (`g_io_running`), then aborts the pipes; a capture completion already running re-queued
       its request into that window, and the abort refused it. With the SL 2, every refusal came in the last 0.06 to 0.11 s of its
       stream, and the controller took capture and playback 256 deep without one: not a limit of the controller.
@@ -815,7 +819,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`: 256 for both on EHCI too. On a USB 2 box: `sl4dbg stall 150` during a stream, no playback restart.
 
 35. **A period boundary could still get two host times, when `GetZeroTimeStamp` ran as the clock's line changed.**
-    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review, driver-core-4). The condition entry 23 fixes, which on
+    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review). The condition entry 23 fixes, which on
       macOS 12 skips an IO cycle.
     - Cause: `clk_zero` checked the sequence lock, then read the time. A `clk_set` in between took its own, later time, stored
       the boundary at that time on the old line as given (N), and changed the line; the reader's time could then be past
@@ -837,7 +841,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       the next stream. On a USB 2 box: `sl4panel status` right after a connect.
 
 37. **A HID read that completed after its pipe's abort threw could read through a released buffer.**
-    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review, driver-core-2). The driver's host process would crash.
+    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review). The driver's host process would crash.
     - Cause: `hid_read`'s completion read `g_hbuf_in` first and checked that its pipe was still the open one after. When
       `abortWithError:` throws, `usb_fault` releases the HID side with the read still queued, and a report from the box then
       completes it: a NULL buffer, or the next connection's.
@@ -847,7 +851,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       report; on the code before, a segmentation fault.
 
 38. **A failed store of Serato's decks was silent, and not tried again.**
-    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review, thru-serato-11). After a restart, Serato's decks would
+    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review). After a restart, Serato's decks would
       come up from an older stored value with no trace why.
     - Cause: `app_thru_note` noted the decks in memory, then ignored `WriteToStorage`'s result; the next stop saw no change and
       wrote nothing.
@@ -869,7 +873,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       work. On a USB 2 box: `sl4panel safety 1.5`, then the status.
 
 40. **On macOS 12 to 15, a frame start overdue and not found was looked for again at every completion, each look holding the USB queue up to a frame.**
-    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review, driver-core-5). On a loaded Mac, where the looks are
+    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review). On a loaded Mac, where the looks are
       interrupted, the USB queue would spend much of its time looking, while it also delivers the audio completions.
     - Cause: after 500 ms with none found (`FN_OVERDUE_MS`), `dp_ref_from_frames` waits up to 1.3 ms for the next; one not
       found, or too wide to use, left nothing to say it had just been tried, and the next completion, often in the same
@@ -939,7 +943,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       it true again a stream starts (on the code before, the stream started).
 46. **The device was listed before the box was open, and after a refused first open, with the last connection's input safety offset.**
     - Symptom: [read; no case seen on a box] the HAL could read the device in its list from the moment a box arrived,
-      before it was open; when the first open was refused (about 1 connect in 30), the HAL was told the device was there
+      before it was open; when the first open was refused (entry 12 has how often), the HAL was told the device was there
       and set it up with the input safety offset of the previous connection's controller, then had to be set up again
       after the retry opened the box.
     - Cause: `on_usb_added` set `g_box_present`, which lists the device, before `connect_box`, and told the HAL after the
@@ -998,7 +1002,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       opened, but the open was a different sequence from the other drivers'.
     - Cause: the version was read in `refresh_hw_status`, after the routing.
     - Fix: `hw_read_version` reads it, and clears the status fields the open reads afresh, first at each open, before the
-      routing; `refresh_hw_status` reads the rest after it (the lifecycle design's C4). One round trip more before the
+      routing; `refresh_hw_status` reads the rest after it. One round trip more before the
       routing.
     - Test: `make faulttest`: the stand-in records the commands at an open: 0x01 first, then 0x45 and the routing (on the
       code before, FAIL).
@@ -1233,3 +1237,5 @@ was checked later, at 48 and 96 kHz. Left to check on a box:
      runs, one of which also failed "restarts" (entry 33). With the offset set to 8 ms by hand: 10 PASS, 0 FAIL, 7 SKIP.
    - The same section with the final 1.5.0: at 48 kHz 9 PASS, 1 FAIL, 7 SKIP ("restarts", entry 33); at 96 kHz
      9 PASS, 1 FAIL, 7 SKIP (one glitch in the 30 s glitch test, 3.3 s in).
+
+[sl2-bugs]: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/blob/main/docs/SL2-AUDIO-ENGINE.md#bug-catalogue
