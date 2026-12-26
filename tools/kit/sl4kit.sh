@@ -124,7 +124,10 @@ serato_more() {
         ask guided.serato.rate "Keep a track playing through the SL 4. Is it playing? Type y or n." \
             "Deja sonando una pista por la SL 4. ¿Está sonando? Escribe s o n."
     fi
-    [ "$ANSWER" = yes ] || { MORE="${MORE:+$MORE; }SAMPLE RATE: no track playing"; return; }
+    case "$ANSWER" in yes) ;;
+        no) MORE="${MORE:+$MORE; }SAMPLE RATE: no track playing"; return ;;
+        # With no answer to any question of the step (launch, played: serato_check's), MORE stays empty, and the step is a SKIP.
+        *) [ -z "${launch:-}${played:-}$MORE" ] || MORE="${MORE:+$MORE; }SAMPLE RATE: no answer"; return ;; esac
     r0=$(box_rate); t0=$(now)
     act guided.serato.flip "$WAIT_S" change "Move the SAMPLE RATE switch, on the back of the SL 4, to the other side." \
         "Mueve el interruptor SAMPLE RATE, en la parte trasera de la SL 4, al otro lado."

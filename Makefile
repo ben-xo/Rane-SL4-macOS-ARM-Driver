@@ -140,6 +140,7 @@ apicoretest:
 kittest:
 	tools/kit/kittest.sh
 	tools/kit/test-changeover.sh
+	tools/kit/test-serato-more.sh
 
 # mixtest: plugin/engine/samples.h in the SL 4's format (plugin/SL4Mix.h): data that isn't audio silenced, the
 # samples both ways, on the host: no box needed (tools/test-mix.c)
