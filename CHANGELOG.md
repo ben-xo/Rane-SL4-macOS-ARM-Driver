@@ -41,6 +41,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 
 ### Fixed
 - A USB call refused while the driver opens the SL 4 now ends that try, with a line in the log, and the next try starts from scratch: the driver had carried on, and could take a box for connected that would never answer. Found by DJTTN (bug catalogue entry 68).
+- When a stream can't start because the playback or the capture interface's streaming setting is refused, the driver's log says which one and why; it said only "Failed to open Isoch pipes". Found by DJTTN (bug catalogue entry 69).
 - SL4Api waits for an SL 4 the driver hasn't opened once per arrival, not 2 s on every call.
 - SL4Api no longer calls a closed handle's callback after its close has returned.
 - A computer that left the SL 4's other USB port while this Mac wasn't listening is noticed, and the decks go back on thru.

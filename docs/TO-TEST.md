@@ -37,7 +37,8 @@ tested").
 - Long USB stalls close together: playback comes back, sent and captured within 18 samples (bug catalogue entry 24).
 - Serato DJ Pro 2.5.5 opening each deck as it was left (bug catalogue entry 25).
 - A replug with coreaudiod's log open: no "the object is not valid" line (bug catalogue entry 41).
-- An unplug while streaming and while idle: the log says "disconnected", and the box opens again when plugged back in (bug catalogue entry 42).
+- An unplug while streaming and while idle: the log says "disconnected", and the box opens again when plugged back in
+  (bug catalogue entry 42), with no "was refused" line at either opening or at a stream's start (entries 68 and 69).
 - An unplug and replug within 2 s: the log shows one settle check, the second connection's (bug catalogue entry 44).
 - A cold plug with Audio MIDI Setup open: the device appears once, and the driver's log has the open before the device is set up (bug catalogue entry 46).
 - The SL 4 restarted while Serato DJ Pro 2.5.5 streams: Serato starts again on it, and its decks play (bug catalogue entry 47).
