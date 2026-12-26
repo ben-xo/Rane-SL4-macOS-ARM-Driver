@@ -1164,7 +1164,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make apicoretest`: a failed status read and a reopen of the same device tell nothing; only the told device's
       removal is "gone"; a restart's new device first gives `{0, 0}` then its port; the listeners follow a list change and
       read what was queued meanwhile; `0x45` asked again, and `{0, 0}` after 10. On a box: `tools/lifecycle.sh`'s listen
-      step and the Serato Api proof, at the 1 January sitting.
+      step, and Serato DJ Pro 2.5.5 with this SL4Api.
 67. **A deck switched by hand could be switched back by the driver's own paths.**
     - Symptom: none seen on a box; each window is short. A deck the DJ switched through a client (Serato, `sl4panel thru`
       or `usb`) went back to how the driver had it:

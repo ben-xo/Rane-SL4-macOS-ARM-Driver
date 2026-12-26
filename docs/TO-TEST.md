@@ -41,6 +41,12 @@ tested").
 - An unplug and replug within 2 s: the log shows one settle check, the second connection's (bug catalogue entry 44).
 - A cold plug with Audio MIDI Setup open: the device appears once, and the driver's log has the open before the device is set up (bug catalogue entry 46).
 - The SL 4 restarted while Serato DJ Pro 2.5.5 streams: Serato starts again on it, and its decks play (bug catalogue entry 47).
+- Serato DJ Pro 2.5.5 with this SL4Api, and `tools/lifecycle.sh`'s listen step (bug catalogue entry 66).
+- On a Mac with a USB 3 controller, `sl4dbg stall 100` and `150` during a stream: nothing "not captured", and no
+  playback restart (bug catalogue entries 31 and 32).
+- On a Mac with a USB 2 controller: hwtest's restarts with no "Capture enqueue refused" line; `sl4dbg stall 150` during a
+  stream, no playback restart; and `sl4panel status` right after a connect, and after `sl4panel safety 1.5` (bug
+  catalogue entries 33, 34, 36 and 39).
 - Connecting with nothing streaming: the decks go on thru as before, now after the version read (bug catalogue entry 51).
 - The SAMPLE RATE switch moved to the other rate and back within a second, with Serato DJ Pro 2.5.5 streaming: the device ends at the box's rate (bug catalogue entry 53).
 - After an install, the driver's log has its "USB at start" line naming the SL 4 (1cc5:000f) and its bcdDevice.
