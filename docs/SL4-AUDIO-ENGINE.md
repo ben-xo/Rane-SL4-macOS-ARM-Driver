@@ -69,7 +69,9 @@ and on Aux (channel 9) at 96 kHz:
 
 The engine (timeline clock, capture with the early read, deep-scheduled playback with late writes, output
 volume, teardown on the USB queue, stream generations, hot-plug, the client properties) is the SL 2's,
-unchanged except where listed here. Read `docs/SL2-AUDIO-ENGINE.md` §1–§8 there for how it works and why.
+unchanged except where listed here. Read `docs/SL2-AUDIO-ENGINE.md` §1–§8 there for how it works and why. What macOS
+does with any box is in `docs/PLATFORM.md`: the HAL's timeline, how late USB completions can be, and the platform facts
+worth knowing.
 
 ### 1. Timeline clock (`clk_*`)
 
@@ -306,10 +308,6 @@ device they were told of goes, by its registry entry ID, which the status carrie
 `0x45`, the callbacks with MIDI and the rate) and keeps its own `send_hidi` and `dispatch_report`; its exports wrap the
 core.
 
-## Platform facts worth knowing
-
-As the SL 2's (`docs/SL2-AUDIO-ENGINE.md` there).
-
 ## Bug catalogue
 
 Each entry: symptom → cause → fix → how to test for it again → commit. Tests marked *(debug)* need a debug
@@ -520,7 +518,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      - The kernel delivered the aborted transfers' completions to the USB queue late, after the release
        block had run: completion delivery stalls for 5–30 ms whatever the priority (`AGENTS.md`, "Platform
        lessons"). Of that range, 5–11 ms about once a minute was measured on the SL 2, and up to 30 ms under
-       load is other projects' report (the SL 2's `docs/SL2-AUDIO-ENGINE.md`, "Completion latency"); this
+       load is other projects' report (`docs/PLATFORM.md`, "Completion latency"); this
        stop came under dptest's load. The more likely, as the next stop counted 0 [inferred].
      - An abort returned early, without aborting. It can't be ruled out: both aborts passed `error:nil`, so
        a refused abort went unseen.
