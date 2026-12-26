@@ -1,9 +1,9 @@
 # Rane SL 4 macOS Driver (Apple Silicon and Intel)
 
-**Looking for the Rane SL 2, SL 3, Sixty-One, Sixty-Two, Sixty-Four or Sixty-Eight?** →
-[SL 2 driver][sl2] · [SL 3 driver][sl3] · [Sixty-series driver][sixty]
+**Looking for the Rane SL 2, SL 3, Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four or
+Sixty-Eight?** → [SL 2 driver][sl2] · [SL 3 driver][sl3] · [Sixty-series driver][sixty]
 
-**¿Buscas el Rane SL 2, SL 3, Sixty-One, Sixty-Two, Sixty-Four o Sixty-Eight?** →
+**¿Buscas el Rane SL 2, SL 3, Sixty-One, Sixty-Two (y Sixty-Two Z), Sixty-Four o Sixty-Eight?** →
 [driver del SL 2][sl2] · [driver del SL 3][sl3] · [driver de la serie Sixty][sixty]
 
 **Native User-Space CoreAudio Driver + Serato DJ Pro 2.5.5 Bridge (`SL4Api.framework`) for Rane SL 4
@@ -26,15 +26,16 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 Serato discontinued support for the flagship **Rane SL 4** dual-USB DVS audio interface because the
 official Rane driver relied on a legacy Intel Kernel Extension (`SL4.10.9.kext`).
 
-**This project ports the proven Rane SL 3 user-space architecture to the Rane SL 4 on Apple Silicon
-(M1 or later) and Intel Macs with modern macOS (Monterey, Ventura, Sonoma, Sequoia, and newer):**
+**This project brings the Rane SL 4 to Apple Silicon (M1 or later) and Intel Macs with modern macOS
+(Monterey, Ventura, Sonoma, Sequoia, and newer):**
 
 * ✅ **Designed for Serato DJ Pro 2.5.5.** Serato DJ Pro 2.5.5 is the last official version to
   support the SL 4. It unlocks 4-deck DVS `ABS` / `REL` / `INT` modes, `THRU` per deck, and the USB
   A / USB B port status through a replacement `SL4Api.framework`.
 * ✅ **NO SIP Disable Required:** Runs 100% in user space via Apple's modern `AudioServerPlugIn`
   (CoreAudio HAL) and `IOUSBHost` frameworks, plus a custom Universal `SL4Api.framework` user-space
-  bridge.
+  bridge. It uses NO active kernel extensions (.kext), so it does NOT need the Mac's security
+  lowered (SIP / Reduced Security).
 * ✅ **Includes the SL 4 Control Panel app** (in Applications, macOS 12+) and a terminal control
   utility (`sl4panel`): **Thru** per deck (decks 1–4), level meters, output volume, the sample rate,
   which USB port (A or B) the Mac is on and whether a computer is on the other, and the firmware
@@ -46,7 +47,8 @@ official Rane driver relied on a legacy Intel Kernel Extension (`SL4.10.9.kext`)
 * ✅ **Low-latency DVS engine, shared with the Rane SL 2 and SL 3 drivers:** deep-scheduled
   late-write playback and early-read capture ([docs/SL4-AUDIO-ENGINE.md][engine]). On the SL 4 it
   measures an 8.9 ms DVS round trip at a 64-frame buffer at 48 kHz, and 7.2 ms at 96 kHz.
-* ✅ **Output volume and mute** from the menu bar and the volume keys.
+* ✅ **Output volume and mute** from the menu bar and the volume keys, and per channel in Audio MIDI
+  Setup.
 
 ### Install
 
@@ -65,10 +67,10 @@ If Rane's original driver is installed, the installer removes it: this driver re
 
 ### How the driver works day to day
 
-* Connect your Rane SL 4 by USB and open **Serato DJ Pro 2.5.5**: it finds the interface at once and
-  turns on the `ABS` / `REL` / `INT` and `THRU` modes. On a Mac with M1 or later, the first time you
-  open an Intel app such as Serato DJ Pro 2.5.5, macOS offers to install Rosetta 2 if it isn't
-  installed yet.
+* Download and install Serato DJ Pro 2.5.5. Connect your Rane SL 4 by USB and open **Serato DJ Pro
+  2.5.5**: it finds the interface at once and turns on the `ABS` / `REL` / `INT` and `THRU` modes.
+  On a Mac with M1 or later, the first time you open an Intel app such as Serato DJ Pro 2.5.5, macOS
+  offers to install Rosetta 2 if it isn't installed yet.
 * **Audio channels (10 inputs / 10 outputs, 24-bit, 48 or 96 kHz):**
   * Channels 1 and 2: Deck 1
   * Channels 3 and 4: Deck 2
@@ -83,8 +85,8 @@ If Rane's original driver is installed, the installer removes it: this driver re
   SL 4's USB ports this Mac is on, and level meters. The SL 4 doesn't report where its **PHONO /
   CD** switches are, so they aren't shown: check them on the SL 4 itself.
 * **Output volume:** the SL 4 has no volume control of its own, so the driver provides one. It
-  applies to everything the SL 4 plays, **Serato's decks included**: if your decks sound quiet in
-  Serato, check the SL 4's volume.
+  applies to everything the SL 4 plays, **Serato's decks included**, and macOS remembers it: if your
+  decks sound quiet in Serato, check the SL 4's volume.
 * **Hot plugging:** you can plug and unplug the Rane SL 4's USB cable at any time.
 * **On an older Mac with USB 2 only** (such as a 2010 MacBook Air), heavy background work can cause
   brief input dropouts, which Serato in `REL` hears as a dropout and a small slip. Close other apps
@@ -92,9 +94,10 @@ If Rane's original driver is installed, the installer removes it: this driver re
 
 ### The commands in the folder
 
-* **`Install.command`** installs the driver; **`Uninstall.command`** removes it. macOS keeps the
-  driver's settings (the sample rate, the volume, the input safety offset and Serato's decks), so a
-  later install starts with them.
+* **`Install.command`** installs the CoreAudio driver, the `SL4Api.framework` library for Serato DJ
+  Pro 2.5.5, the SL 4 Control Panel app and the `sl4panel`, `sl4dump` and `sl4flash` tools;
+  **`Uninstall.command`** removes them. macOS keeps the driver's settings (the volume, the input
+  safety offset and Serato's decks), so a later install starts with them.
 * **`Control-Panel.command`** opens the SL 4 Control Panel app.
 * **`Test-Kit.command`** and **`Diagnostic-Capture.command`** are for the next section.
 * **`Español`** has the install, uninstall, control-panel and test-kit commands in Spanish, and
@@ -129,15 +132,15 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 macOS, las míticas tarjetas **Rane SL 4** quedaron sin soporte oficial porque el driver original de
 Rane dependía de una extensión de kernel antigua (`SL4.10.9.kext`) para procesadores Intel.
 
-**Este driver traslada la arquitectura probada en la Rane SL 3 a la Rane SL 4 para cualquier Mac
-moderno (M1 o posterior, así como Macs Intel) con macOS Monterey, Ventura, Sonoma, Sequoia o
-posterior:**
+**Este proyecto lleva la Rane SL 4 a cualquier Mac moderno (M1 o posterior, así como Macs Intel) con
+macOS Monterey, Ventura, Sonoma, Sequoia o posterior:**
 
 * ✅ **Compatible con Serato DJ Pro 2.5.5.** Serato DJ Pro 2.5.5 es la última versión oficial
   compatible con la SL 4. Activa los 4 platos en modo DVS `ABS` / `REL` / `INT`, `THRU` por plato y
   el estado de los puertos USB A/B, mediante un `SL4Api.framework` de reemplazo.
 * ✅ **SIN desactivar la seguridad del Mac (SIP).** Todo funciona en espacio de usuario (plugin HAL
-  de CoreAudio `SL4Device.driver` sobre `IOUSBHost`).
+  de CoreAudio `SL4Device.driver` sobre `IOUSBHost`). NO utiliza extensiones de kernel (.kext)
+  activas, por lo que NO requiere desactivar la seguridad del Mac (SIP / Reduced Security).
 * ✅ **Incluye la app SL 4 Control Panel** (en Aplicaciones, macOS 12+) y la utilidad `sl4panel`:
   **Thru** por plato (1–4), medidores, volumen de salida, frecuencia de muestreo, puerto USB (A o B)
   y el estado del otro puerto, y la versión del firmware.
@@ -147,7 +150,8 @@ posterior:**
   trasera): el driver la sigue (la SL 4 no tiene 44.1 kHz y ningún ordenador puede cambiarla).
 * ✅ **Motor de audio de baja latencia, compartido con los drivers de la SL 2 y la SL 3** (en la
   SL 4 mide 8.9 ms de ida y vuelta DVS con un búfer de 64 muestras a 48 kHz, y 7.2 ms a 96 kHz).
-* ✅ **Volumen y silencio de salida** desde la barra de menús y las teclas de volumen.
+* ✅ **Volumen y silencio de salida** desde la barra de menús y las teclas de volumen, y por canal en
+  Configuración de Audio MIDI.
 
 ### Instalar
 
@@ -169,10 +173,10 @@ Si el driver original de Rane está instalado, el instalador lo quita: este driv
 
 ### Cómo funciona el driver en el día a día
 
-* Conecta tu Rane SL 4 por USB y abre **Serato DJ Pro 2.5.5**: detectará la tarjeta al instante y
-  activará los modos `ABS` / `REL` / `INT` y `THRU`. En un Mac con M1 o posterior, si es la primera
-  vez que abres una app Intel como Serato DJ Pro 2.5.5, macOS te ofrecerá instalar Rosetta 2 si aún
-  no lo tenías instalado.
+* Descarga e instala Serato DJ Pro 2.5.5. Conecta tu Rane SL 4 por USB y abre **Serato DJ Pro
+  2.5.5**: detectará la tarjeta al instante y activará los modos `ABS` / `REL` / `INT` y `THRU`. En
+  un Mac con M1 o posterior, si es la primera vez que abres una app Intel como Serato DJ Pro 2.5.5,
+  macOS te ofrecerá instalar Rosetta 2 si aún no lo tenías instalado.
 * **Canales de Audio (10 Entradas / 10 Salidas a 24-bit / 48 o 96 kHz):**
   * Canales 1 y 2: Deck 1
   * Canales 3 y 4: Deck 2
@@ -189,8 +193,8 @@ Si el driver original de Rane está instalado, el instalador lo quita: este driv
   informa de la posición de sus selectores **PHONO / CD**, así que no se muestran: revísalos en la
   propia SL 4.
 * **Volumen de salida:** la SL 4 no tiene control de volumen propio, así que lo aporta el driver.
-  Afecta a todo lo que suena por la SL 4, **incluidos los platos de Serato**: si suenan bajos,
-  revisa el volumen de la SL 4.
+  Afecta a todo lo que suena por la SL 4, **incluidos los platos de Serato**, y macOS lo recuerda:
+  si suenan bajos, revisa el volumen de la SL 4.
 * **Conexión en caliente:** puedes enchufar y desenchufar la Rane SL 4 por USB en cualquier momento.
 * **En un Mac antiguo con USB 2 solamente** (como un MacBook Air de 2010), el trabajo pesado de
   fondo puede causar cortes breves en la entrada, que Serato en `REL` oye como un corte y un pequeño
@@ -200,9 +204,11 @@ Si el driver original de Rane está instalado, el instalador lo quita: este driv
 
 En `Español`:
 
-* **`Instalar.command`** instala el driver; **`Desinstalar.command`** lo elimina. macOS guarda los
-  ajustes del driver (la frecuencia de muestreo, el volumen, el margen de seguridad de entrada y los
-  decks de Serato), así que una instalación posterior empieza con ellos.
+* **`Instalar.command`** instala el driver CoreAudio, la librería `SL4Api.framework` para Serato DJ
+  Pro 2.5.5, la app SL 4 Control Panel y las utilidades `sl4panel`, `sl4dump` y `sl4flash`;
+  **`Desinstalar.command`** lo elimina todo. macOS guarda los ajustes del driver (el volumen, el
+  margen de seguridad de entrada y los decks de Serato), así que una instalación posterior empieza
+  con ellos.
 * **`Panel-de-Control.command`** abre la app SL 4 Control Panel.
 * **`Pruebas.command`** es para la sección siguiente.
 
