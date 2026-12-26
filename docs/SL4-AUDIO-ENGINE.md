@@ -650,7 +650,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       `IOUSBHostInterface` children. `scan_attached` too: while it asked for the older entry, it could count a box that had
       just gone. The diagnostic lists what each name gives.
     - Test: the SL 2's tester confirmed that a build with the driver's part opens the SL 2 on macOS 12.7.6 [measured with the
-      SL 2].
+      SL 2]. 1.5.0 opened an SL 4 on an Intel Mac with the same macOS [measured, 2026-12-17].
 
 23. **On macOS 12 the audio would be full of gaps: an IO cycle skipped about every 46 ms.**
     - Symptom: seen with the SL 2 (its entry 92), on macOS 12.7.6 once a stream could start (entry 20): about 600 glitches in
@@ -1220,4 +1220,16 @@ was checked later, at 48 and 96 kHz. Left to check on a box:
    with two computers. One Mac cabled to both of the box's ports needn't be designed for.
 3. **A real firmware update** with `sl4flash` (the box should stay recoverable over USB, per the
    analysis of Rane's code). With 1.02 the only firmware there is, it would only rewrite what is there.
-4. **An Intel Mac**, and Rane's own SL 4 control panel there.
+4. **An Intel Mac**, and Rane's own SL 4 control panel there. **Answered in part:** 1.5.0 worked on one, with
+   FAILs in hwtest; Rane's panel hasn't been opened there.
+   - [measured] A 2010 MacBook Air (MacBookAir3,2, USB 2 only), macOS 12.7.6, firmware 1.02, port B, connected
+     directly, the release driver, 2026-12-17 and 2026-12-18.
+   - The test kit: 12 steps done, 0 failed, 4 skipped. In its Serato DJ Pro 2.5.5 step a track played cleanly for
+     74 s, and Serato followed the SAMPLE RATE switch each time it was moved.
+   - hwtest, the whole run: 29 PASS, 3 FAIL, 10 SKIP. No step at the box failed. The FAILs: one glitch in the
+     30 s glitch test at 96 kHz, one in it at 48 kHz, and "early capture read working", for an input dropout
+     counted (entry 27).
+   - hwtest's audio section after a new install, before entry 29's fix: 33 to 61 glitches at 48 kHz in each of three
+     runs, one of which also failed "restarts" (entry 33). With the offset set to 8 ms by hand: 10 PASS, 0 FAIL, 7 SKIP.
+   - The same section with the final 1.5.0: at 48 kHz 9 PASS, 1 FAIL, 7 SKIP ("restarts", entry 33); at 96 kHz
+     9 PASS, 1 FAIL, 7 SKIP (one glitch in the 30 s glitch test, 3.3 s in).
