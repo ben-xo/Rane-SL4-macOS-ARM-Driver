@@ -4,13 +4,14 @@
 import SwiftUI
 
 /// From the driver's model row (plugin/SL4Models.h, through SL4Panel-Bridging.h), with the driver's own names, which
-/// tools/device.sh (APP_NAME, DRIVER_PATH) and the plug-in's Info.plist (its bundle ID) also hold, and the panel's wording.
+/// tools/device.sh (APP_NAME, DRIVER_PATH, REPO) and the plug-in's Info.plist (its bundle ID) also hold, and the panel's wording.
 /// controlpaneltest compares the result with what the driver serves (driver-facts.m).
 let boxModels = (0..<rane_model_count()).map { i in
     BoxModel(
         rane_model_at(i).pointee, family: "SL 4",
         driverID: String(cString: kDriverID), pluginBundleID: "io.github.pepeleedj.sl4device",
-        driverBundlePath: "/Library/Audio/Plug-Ins/HAL/SL4Device.driver", propertyPrefix: "sl4", vendorID: Int(SL4_VID),
+        driverBundlePath: "/Library/Audio/Plug-Ins/HAL/SL4Device.driver", propertyPrefix: "sl4",
+        projectPage: URL(string: "https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver")!, vendorID: Int(SL4_VID),
         // Its firmware updater runs instead of the firmware while an update is in progress, and at power-up when the firmware
         // fails its checksum: a box there passes no audio until its firmware is written again.
         loaderTitle: "The SL 4 is in its firmware updater",

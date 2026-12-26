@@ -54,6 +54,7 @@ tested").
 - A double-click install (`Install.command`, and the package in Installer) ends with the SL 4 Control Panel open; `sudo installer -pkg ...` opens nothing.
 - The Control Panel while a box is plugged in: "The SL 4 isn't ready" shows for no more than a moment while the
   driver lists it.
+- The Control Panel's About box, on macOS 12 and on a newer one: the app's version, and its link opens the project's page.
 
 ### The flasher
 
