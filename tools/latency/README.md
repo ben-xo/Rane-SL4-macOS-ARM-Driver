@@ -9,10 +9,14 @@ at a 64-frame buffer at 48 kHz and 7.2 ms at 96 kHz (see "Expected results"). Se
 <!-- } -->
 
 Most of them are the same in the four drivers (`tools/shared.txt`), and the measurement tools work with any
-CoreAudio device. The scripts read the driver's log subsystem and its tag from `tools/device.sh`, and the device's name from `tools/facts.sh` (from `tools/device.sh` for a driver with several models).
-`dptest.sh` and `restartcheck.sh` take the
-loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets, or
-`SL_LOOP_CH`, one channel for both. By themselves they use the loop in hwtest's device block, `LOOP_CH` and, where the loop comes back on another channel, `LOOP_IN_CH`: channel 1, Deck 1 L. <!-- per-device: the default channel -->
+CoreAudio device.
+
+<!-- per-device { -->
+The scripts read the driver's log subsystem and its tag from `tools/device.sh`, and the device's name from
+`tools/facts.sh`. `dptest.sh` and `restartcheck.sh` take the loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output
+played into and the input it comes back on, which hwtest sets, or `SL_LOOP_CH`, one channel for both. By themselves
+they use channel 1, Deck 1 L.
+<!-- } -->
 
 <!-- per-device { -->
 ## The SL 4's sample rate and channels
@@ -30,29 +34,31 @@ loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the inp
 ## Setup
 
 1. Build the tools: `make latency` (into `tools/latency/bin/`).
-2. Connect a **stereo loopback cable** (a red and white pair) from Deck 1's output to Deck 1's input, L to L and R to R. <!-- per-device: the loopback, switch and install script -->
-   Use nothing else on that output: the tools send clicks and loud tones into it. One channel is enough for every tool <!-- per-device: the loopback, switch and install script -->
-   but `chancheck`, which hwtest runs once to check both. <!-- per-device: the loopback, switch and install script -->
-3. Set Deck 1's PHONO/CD switch, on the front of the SL 4, to **CD**. A line-level signal into the phono <!-- per-device: the loopback, switch and install script -->
-   preamp clips, and the glitch test then reports a glitch at its first analysed sample. The SL 4 does <!-- per-device: the loopback, switch and install script -->
-   not report its PHONO/CD switches, so no tool can check this: look at the switch. (Aux has no such <!-- per-device: the loopback, switch and install script -->
-   switch: a loopback on Aux, `SL_LOOP_CH=9`, needs nothing set.) <!-- per-device: the loopback, switch and install script -->
+<!-- per-device { -->
+2. Connect a **stereo loopback cable** (a red and white pair) from Deck 1's output to Deck 1's input, L to L and R to R.
+   Use nothing else on that output: the tools send clicks and loud tones into it. One channel is enough for every tool
+   but `chancheck`, which hwtest runs once to check both.
+3. Set Deck 1's PHONO/CD switch, on the front of the SL 4, to **CD**. A line-level signal into the phono
+   preamp clips, and the glitch test then reports a glitch at its first analysed sample. The SL 4 does
+   not report its PHONO/CD switches, so no tool can check this: look at the switch. (Aux has no such
+   switch: a loopback on Aux, `SL_LOOP_CH=9`, needs nothing set.)
 
-   The cable can stay in after the tests. With nothing streaming the decks are on analogue thru, which <!-- per-device: the loopback, switch and install script -->
-   makes a loop through a cable on a deck; that is harmless. <!-- per-device: the loopback, switch and install script -->
-4. Install the driver build under test: `make install` (add `DEBUG=1` for the driver's counters and <!-- per-device: the loopback, switch and install script -->
-   `sl4dbg`), which builds it and runs `sudo tools/install-sl4.sh`. The script replaces the binary inside <!-- per-device: the loopback, switch and install script -->
-   the installed driver, so the release package (`Installer/RaneSL4-macOS-Universal.pkg`) must be <!-- per-device: the loopback, switch and install script -->
-   installed first. Run the script directly for its other options: `--api` also installs a built SL4Api <!-- per-device: the loopback, switch and install script -->
-   (`make api`), saving the previous one; `--restore-api` puts that back. <!-- per-device: the loopback, switch and install script -->
+   The cable can stay in after the tests. With nothing streaming the decks are on analogue thru, which
+   makes a loop through a cable on a deck; that is harmless.
+4. Install the driver build under test: `make install` (add `DEBUG=1` for the driver's counters and
+   `sl4dbg`), which builds it and runs `sudo tools/install-sl4.sh`. The script replaces the binary inside
+   the installed driver, so the release package (`Installer/RaneSL4-macOS-Universal.pkg`) must be
+   installed first. Run the script directly for its other options: `--api` also installs a built SL4Api
+   (`make api`), saving the previous one; `--restore-api` puts that back.
+<!-- } -->
 
 ## Running everything
 
-`make hwtest` runs the SL 4's hardware tests in one go (`tools/hwtest.sh`) and ends with a PASS / FAIL / <!-- per-device: the box -->
+<!-- per-device { -->
+`make hwtest` runs the SL 4's hardware tests in one go (`tools/hwtest.sh`) and ends with a PASS / FAIL /
 SKIP summary; the full output goes to a log file it names. It runs them in the order that needs the
 fewest physical steps:
 
-<!-- per-device { -->
 1. with only the box attached: the driver's status (including the box's USB port and that it is not in
    its firmware updater), that the box runs the firmware `sl4flash` would write (its `--check`, which only
    reads the box, comparing versions), SL4Api as Serato DJ Pro 2.5.5 calls it (`sl4apitest`, both slices),
@@ -131,7 +137,6 @@ second Ctrl-C quits at once.
 | `dptest.sh <seconds> [keep]` | `sinetest` idle, then under `memload`, plus the driver's counters from its log (debug build) and the load `memload` applied. Its last line says what each half found, and when; with `[keep]`, the samples around each glitch go to `<keep>-idle-samples.txt` and `<keep>-loaded-samples.txt` | prints PASS |
 | `bin/memload [-t threads] [-m MB-per-thread] [-s seconds]` | A memory-bandwidth load: one thread per core, each copying over buffers far larger than the cache, so the memory system is loaded, not only the cores. At most a quarter of the Mac's memory, and 8 GB, so it never swaps. Runs until stopped (or for the seconds given) and prints the load it applied: "memload: N threads x M MB: X GB/s for S s" | — |
 | `stopstress.sh [streams]` | Streams stopped while the early capture read runs: 50 (or the number given) 1 s capture streams, each with a 20 ms USB stall from the debug build's hook just before it ends. Every stream must record, and the driver's host process must survive them all. Debug build only; "not run" (exit 2) on a release build or with no device. hwtest runs it as "stops under stress" | prints PASS |
-| (no `ratechange-thru.sh`) | The SL 4's rate is set on the box, so no tool changes it mid-stream: `ratetest.sh` waits for someone to flip it, and hwtest's steps at the box run the rate-dependent tests again at the other rate | — | <!-- per-device: a row the SL 2 and SL 3 have -->
 | `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them (`SL_DRIVER_BUNDLE`, default `SL4Device.driver`). What each stop left behind must pass `tools/stoplog.sh`, the rule `make validate` uses. It reads the rate once, at the start. With no device or no driver host it says "not run" (exit 2) | prints PASS | <!-- per-device: the driver bundle -->
 | `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SL4Device.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid | <!-- per-device: the driver bundle -->
 | `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone on output <out-ch>, then a silent one recorded on input <in-ch> through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't one of the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
@@ -142,14 +147,16 @@ second Ctrl-C quits at once.
 | `bin/devlist [uid-prefix]` | Every CoreAudio device, or those whose UID starts with the prefix: "<UID>, tab, <name>", one a line. `tools/lifecycle.sh` counts a driver's devices with it | — |
 | `bin/listencheck <device> <status-fourcc> <queue-fourcc> [seconds]` | A client that listens to the driver's status and report queue instead of polling them, and follows the device through changes of the device list: one line per notification, timed. `tools/lifecycle.sh`'s listen step runs it | — |
 | `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check: each stream's channels, the stereo pair and the channel layout | — |
-| `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate it lists, asks for it; one it doesn't list, it refuses, as where the box chooses its rate; `try` asks anyway, and passes if the rate stays | — |
+| `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate, says whether the device is at it, and otherwise refuses (the SL 4's rate is set on the box); `try` asks the driver anyway and passes if the driver refuses | — | <!-- per-device: the box's rates -->
 | `bin/volctl <device> [get \| <dB> [channel] \| main <0..1> \| mute \| unmute]` | Prints or sets a device's output volume and mute through the properties Audio MIDI Setup uses: `<dB>` sets the main volume, or with a channel number that channel's; `main` sets the virtual main volume the way the volume keys do. Note that `rtlat` reads quieter clicks one to three frames later (its fixed threshold catches the converters' pre-ringing sooner on a loud click), so compare latency at the same click level | — | <!-- per-device: a row the SL drivers have -->
 | `bin/meters <device> [seconds] [every]` | Reads the SL 4 driver's level meters (`sl4m`, what the control panel shows: inputs 1-10, then outputs 1-10) for a while and prints each channel's highest peak in dB. They move only while an app is streaming | — | <!-- per-device: the meters property -->
 | `ratetest.sh <device> [seconds]` | Speaks a sentence on the device at the box's rate and times it; with a time, then waits that long for someone to flip the box's 48/96 kHz control and speaks again at the new rate | speech at the right pitch both times; the device follows the box | <!-- per-device: the box's rates -->
 | `logq.sh [minutes] [lines]` | The driver's log, with coreaudiod's and Audio MIDI Setup's relevant lines | — |
 
-Also in `tools/`: `install-sl4.sh` installs a driver build and restarts coreaudiod and the processes that <!-- per-device: the install script -->
+<!-- per-device { -->
+Also in `tools/`: `install-sl4.sh` installs a driver build and restarts coreaudiod and the processes that
 go stale when it restarts; `restart-audio.sh` does the restart alone.
+<!-- } -->
 
 ## Expected results
 
