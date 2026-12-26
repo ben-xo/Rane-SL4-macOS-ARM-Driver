@@ -14,8 +14,8 @@
 > **Most of this document comes from Rane's binaries** (driver package `RaneSL4_2.0.1f1.pkg`, as bundled
 > with Serato DJ Pro 2.5.5): "read" means taken from code at the given address, "inferred" means a
 > conclusion from how the code uses something, and "measured" means checked on an SL 4 (firmware 1.02).
-> The parts the driver relies on were checked on a box (`docs/SL4-AUDIO-ENGINE.md`, "Results"); the open
-> questions at the end say which are answered; `make hwtest` checks them again.
+> The parts the driver relies on were checked on a box (`docs/SL4-AUDIO-ENGINE.md`, "Results"), and
+> `make hwtest` checks them again. What is still open is in `docs/OPEN-QUESTIONS.md`.
 
 Sources (all Rane's, from `RaneSL4_2.0.1f1.pkg`; addresses are those binaries'):
 
@@ -126,7 +126,7 @@ dispatcher `ARM 0x92d4(port)`; bootloader dispatcher `boot 0x18c0` (bootloader l
 | `0x00` | — | `CODE:0621` | — | — | ping: `[0]=00`, tag not copied |
 | `0x01` | `RH_get_firmware_version` (`SL4Api 0x2202`) | →ARM, 11 bytes (`CODE:073b`) | `0x92d4` | — | `[5]` major, `[6]` minor, `[7..10]` 32-bit BE build stamp. App: `01 02` + `4D 46 F2 AC` (word at `ARM 0x8800` = 2011-01-31; read). Bootloader answers the same layout from its own word |
 | `0x06` | — | `CODE:0629` | — | — | no-op, **no reply** |
-| `0x0a` | `RH_get_port_speed` (`0x1e8a`) | `CODE:062c` | — | — | `[5]` = FX2 IRAM `0x51`, the USB state (0/1/2 = unconfigured/full/high speed, inferred as SL 2/3, and 2 measured on a box; `0x51 == 2` drives FX2 P0.7, `CODE:196a`) |
+| `0x0a` | `RH_get_port_speed` (`0x1e8a`) | `CODE:062c` | — | — | `[5]` = FX2 IRAM `0x51`, the USB state (0/1/2 = unconfigured/full/high speed, inferred as SL 2/3, and 2 at high speed measured on a box, `kit-20261208-192330`; `0x51 == 2` drives FX2 P0.7, `CODE:196a`) |
 | `0x13` | `RH_is_boot_device` (`0x2e03`); SL4Api `HandleDeviceConnected` | `CODE:072a` | — | — | `[5]` = **0** always in the running FX2 image (read). Boot-mode image presumably answers non-zero (inferred) |
 | ⚠ `0x14` | `WriteFlashIfNecessary` (`0x62ea`) | `CODE:084e`: address `[8]` must be 32-aligned (else `0xFF`); if `[8] == 0xE0` →ARM 41 bytes, read 9; otherwise →ARM 41 bytes, **no reply** | not handled (`0xFF`) | `[5..8]` BE flash address, `[9..40]` 32 data bytes | bootloader only (`boot`): buffers 32 bytes; at block `0xE0` (end of a 256-byte page) programs the page (address ≥ `0x4000`) and replies `[0]=0x14` + `[1..4]` echo; `0xFE` on failure; `0xFD` if the other port owns the update |
 | `0x15` | `ReadFlashBlock` (`0x618c`) | `CODE:088f`: clamps `[9]` ≤ 54, →ARM 10 bytes, read `[9]+10` | not handled (`0xFF`) | `[5..8]` BE address (SL4Api adds `0x4000` to its offset), `[9]` length ≤ 54 | bootloader: `[5..8]` address, `[9]` length, `[10..]` data; only `0x4000 ≤ addr`, `addr+len ≤ 0x5000` (summary-table area), else `0xFE` |
@@ -269,9 +269,10 @@ as 3-byte messages (`ARM 0xa250`; read):
   Only channel 1 is accepted (`0x80`/`0x90`).
 - **On = analog thru.** Read from Rane's panel: its "FeedThru" checkbox for channel *n* calls
   `setFeedThru:forChannel:` with note `0x5C…0x5F` and sends Note On when checked, Note Off when not
-  (`pane 0x7615`).
-- **Four thru controls only.** There is no thru note for the fifth stereo pair (10 channels = 5 pairs;
-  which pair is "aux" and whether it has a thru at all is not in the code; inferred: none).
+  (`pane 0x7615`). On a box, Note On = thru (each deck's THRU lamp on the front follows it), and notes
+  `0x5C`–`0x5F` = decks 1–4 [measured: firmware 1.02, 2026-12-02].
+- **Four thru controls only.** There is no thru note for the fifth stereo pair (10 channels = 5 pairs)
+  (read). That pair is Aux, channels 9/10 [measured: "Channel order"], so Aux has no thru.
 - Each change is confirmed with an unsolicited `0x40` on **channel 2**: `81 nn 40` / `91 nn 40`
   (`ARM 0xa108` / `0xa1ac`), sent to **every** port that has reports enabled and is connected — so both
   computers see a thru change made by either (read).
@@ -290,8 +291,14 @@ as 3-byte messages (`ARM 0xa250`; read):
   [read], so audio may break up until it stays on [inferred].
 - **No PHONO/CD report.** The application never sends any note other than `0x5C–0x60` and reads no
   other input that could be a switch (read: all `0xa108`/`0xa1ac` callers). The SL 4's PHONO/CD
-  switches are therefore not visible to software (inferred: purely analogue; on a box, no report of
-  any type follows a flip, open question 5). On the box they are a
+  switches are therefore not visible to software (inferred: purely analogue). On a box, no report the
+  driver passes on follows a flip: `sl4panel watch` showed the state dump, then nothing while all four
+  decks' switches were flipped [measured, 2026-12-04, firmware 1.02, USB B, direct, 48 kHz, Serato DJ Pro
+  2.5.5 streaming]. No report of an unknown type follows one either, on one box [measured: the kit run
+  `kit-20261208-192330`, Deck 1; `validate-20261208-184746`, `validate-20261208-230647`,
+  `validate-20261211-131157` and `validate-20261215-153340`, Deck 2]: since 1.4.2 the driver logs a report of
+  a type it doesn't know, and it logged none through a flip there and back, which showed in the deck's input
+  level in the Deck 2 runs. On the box the switches are a
   four-way DIP switch on the front panel, PHONO (up) or CD (= line, down) for each deck [measured: photos of one box]. The panel's phono
   sensitivity, MIDI, record and effects controls belong to the Sixty-Eight and are hidden for the SL 4
   (`pane hideControlsForSLx 0x353d`).
@@ -304,7 +311,8 @@ as 3-byte messages (`ARM 0xa250`; read):
 - **Box:** answered entirely by the FX2 (`CODE:063a` → `CODE:0100`, XXTEA-shaped, delta `0x9E3779B9`).
   The handler only computes and replies; no flag or timer is touched. The FX2's only timer (Timer 0,
   `CODE:1e00`) just counts down the ARM holdoff; the ARM never receives `0x37`. **There is no watchdog
-  on `0x37`** (read for both CPUs' handlers; high confidence, not hardware-tested).
+  on `0x37`** (read for both CPUs' handlers), and the box plays USB audio with no `0x37` at all: the driver
+  never sends it [measured: firmware 1.02, 2026-12-02].
 - **Kext:** never sends it (no `DoHidRequest` call site other than `0x31`, `0x36`, `0x41` and selector
   7; read).
 - **SL4Api:** `RH_driver_timer(handle, challenge, 8, response, 8)` sends it only when called.
@@ -411,7 +419,8 @@ sees the two stale packets only then. The driver discards a stream's first milli
   presumably the clock select) **[read]**; the notification to the host is `0x4B` **[inferred from FX2/KEXT]**.
   P0.29 is a hardware input, so the rate is chosen **on the box**: it is the **SAMPLE RATE** slide switch
   (96 | 48) on the back panel **[measured]**. Flipping it, idle or mid-stream, makes the box send `0x4B`
-  and `0x4A` then answers the new rate.
+  and `0x4A` then answers the new rate. At a flip mid-stream one empty packet arrives, the device follows
+  within about 50 ms and the client's stream restarts at the new rate **[measured]** (firmware 1.02, 2026-12-02).
 - **[read] FX2** at boot (0x14E8–0x1576) asks the ARM with `0x4A`, stores the 24-bit rate in IRAM
   0x49–0x4C, and **forces 48 000 unless the answer is 48 000 or 96 000**.
 - **[read] PANE** shows only 48 kHz / 96 kHz lamps (`updateSampleRate:` 0x8658 compares with 0xBB80);
@@ -459,6 +468,8 @@ and on an unsolicited `0x4B` stop streaming, switch the published rate, and rest
 | 48 kHz | 6 | 5–7 | 200 / **240** / 280 | 48 frames, 1920 B |
 | 96 kHz | 12 | 11–13 | 440 / **480** / 520 | 96 frames, 3840 B |
 
+- On a box: 6 (or 12) frames, with one in about 1200 samples moved between neighbouring packets (5/7, 11/13)
+  **[measured]** (firmware 1.02, 2026-12-02).
 - wMaxPacketSize 520 = 13 × 40 (max at 96 kHz); one transaction per microframe (`bInterval` 1, no
   high-bandwidth bits) **[read]**. FX2 endpoint buffers are 1024 bytes double-buffered **[read]**.
 - Kext buffering (shared with SL 2, **[read]** OutInit 0x2AC3/0x2ADF, InInit 0x3D8C–0x3DB3): 80 frame
@@ -894,51 +905,3 @@ Sixty-Eight loader `0x1009f4f86` does not fill; medium confidence):
   state to `status == 0x91`; ignores everything else (including note `0x60`).
 - **State**: `SL4_get_all_controls` (`0x1009ee392`).
 - `0x37` check, port status and bridge as described above.
-
-## Open questions only hardware can answer
-
-Every open question, with how a test run answers it, is in `docs/OPEN-QUESTIONS.md`.
-
-1. What drives **ARM P0.29** (48/96 kHz)? **Answered:** the SAMPLE RATE switch on the back; `0x4A`
-   answers 48000 or 96000 with it, and `0x4B` reports a flip (one box, firmware 1.02).
-2. Which USB socket is port index 0 (`thisPort` 1)? **Answered:** the sockets are printed "USB A" and
-   "USB B" [measured, Ben, 2026-12-04]; the one printed USB A is index 0 and the one printed USB B index 1
-   (`0x45`, measured in each socket).
-3. What is **P0.20** / note `0x60`? **Answered:** the DC power supply (off from USB alone, on with a 7.5 V
-   supply in). Still open: does thru really default to on with it high and off with it low, and why did the
-   note drop out about every 6 s at first?
-4. Thru polarity on the real box: Note On `0x5C–0x5F` = analog thru (as Rane's panel labels it) and Note
-   Off = USB? Which of the box's decks is which note, and which stereo pair of the 10 channels is
-   the one without a thru (aux)? Channel order of the 10 channels is not in the code. **Answered:** Note
-   On = thru (each deck's THRU lamp on the front follows it), notes `0x5C`–`0x5F` = decks 1–4, and Aux,
-   channels 9/10, has none (see "Channel order").
-5. Are the PHONO/CD switches really invisible to software (no report at all)? **Answered for the
-   reports the driver passes on** [measured, 2026-12-04, firmware 1.02, USB B, direct, 48 kHz, Serato DJ
-   Pro 2.5.5 streaming]: the box sends no report the driver passes on when a deck's PHONO/CD switch
-   moves (`sl4panel watch`: the state dump, then nothing while all four decks' switches were flipped).
-   **No report of an unknown type either**, on one box [measured: the kit run `kit-20261208-192330`, Deck 1;
-   `validate-20261208-184746`, `validate-20261208-230647`, `validate-20261211-131157` and
-   `validate-20261215-153340`, Deck 2]: since 1.4.2 the driver logs a report of a type it doesn't know, and it
-   logged none through a flip there and back, which showed in the deck's input level in the Deck 2 runs.
-6. Does the box play USB audio with no `0x37` at all (expected: yes) and with `0x36` never sent?
-   **Answered in part:** it plays with no `0x37` (the driver never sends it).
-7. Are the `0x40` confirmations really delivered to both computers, and does a thru change by one
-   computer override the other's?
-8. Exact `0x0a` values (2 at high speed [measured: `kit-20261208-192330`]; the others not seen), and whether
-   `0x13` answers 1 in boot mode; what the boot-mode device looks like (bcdDevice `0x9900` expected).
-9. Timing: the FX2's ~3–4 ms holdoff between ARM-bound commands; whether rapid `0x41` bursts lose
-   messages (the ARM ring is 256 bytes).
-10. Whether `0x36` is cleared on re-enumeration (FX2 bit `0x06`) so a host must resend it after every
-    connect, as on the SL 3.
-11. Bridge packets: whether the box carries what Serato sends (read: "Bridge packets"), and whether a two-computer setup works without both hosts enabling
-    reports.
-12. Is the 32-bit container with 24 valid bits (descriptor) what arrives, and is any byte constant?
-13. Whether capture's pad byte (byte 0 of each 32-bit sample) is always 0. **Answered:** yes [measured]
-    ("Sample format", above). The driver's early capture read relies on it.
-14. The exact 48 kHz packet pattern (5/6/7 frames), and how the box behaves at a rate change mid-stream
-    (the first packets at the new size reach the driver before the device has switched). **Answered:**
-    6 (or 12) frames, with one in about 1200 samples moved between neighbouring packets (5/7, 11/13); at
-    a flip mid-stream one empty packet arrives, the device follows within about 50 ms and the client's
-    stream restarts at the new rate.
-15. Firmware update: whether the box answers the seven posted `0x14` blocks of each page; what is at
-    flash `0x0000–0x0FFF`; whether leaving the updater by rewriting the table (below) works.
