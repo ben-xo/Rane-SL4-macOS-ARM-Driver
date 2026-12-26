@@ -65,7 +65,7 @@ _Static_assert(FRAME_BYTES == NCH * SAMPLE_BYTES, "a frame is a sample per chann
 #define CAP_PKTS     8       /* 1 ms per transfer */
 #define CAP_NXF      256     /* capture transfers kept queued: a completion stall up to about 250 ms loses no input [inferred: in the SL 2's #59,
                                 gaps of 5 to 108 ms under load came from stalls of about 60 to 170 ms]. On EHCI too [measured with the SL 2: the 2010
-                                MacBook Air took 256 with no refusal, ledger I11], where input held up by a stall still reaches the HAL
+                                MacBook Air took 256 with no refusal, entry 34], where input held up by a stall still reaches the HAL
                                 late, as silence, as there is no early read there */
 #define PLAY_PKTS    8       /* 1 ms per transfer */
 #define RING_FRAMES  131072  /* ~1.36 s at 96 kHz */
@@ -792,7 +792,7 @@ static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uin
 #define DP_SLOTS       256         /* transfers kept queued: 256 ms, covering how far ahead the HAL writes (~2 IO buffers
                                       + safety) and completion stalls up to about 250 ms [measured: a stall that empties
                                       the schedule leaves a dropout, and Serato in REL plays late by the frames lost, for
-                                      good (the SL 2's #59; entry 32)]. On EHCI too [measured with the SL 2: the 2010 MacBook Air took 256, ledger I11] */
+                                      good (the SL 2's #59; entry 32)]. On EHCI too [measured with the SL 2: the 2010 MacBook Air took 256, entry 34] */
 #define DP_FAR         128         /* a playback request refused for a frame further ahead than this was too far ahead */
 #define DP_SCHED_N     1024        /* schedule ring entries: power of two, >= 2 x (DP_SLOTS + HAL lead) */
 #define DP_START_LEAD  8           /* (re)anchor this many frames ahead of the bus (a transfer only
@@ -1624,9 +1624,9 @@ static void cap_submit_for(int idx, uint32_t gen, uint64_t want) {
         }
         /* Refused while the stream stops: its pipes are being aborted (usb_stop_streaming turns the stream off, then
            aborts), so the request was refused for that, not for its frame. Nothing to do or say [measured with the SL 2 on
-           the 2010 MacBook Air (EHCI): every refusal logged there came in the last 0.11 s of its stream, ledger I11]. */
+           the 2010 MacBook Air (EHCI): every refusal logged there came in the last 0.11 s of its stream, entry 33]. */
         if (!stream_live(gen)) return;
-        /* Refused (debug: every refusal, with what was in flight and the completion before it, ledger I11). */
+        /* Refused (debug: every refusal, with what was in flight and the completion before it). */
         DBG_LOG("DBG capture refused: frame %llu, %lld ahead, %d in flight, %llu after the last completion (frame %llu, handled "
                 "%.1f frames late); frame %% 64 = %llu, that completion's %% 64 = %llu", f, (long long)(f - now_f), dbg_cap_inflight,
                 f - dbg_cap_done_fc, dbg_cap_done_fc, dbg_cap_done_late, f % 64, dbg_cap_done_fc % 64);
