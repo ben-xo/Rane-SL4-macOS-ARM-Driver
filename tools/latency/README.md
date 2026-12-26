@@ -172,6 +172,15 @@ Aux), with the debug build:
   | 96 kHz | 6.5 | 6.8 | 7.2 | 7.8 | 8.5 | 11.2 | 16.5 |
 
 - The `DBG dp` and `DBG early read` counters as for the SL 2 below, with sent − captured within 1–2 frames.
+- The fault hooks (debug build). The sizes of the gaps are the SL 2's [measured on an SL 2]; on an SL 4, hwtest's
+  "fault hook" tests check only that the stall's gap is logged, that playback stays matched to capture after the
+  errored packets, and that the stream carries on.
+  - `sl4dbg stall 300` during a `sinetest`: one gap, shorter than the stall (the one-millisecond capture transfers
+    already queued keep receiving audio, so only the rest is lost: 256 of them, about 50 ms lost for a 300 ms stall),
+    the driver logs "Capture: N ms not captured", and the stream carries on.
+  - `sl4dbg stall 150`: no gap (on USB 2, with no early read, the input reaches the HAL late, as silence).
+    `sl4dbg stall 20`: no gap (the early capture read covers it).
+  - `sl4dbg errpkts 20`: a gap of about 3 ms, sent − captured within ±2 of the reserve.
 
 The SL 2 driver (the same engine) at 44.1 kHz, for comparison:
 
@@ -182,10 +191,4 @@ The SL 2 driver (the same engine) at 44.1 kHz, for comparison:
 - The debug build's `DBG dp` counters (`logq.sh`): late 0, unscheduled flat after start-up, enqueue refused
   0, resyncs 0, sent − captured within ±2 of the reserve (2), rewritten samples 0. Its `DBG early read` lines: completion
   found 0 different, SILENCE (not captured yet) 0, least margin above 0.5 ms.
-- `sl4dbg stall 300` during a `sinetest`: one gap, shorter than the stall (the one-millisecond capture transfers
-  already queued keep receiving audio, so only the rest is lost: 256 of them, about 50 ms lost for a 300 ms stall), the
-  driver logs "Capture: N ms not captured", and the stream carries on. `sl4dbg stall 150`: no gap (on USB 2, with no early
-  read, the input reaches the HAL late, as silence). `sl4dbg stall 20`: no gap (the
-  early capture read covers it). `sl4dbg errpkts 20`: a gap of about 3 ms, sent − captured within ±2 of the reserve.
-  `sl4dbg` gives the same hooks on the SL 4.
 <!-- } -->
