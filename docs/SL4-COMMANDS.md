@@ -279,16 +279,18 @@ as 3-byte messages (`ARM 0xa250`; read):
 - **Power-up and automatic thru (read, `ARM 0xb7cc`, `0xaa50`):** at power-up all four thru are **on** if
   input P0.20 is high, **off** if low. While P0.20 is high and *neither* USB port is active (port state 0
   or 5), all four are forced **on** again (no `0x40` is sent for that). P0.20 is also reported as note
-  `0x60`, and its rising edge reloads the FPGA (`0x8414`). P0.20 follows the box's DC power supply: the
-  note comes on when a 7.5 V supply goes in (next section).
+  `0x60`. It follows the box's DC power supply: the note comes on when a 7.5 V supply goes in (next section).
+- **FPGA load (read, `ARM 0xb7cc`, `0xaa50`):** the ARM loads the FPGA (`0x8414`) at power-up, and again when
+  the box goes out of use: P0.20 low and neither USB port running (port state 2). P0.20 coming on doesn't
+  reload it.
 
 ### Note `0x60`, PHONO/CD, other notes
 
 - Note `0x60` = input P0.20 (On = high), sent on change (`0xaa50` end) and in the state dump. Read-only.
   It is the DC power supply: off from USB alone, and on, sent by the box itself, when a 7.5 V supply goes in
   [measured: one box, `sl4panel watch`, 2026-12-16]. At first it came on for about half a second and dropped,
-  about every 6 s, then stayed on; the cause isn't known. Each time it comes on the box reloads its FPGA
-  [read], so audio may break up until it stays on [inferred].
+  about every 6 s, then stayed on; the cause isn't known. While a USB port is running, the supply coming and
+  going doesn't reload the FPGA (`ARM 0xaa50`) [read].
 - **No PHONO/CD report.** The application never sends any note other than `0x5C–0x60` and reads no
   other input that could be a switch (read: all `0xa108`/`0xa1ac` callers). The SL 4's PHONO/CD
   switches are therefore not visible to software (inferred: purely analogue). On a box, no report the

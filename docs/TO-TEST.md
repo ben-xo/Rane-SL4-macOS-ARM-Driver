@@ -17,6 +17,8 @@ tested").
 - The box's full USB descriptors (`lsusb -v`, or `ioreg -l` of its device), against `docs/usb-descriptors.txt`.
 - Two computers, one on each USB port: the decks left as the DJs set them, Serato DJ Pro 2.5.5's bridge packets
   between the two, and a changeover (`docs/SL4-AUDIO-ENGINE.md`, "Still open" item 2; bug catalogue entry 19).
+- The power supply plugged in and unplugged while audio plays over USB: no break in the audio
+  (`docs/SL4-COMMANDS.md`, "Note `0x60`, PHONO/CD, other notes").
 - The SL 4 beside another Rane box on the same USB bus: no one-sample slip with the reserve packets (bug catalogue
   entry 17).
 
