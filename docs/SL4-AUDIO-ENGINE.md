@@ -831,8 +831,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
 
 36. **On a USB 2 controller, the status said the early read was "not judged yet" until a stream had captured for a second.**
     - Symptom: `sl4panel status` and the diagnostic would show "Early Read: not judged yet" on an EHCI controller after every
-      connect and every change of the input safety offset, and for good with an app that only plays (the SL 2's 1.5.0 review,
-      driver-core-7).
+      connect and every change of the input safety offset, and for good with an app that only plays (the SL 2's 1.5.0 review).
     - Cause: the driver knows at open that the early read isn't possible there (`g_late_input`), but only `early_read_judge`,
       after a second of capture, stored that (`EARLY_NONE`); a connect and a new offset setting stored "not judged".
     - Fix: the SL 2's (its entry 104). The open stores `EARLY_NONE` when it finds an EHCI controller, and a new offset setting
@@ -862,7 +861,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       before.
 
 39. **On a USB 2 controller, an input safety offset kept from an older version went unremarked, and the status said it allowed for the missing early read.**
-    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review, control-panels-upgrade-stored-offset-no-warning). An
+    - Symptom: none seen; found by reading (the SL 2's 1.5.0 review). An
       older version stored its offset whether or not anyone chose it (hwtest's offset test put 1.5 ms back), and a stored
       offset comes before the driver's own. On a USB 2 Mac that means 1.5 ms, not 6, with no early read, while `sl4panel
       status` said "the input safety offset allows for it" and the Control Panel said nothing.
