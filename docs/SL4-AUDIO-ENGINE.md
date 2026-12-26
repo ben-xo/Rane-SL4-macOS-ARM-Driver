@@ -149,7 +149,9 @@ Its code is `plugin/engine/volume.inc.m`, the same in the three SL drivers, whic
 the SL 4's own sizes and tables (`kVolNames`, `kVolObjs`, the level range).
 
 Master and mute, and one volume per output channel: elements 1–10, named Deck 1–4 and Aux (the
-channel order, confirmed on a box).
+channel order, confirmed on a box). The menu bar and the volume keys use the master and mute; Audio MIDI Setup
+shows the channels' volumes too. macOS remembers them: the HAL saves them for the device, and sets them again
+each time the device is published, as after a replug.
 
 ### 5. Sample-rate changes
 

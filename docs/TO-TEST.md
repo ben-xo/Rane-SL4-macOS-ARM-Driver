@@ -57,5 +57,5 @@ tested").
 
 ### Timings
 
-- The whole test kit, on an SL 4 (`docs/COMMUNITY-TESTING.md`; README.txt and LEEME.txt give none until then).
+- The whole test kit, on an SL 4 (`docs/COMMUNITY-TESTING.md`; README.md gives none until then).
 <!-- } -->
