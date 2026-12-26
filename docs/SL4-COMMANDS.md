@@ -490,9 +490,12 @@ and on an unsolicited `0x4B` stop streaming, switch the published rate, and rest
   messages from the user client, 0x6D42).
 - Thru is a user action: PANE sends HIDI note on/off 0x5C–0x5F (above). The FX2 forwards `0x41`
   (`[5]` = length ≤ 0x3A, then MIDI bytes) to the ARM (FX2 0x07F6–0x0828) **[read]**.
-- HID `0x37` (driver timer) exists: the FX2 notifies the ARM, transforms 8 challenge bytes
-  (`[5..12]`) itself and replies (FX2 0x063A–0x0690) **[read]**. Whether the ARM switches decks back to
-  thru when it stops is not visible in FX2/KEXT **[open]**.
+- HID `0x37` (driver timer) exists: the FX2 transforms 8 challenge bytes (`[5..12]`) itself and replies
+  (FX2 0x063A–0x0690). It doesn't notify the ARM: nothing on that path reaches the FX2's transfer to it
+  (FX2 0x17D2), and the ARM's dispatcher (ARM 0x92D4) has no `0x37` **[read]**.
+- So the decks don't go back to thru when `0x37` stops. The ARM switches the thru outputs in three places, and
+  none of them depends on it: for a `0x41` message (ARM 0xA250), at power-up (ARM 0xB7CC), and as the USB ports
+  or the power input P0.20 change (ARM 0xAA50) **[read]**.
 
 ### Boot device (bcdDevice 0x9900)
 
