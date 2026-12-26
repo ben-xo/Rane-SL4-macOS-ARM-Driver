@@ -74,6 +74,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - With a computer on each of the SL 4's USB ports, how this Mac's Serato DJ Pro 2.5.5 left its decks is no longer noted at its stop or at a changeover's unplug: the switches then can be the other DJ's, and this Serato would next open with them (bug catalogue entry 30).
 - The test kit's DJ changeover ends by waiting for this Mac to be back on the SL 4, and records it if it isn't, so the diagnostic after it has the box; it took Return as the box being back.
 - The test kit's SAMPLE RATE step in Serato DJ Pro 2.5.5 records "no answer" when nobody says whether a track is playing; it recorded "no track playing". Found and fixed by DJTTN.
+- The test kit's DJ changeover records "no answer" when nobody says whether the first track is heard; it recorded that the track didn't play.
 - The SL 4 Control Panel's level meters are green up to -12 dB, yellow up to -3 dB and red above, each part in its own colour, as in 1.4.2; in 1.5.0 the whole bar took the colour of its level.
 
 ## [1.5.0] — 2026-12-18

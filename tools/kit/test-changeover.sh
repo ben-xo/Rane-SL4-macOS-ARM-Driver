@@ -45,6 +45,12 @@ ok $? "no OFF (Changeover) in the menu: straight to the second Mac"
 out=$(run B y y x)
 echo "$out" | grep -qx 'RECORD SKIP special.changeover PORT-04 | skipped at plugged: playing: yes' && echo "$out" | grep -q '^LOG STOPPED' && ! echo "$out" | grep -q 'Open Serato on the second Mac'
 ok $? "x skips the rest, and the log stops"
+out=$(run B y n)
+echo "$out" | grep -qx "RECORD SKIP special.changeover PORT-04 | the first track didn't play: playing: no" && echo "$out" | grep -q '^LOG STOPPED'
+ok $? "the first track not heard: said so, and the log stops"
+out=$(run B y "")
+echo "$out" | grep -qx 'RECORD SKIP special.changeover PORT-04 | no answer about the first track' && echo "$out" | grep -q '^LOG STOPPED'
+ok $? "no answer about the first track: that, not that it didn't play"
 rm -f "$T/changeover-log.txt"
 out=$(run B n)
 echo "$out" | grep -q '^RECORD SKIP special.changeover PORT-04 | not ready, or skipped' && [ ! -e "$T/changeover-log.txt" ] && ! echo "$out" | grep -q 'Open Serato on this Mac'

@@ -211,7 +211,9 @@ changeover_step() {
     BG=$!
     co_ask playing "Open Serato on this Mac. Set Deck 1 to INT and play a track on it. Do you hear it?" \
         "Abre Serato en este Mac. Pon el Deck 1 en INT y reproduce una pista. ¿La oyes?" || { stop_bg; return; }
-    if [ "$ANSWER" != yes ]; then stop_bg; record SKIP special.changeover PORT-04 "the first track didn't play: $(co_said)"; return; fi
+    case "$ANSWER" in yes) ;;
+        no) stop_bg; record SKIP special.changeover PORT-04 "the first track didn't play: $(co_said)"; return ;;
+        *) stop_bg; record SKIP special.changeover PORT-04 "no answer about the first track"; return ;; esac
     co_ask plugged "Connect the second Mac to $b. Don't open Serato on it yet. Does the track keep playing, with no click or gap?" \
         "Conecta el segundo Mac a $b_es. No abras Serato en él todavía. ¿Sigue sonando la pista, sin clics ni cortes?" || { stop_bg; return; }
     co_ask opened "Open Serato on the second Mac. Does the track still play, with no click or gap?" \
