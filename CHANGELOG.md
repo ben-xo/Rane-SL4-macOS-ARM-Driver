@@ -14,6 +14,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - For developers: `make format` lays out the Swift, to the settings in `.swift-format`; the C and Objective-C are still laid out by hand.
 
 ### Changed
+- The SL 4 Control Panel gives each warning in one short line, with a button that opens what it means and what to do about it over the window, which no longer grows with it.
 - The test tools and the download's test kit take the SL 4's facts that its model table holds (its name, USB IDs, rates, channels, decks and switches) from `tools/facts.sh`, which `make facts` writes from the table, instead of keeping copies.
 - The SL 4 Control Panel switches a deck's thru through the driver (`sl4t`) instead of sending the SL 4 a command of its own, and its switches follow a change Serato or `sl4panel` makes at once, not up to half a second later.
 - A deck switched by hand (from Serato or `sl4panel`) is no longer switched back by the driver after a replug, a setting the SL 4 refused, or the check after it connects or wakes (bug catalogue entry 67).
