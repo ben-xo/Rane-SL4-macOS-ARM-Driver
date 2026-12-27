@@ -9,6 +9,9 @@ devices, which is best, the firmware updater, and how owners were offered it. `d
 you're working for says they're a maintainer of these drivers. Otherwise work in this repository alone, and don't
 copy changes to another one or suggest it.
 
+**The rules in this file must be followed. If one is wrong or can't be followed, say so to the person you work for;
+don't quietly ignore it.**
+
 <!-- per-device { -->
 The driver shares its engine with the SL 2 and SL 3 drivers (pepeleedj/Rane-SL2-Macos-ARM-Driver and
 Rane-SL3-Macos-ARM-Driver), whose `docs/SL2-AUDIO-ENGINE.md` holds the engine's own bug catalogue.
@@ -53,11 +56,11 @@ diagnostics and debug commands.
   reflashed. `0x14` writes flash (erasing a whole sector at its first page), `0x16` finishes an update and
   restarts the box, `0x1a` reconnects it under another product ID (`0x0010`). Never send them to a working
   box to "see what happens".
-- **Recovery is over USB, according to the analysis of Rane's code**: the updater lives in flash sectors it
-  refuses to write, and checks every section's CRC at each reset, so an interrupted update leaves the box in
-  the updater, where `sl4flash` can write it again. This has not been tried on a box. `sl4flash` keeps
-  Rane's sequence; keep its checks in any change to it. It writes only when told to by name
-  (`--update`, or the untested `--leave-updater`; with no action it prints its usage and does nothing).
+- **Recovery from an interrupted update is over USB [inferred: the analysis of Rane's code]**: the updater lives
+  in flash sectors it refuses to write, and checks every section's CRC at each reset, so an interrupted update
+  should leave the box in the updater, where `sl4flash` can write it again. `sl4flash` keeps Rane's sequence;
+  keep its checks in any change to it. It writes only when told to by name (`--update` or `--leave-updater`;
+  with no action it prints its usage and does nothing).
 - **A read-only flasher action (`--check`, with `--wait`) may run with a box attached or not.** Anything that
   can write (`--update`, `--force`, `--leave-updater`) runs only as a step in an approved run plan, and never
   as a test on a working box. `sl4dump` runs with a box attached only as such a step too. Scripts that
@@ -101,13 +104,10 @@ section or page.
 ## Facts about the hardware
 
 <!-- per-device { -->
-Verify a behaviour on the hardware, or in the firmware or Rane's binaries, before relying on it.
-**Checked on an SL 4** (firmware 1.02, on its USB port B only), at 48 and 96 kHz:
-`docs/SL4-AUDIO-ENGINE.md` "Results" gives what was checked, and "Still open" what wasn't;
-`docs/OPEN-QUESTIONS.md` lists every open question, with how a test run answers it. The rest of
-what is known about the box comes from Rane's driver, API and firmware (`docs/SL4-COMMANDS.md`, which
-says what is "read" from code, "inferred" or "measured"). Treat an SL 4 fact as unconfirmed until it has
-been checked on a box, and say in the docs when it has.
+Verify a behaviour on the hardware, or in the firmware or Rane's binaries, before relying on it. The evidence is
+in `docs/SL4-AUDIO-ENGINE.md`, "Results" and "Still open", and in `docs/SL4-COMMANDS.md`, which marks what is
+[read], [inferred] or [measured]; `docs/OPEN-QUESTIONS.md` lists every open question, with how a test run answers
+it. An SL 4 fact counts as confirmed only when it is marked [measured].
 
 From Rane's binaries, and checked on a box where it says so (`docs/SL4-COMMANDS.md` gives the evidence
 for each).
@@ -220,11 +220,12 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
 
 **Docs**
 - `docs/SL4-AUDIO-ENGINE.md` is the design record. A fix to the audio engine, connect/status handling or <!-- per-device: engine doc -->
-  the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit).
+  the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test).
 - When moving content between documents, move it verbatim and check nothing was lost.
 - **Every .md file must read well as plain text,** as people open them in a text editor too: lines wrapped, links as
   `[text][name]` with the addresses at the end of the file, no raw HTML in the text, and a table only where its
-  cells are short. The per-device comments and the CHANGELOG's one-line entries stay as they are. It applies to
+  cells are short, except the question tables in `docs/OPEN-QUESTIONS.md`, and `docs/UPSTREAM.md` in the
+  Sixty-series driver. The per-device comments and the CHANGELOG's one-line entries stay as they are. It applies to
   text as it's written or changed: don't reformat a doc only for this.
 - A reference to another file, in a doc or a comment, names the file and a marker in it that a search finds (a
   heading, a bug catalogue entry, a function or key name, a quoted string), never a line number, which goes
@@ -246,8 +247,9 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
   review time and bring nothing.
 - **Wording follows the box.** "Both decks" on the SL 2, "every deck" on the others; aligned texts may differ
   there.
-- **Name a macOS version by name and number:** "macOS Golden Gate (27)", never a bare "macOS 27". For one newer
-  than you know, ask.
+- **Name a macOS version by name and number in anything owners read** (READMEs, the installer, the test kit, the
+  Control Panels, testing guides, posts): "macOS Golden Gate (27)", never a bare "macOS 27". Developer docs and
+  comments may use the number alone. For one newer than you know, ask.
 - **Settings locations read the same on every macOS:** "System Settings → Sound" ("Ajustes del Sistema →
   Sonido"); the Control Panel's link is "Sound Settings". Never special-case older macOS: "Preferences" and
   "Settings" mean the same, and nobody is confused.
@@ -276,8 +278,8 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
    comments, commits or PRs. Never name a private project, or say what it does. A change one asked for is
    "reported by a client".
 6. **Draft PRs, which the maintainer marks ready.** Stacked PRs are numbered higher than the PRs they depend on.
-   Before every push to a PR, check it's still a draft (`gh pr view <n> --json isDraft`): the maintainer may
-   have marked it ready or be about to merge it, so say so before pushing to one that isn't.
+   Before the first push of each batch of work to a PR, check it's still a draft (`gh pr view <n> --json isDraft`):
+   the maintainer may have marked it ready or be about to merge it, so say so before pushing to one that isn't.
 7. **Before editing a PR description, fetch the live body and edit that.** Maintainers add screenshots on
    GitHub. Bodies edited on the web come back with CRLF line endings, so keep them, and diff to check that
    only your lines changed.
@@ -349,9 +351,12 @@ Which tests each kind of change needs:
 - **Ask for a box run only when it proves something, and say what:** what changed since the last passing run,
   and what this run shows. Don't test again what a change can't affect, and don't test a build nobody is
   shipping. Go as far as you can without a box first; the maintainer runs one sitting across the devices.
-- **Fit the check to the change.** Docs and comments only: `make package STRICT=1`, whose text checks guard
-  them, and no box run. Code, scripts, the Makefile, installer texts: the builds and `make package` too, and a box
-  run once per batch. Before a batch is marked ready, and at a release: everything.
+- **Fit the check to the change.** Docs and comments only: no box run and no `make package`, just the package
+  check, whose text checks guard them, on a package already built:
+  `tools/check-package.sh build/RaneSL4-macOS-Universal.pkg`. <!-- per-device: the package -->
+  With no package in `build/`, or after a change to `README.md`, which the download has a copy of, build one first
+  with `Installer/build-pkg.sh`, which runs no tests. Code, scripts, the Makefile, installer texts: the builds and
+  `make package` too, and a box run once per batch. Before a batch is marked ready, and at a release: everything.
 - **Don't watch a run.** Once the person has the command, don't follow its output or logs or relay what
   happens; read the results once, when they say it's finished. Only where watching is what's being tested.
   Live relays cost tokens and attention and add nothing.
