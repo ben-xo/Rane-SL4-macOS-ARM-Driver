@@ -117,8 +117,34 @@ Serato itself, under these loads, and any other kind of load (disk, other USB tr
 examples of one. The SL 4's own few runs on the same Mac, at 6 ms and with 8 ms set by hand, are in "Still open", item 4,
 and entry 29: other tests than these.
 
+**Input that goes wrong is counted by its cause.** The HAL gets silence for all of it, but the cure differs:
+
+| Cause | What happened | How the driver knows |
+|---|---|---|
+| Late | it came whole, after the HAL had asked for it | ReadInput came up short, and the completion then placed a good packet there |
+| Missed | the Mac didn't collect it | a gap in the USB frames captured, or a packet that failed with an error of the Mac's own |
+| Damaged | it was damaged or lost on the way | a packet's status (`docs/PLATFORM.md`, "What a failed input packet's status means") |
+
+- ReadInput can't tell why it came up short, so it only notes where the input stopped, in one atomic step
+  (`cap_fault_short`). The completion that places that frame decides (`cap_fault_late`): a good packet was late; silence
+  the driver put there itself was damaged or missed, and is counted as that alone, with the good frames behind it that it
+  held up.
+- Each cause counts at most once a second, so "3 times" means the same for each: a brief fault, which a person hears as
+  one, counts once, and a constant one keeps climbing. The log has every gap, and at a stream's stop one line with the
+  packets that failed, by status.
+- A failed packet counts only once a good one follows it: an unplug can fail the requests still queued, and that is no
+  fault of the cable. The stream's start doesn't count either, nor what is unresolved when a stream stops.
+- A packet that came whole but isn't live audio counts as none of the three. The empty packet at a SAMPLE RATE flip
+  mid-stream (`docs/SL4-COMMANDS.md`, "Sample rates and how they are set") is taken to be one [inferred: its status wasn't
+  noted].
+- Where nothing is read early (USB 2), a stall longer than the capture queue counts as both late and missed, as both
+  happened.
+- Late input counts from when the device was set up (the box connected, or the input safety offset changed), and the
+  others from when the box connected. The damaged count is in the log only.
+
 **Where the code is.** The completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`), is
-`plugin/engine/capture-progress.inc.m`, the same in the four Rane drivers, which `plugin/SL4Device.m` includes.
+`plugin/engine/capture-progress.inc.m`, the same in the four Rane drivers, which `plugin/SL4Device.m` includes. The counts
+by cause (`cap_fault_*`, `cap_count`) are `plugin/engine/capture-faults.inc.m`, also the same in the four.
 
 The samples, both ways, are `plugin/engine/samples.h`, the same in the four drivers: `plugin/SL4Mix.h` sets the SL 4's
 format, `SAMPLE_S32` (a 32-bit integer, the audio in its top 24 bits, the box's low byte 0), and includes it.
@@ -711,15 +737,15 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       what Serato left is kept, read at start-up, and a value that makes no sense left out. `make thrutest`, "Serato, with
       a computer on each port": its asking and its stream send nothing, and the other leaving in mid-stream changes nothing.
 
-27. **On a USB 2 controller, every stream's start counted as an input dropout.**
-    - Symptom: seen with the SL 2 (its entry 96) on a Mac whose USB controller is EHCI (USB 2 only): "Input Dropouts" grew by one
-      with every stream, however long, with no gap in the audio, 20 of 20 streams on macOS 12.7.6. The Control Panel would have
-      told the owner to raise the input safety offset, which doesn't help. This driver counts the same way.
-    - Cause: a dropout was any read capture couldn't fill, from the stream's first capture on. On such a controller nothing is
+27. **On a USB 2 controller, every stream's start counted as late input.**
+    - Symptom: seen with the SL 2 (its entry 96) on a Mac whose USB controller is EHCI (USB 2 only): the status's count of late
+      input grew by one with every stream, however long, with no gap in the audio, 20 of 20 streams on macOS 12.7.6. The
+      Control Panel would have told the owner to raise the input safety offset, which doesn't help. This driver counts the same way.
+    - Cause: what counted was any read capture couldn't fill, from the stream's first capture on. On such a controller nothing is
       read early, and the stream's first read comes before its input has caught up with it: the stream is starting.
     - Fix: the SL 2's. A read capture can't fill counts only once capture has filled one in this stream (`g_rd_served`).
-    - Test: `make faulttest`, "Input dropouts": no dropout before capture has caught up, one for a short read after; both fail on
-      the code before.
+    - Test: `make faulttest`, "damaged, missed, late": nothing before capture has caught up, one for a short read after; both fail
+      on the code before.
 
 28. **The settle check could undo decks the driver had just set.**
     - Symptom: none seen; found by the code review for 1.5.0 [read]. Serato opening 2 s after the SL 4 is plugged in, or 4 s
@@ -1212,6 +1238,18 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       the same patch as entry 68's.
     - Test: `make faulttest`: the playback and the capture setting refused in turn: StartIO fails, the log names the
       interface, and the next stream starts on the same open box (fails before).
+70. **Input damaged on the way was counted as late, and missed input as both.**
+    - Symptom: [read; not seen on a box] with a poor cable, plug, port or hub, some of the input's packets arrive damaged.
+      The driver put silence in their place, as it should, and said nothing of them: a release build logged nothing. If
+      ReadInput had wanted the frames by then, the status counted late input, and the Control Panel advised a longer input
+      safety offset, which can't help. Missed input counted as late too, many times over, as each IO cycle counted.
+    - Cause: the count was of ReadInput's symptom, a read it couldn't fill, not of what caused it.
+    - Fix: as the SL 2's (its entry 140): each fault is counted by its cause, late, missed or damaged, at most once a second each
+      (`plugin/engine/capture-faults.inc.m`; "Input that goes wrong is counted by its cause", above). The Mac's own
+      controller errors count as missed. A stream with failed packets logs one line at its stop, with their statuses.
+    - Test: `make faulttest`, "damaged, missed, late": each cause alone counts only itself, a mix counts each, constant faults
+      count once a second, and an unplug, a stream's start and another stream's short read count nothing (fails before). On a
+      box: `sl4dbg errpkts 20` *(hook)* makes packets damaged, `sl4dbg lose 50` *(hook)* missed ones.
 
 ## Testing
 

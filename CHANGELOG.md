@@ -15,6 +15,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 
 ### Changed
 - The SL 4 Control Panel gives each warning in one short line, with a button that opens what it means and what to do about it over the window, which no longer grows with it.
+- Input that goes wrong is counted by its cause, at most once a second each: late (it came after it was needed), missed (the Mac didn't collect it) or damaged on the way (a poor cable, plug, port or hub). The SL 4 Control Panel's "Input dropped out" is now "Input late", `sl4panel status` says "Input Late", and missed or damaged input no longer adds to it, so no warning hides another. The driver logs any damaged packets when a stream stops (bug catalogue entry 70).
 - The test tools and the download's test kit take the SL 4's facts that its model table holds (its name, USB IDs, rates, channels, decks and switches) from `tools/facts.sh`, which `make facts` writes from the table, instead of keeping copies.
 - The SL 4 Control Panel switches a deck's thru through the driver (`sl4t`) instead of sending the SL 4 a command of its own, and its switches follow a change Serato or `sl4panel` makes at once, not up to half a second later.
 - A deck switched by hand (from Serato or `sl4panel`) is no longer switched back by the driver after a replug, a setting the SL 4 refused, or the check after it connects or wakes (bug catalogue entry 67).
