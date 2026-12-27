@@ -12,6 +12,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - `sl4flash --backup-only` saves the table page of a box in its updater, reading only, as the Sixty-series flasher does.
 - `make flashstandintest` runs every way out of `sl4flash`, the recovery path through the box's updater included, against a stand-in box; it refuses while a Rane device is attached.
 - For developers: `make format` lays out the Swift, to the settings in `.swift-format`; the C and Objective-C are still laid out by hand.
+- The diagnostic gives the counts macOS keeps for each USB port between the Mac and the SL 4 (connections, failed enumerations, failed addresses and overcurrents), where macOS has them, and the test kit compares them at its start and end: a poor cable, plug or port shows there.
 
 ### Changed
 - The SL 4 Control Panel gives each warning in one short line, with a button that opens what it means and what to do about it over the window, which no longer grows with it.
