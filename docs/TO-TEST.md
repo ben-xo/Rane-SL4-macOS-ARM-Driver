@@ -12,7 +12,6 @@ tested").
 ### Setups
 
 - More Macs, macOS versions, USB ports and hubs (SYS-01).
-- An Intel Mac with Rane's SL 4 control panel (SYS-03).
 - Thru on USB A, heard (USB-02).
 - The box's full USB descriptors (`lsusb -v`, or `ioreg -l` of its device), against `docs/usb-descriptors.txt`.
 - Two computers, one on each USB port: the decks left as the DJs set them, Serato DJ Pro 2.5.5's bridge packets

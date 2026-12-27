@@ -148,8 +148,7 @@ serato_more() {
     case "$ANSWER" in yes | no) MORE="${MORE:+$MORE; }SAMPLE RATE from $r0 Hz and $back: Serato followed each time: $ANSWER; driver held the restart $held times" ;;
         *) MORE="${MORE:+$MORE; }SAMPLE RATE: no answer (switch $back; driver held the restart $held times)" ;; esac
 }
-# The box's optional special steps: the socket printed USB A (USB-01, USB-02), and Rane's own control panel
-# on an Intel Mac (SYS-03).
+# The box's optional special steps: the socket printed USB A (USB-01, USB-02), and a DJ changeover.
 device_special() {
     if left_out listening; then
         record SKIP special.usb_a "USB-01 USB-02" "left out: the loopback cable is in, so its tone can't be heard"
@@ -170,13 +169,6 @@ device_special() {
         record DONE special.usb_a "USB-01 USB-02" "already on port A (see guided.socket and guided.tone)"
     else
         record SKIP special.usb_a "USB-01 USB-02" "the box's port isn't known, or the driver is older than $NEEDS"
-    fi
-    if [ "$(uname -m)" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]; then
-        ask special.intel_panel "Optional, if you have Rane's own SL 4 control panel: open it. Does it show the SL 4, and do its THRU switches work? Type y or n, or just press Return to skip." \
-            "Opcional, si tienes el panel de control de Rane para la SL 4: ábrelo. ¿Muestra la SL 4, y funcionan sus interruptores THRU? Escribe s o n, o pulsa Retorno para saltar."
-        case "$ANSWER" in yes | no) record DONE special.intel_panel SYS-03 "tester: $ANSWER" ;; *) record SKIP special.intel_panel SYS-03 "no answer" ;; esac
-    else
-        record SKIP special.intel_panel SYS-03 "not an Intel Mac"
     fi
     changeover_step
 }

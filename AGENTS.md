@@ -338,8 +338,7 @@ Which tests each kind of change needs:
   hooks (`sl4dbg stall`, `sl4dbg errpkts`) to reproduce stalls and errors instead of waiting for them.
 - Connect and status changes: unplug and replug while idle and while streaming; check Audio MIDI Setup
   and `sl4panel`.
-- Client changes: `sl4apitest` (both slices), Rane's SL 4 control panel (Intel Macs only), and Serato DJ
-  Pro 2.5.5 where possible, which loads `SL4Api`.
+- Client changes: `sl4apitest` (both slices), and Serato DJ Pro 2.5.5 where possible, which loads `SL4Api`.
 - **Name channels so a reader can find them.**
   - Name a channel by the SL 4's own deck number (Deck 1–4, Aux).
   - Name a mixer channel by its position and its label ("the leftmost channel"), not "strip", and never

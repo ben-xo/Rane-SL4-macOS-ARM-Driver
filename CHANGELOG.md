@@ -36,6 +36,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - The SL 4 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
 - The credits in the download, the installer's pages and the commands name both authors: "by pepelee and Ben XO" at INSTALLATION COMPLETE and on the Control Panel command, with Instagram @benxo under @pepeleedj, in English and Spanish.
 - Diagnostic-Capture.command no longer asks you to read the file first, and opens a Finder window with it selected, as the test kit does with its zip; it, Test-Kit.command and the README say to run one of the two, not both, as the test kit's zip has the diagnostic in it.
+- The test kit no longer asks Intel Mac users about Rane's own SL 4 control panel, which this driver's installer removes and its own Control Panel replaces.
 - The test kit's "Connect the SL 4" prompt says that typing n skips it, and a skip is recorded as one, not as the SL 4 not being seen.
 - The README advises users of older USB 2 Macs: heavy background work can cause brief input dropouts, so close other apps while playing.
 - The download's texts, the test kit, the test report form and COMMUNITY-TESTING.md state what to do and why, with no remarks on how much has been tested.

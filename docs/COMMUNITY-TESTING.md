@@ -20,7 +20,6 @@ tones.
 | Does every box send its audio in the same format? | The driver reads capture early, relying on it | everyone (automatic) |
 | Does Serato DJ Pro 2.5.5 follow the SAMPLE RATE switch every time? | It needs the driver's help to notice | Serato DJ Pro 2.5.5 users |
 | Does USB A work as USB B does? | A DJ may use either port | anyone who can move the cable |
-| Does it work on an Intel Mac, with Rane's own control panel? | Many DJs still play on an Intel Mac, some with Rane's control panel | Intel Mac owners |
 
 What we don't ask of testers, and why:
 - **Two computers on the SL 4 at once** (one on USB A, one on USB B), except in the kit's optional DJ
@@ -81,9 +80,6 @@ If you close the window or press Control-C, the kit stops and still writes the z
 - **USB A** (optional, if you're on USB B). Move the USB cable from USB B to USB A, then answer the tone question again.
   Type **n** to skip.
   - What's normal: the tone plays on USB A as on USB B.
-- **Rane's control panel** (Intel Macs only, optional). Only if you have put Rane's own SL 4 control panel back, as this
-  driver's installer removes it: open it. Does it show the SL 4, and do its THRU switches work?
-  - What's normal: yes.
 - **A DJ changeover** (optional: an SL 4 with both USB ports working, and a second Mac with this driver and Serato DJ
   Pro 2.5.5). Play a track on Deck 1 in Serato on this Mac. Connect the second Mac to the SL 4's other USB socket and
   open Serato there. Give it Deck 2 ("OFF (Changeover)" on this Mac), play a track on it there, then fade out Deck 1 and

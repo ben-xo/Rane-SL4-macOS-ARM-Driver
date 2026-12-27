@@ -1295,8 +1295,7 @@ was checked later, at 48 and 96 kHz. Left to check on a box:
    with two computers. One Mac cabled to both of the box's ports needn't be designed for.
 3. **A real firmware update** with `sl4flash` (the box should stay recoverable over USB, per the
    analysis of Rane's code). With 1.02 the only firmware there is, it would only rewrite what is there.
-4. **An Intel Mac**, and Rane's own SL 4 control panel there. **Answered in part:** 1.5.0 worked on one, with
-   FAILs in hwtest; Rane's panel hasn't been opened there.
+4. **An Intel Mac.** **Answered in part:** 1.5.0 worked on one, with FAILs in hwtest.
    - [measured] A 2010 MacBook Air (MacBookAir3,2, USB 2 only), macOS 12.7.6, firmware 1.02, port B, connected
      directly, the release driver, 2026-12-17 and 2026-12-18.
    - The test kit: 12 steps done, 0 failed, 4 skipped. In its Serato DJ Pro 2.5.5 step a track played cleanly for

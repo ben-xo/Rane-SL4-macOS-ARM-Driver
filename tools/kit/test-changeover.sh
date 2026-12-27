@@ -70,9 +70,9 @@ ok $? "  and none if the changeover is skipped before it"
 usb_a() {
     ( eval "$(fn device_special)"
       # shellcheck disable=SC2329  # stand-ins for the kit's own, called by the function evaluated above
-      { left_out() { return 1; }; act() { :; }; ask() { :; }; wait_until() { return "$MOVED"; }; tone_step() { :; }; record() { :; }; changeover_step() { :; }; }
+      { left_out() { return 1; }; act() { :; }; wait_until() { return "$MOVED"; }; tone_step() { :; }; record() { :; }; changeover_step() { :; }; }
       # shellcheck disable=SC2034   # read by the kit's function evaluated above
-      WAIT_S=5 NEW=1 NEEDS=1 ANSWER='' UNPLUGS_ASKED=0 CFG_PORT=$1 MOVED=$2
+      WAIT_S=5 NEW=1 NEEDS=1 UNPLUGS_ASKED=0 CFG_PORT=$1 MOVED=$2
       device_special; echo "UNPLUGS $UNPLUGS_ASKED" ) 2>&1
 }
 [ "$(usb_a B 0 | unplugs)" = 1 ] && [ "$(usb_a B 1 | unplugs)" = 1 ]

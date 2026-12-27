@@ -6,6 +6,7 @@ built from this table.
 
 - **IDs** are `AREA-NN`. An ID is stable: a new question takes the next free number in its area, and an
   answered question keeps its ID, moves to "Answered" below, and its answer goes where "Used in" says.
+  A question that is dropped leaves its number unused: SYS-03.
 - **Current belief** keeps the docs' evidence tags: [read] (from Rane's binaries or the firmware),
   [inferred], [measured] (on a box), [reported] (by a user, with the issue or pull request), [unknown].
 - **Used in** gives each place where the answer would change the code or a doc: the file, then a marker in it
@@ -18,8 +19,8 @@ built from this table.
   - `auto:` the kit measures it with no help;
   - `guided:` the tester does one simple thing, or answers one question, and the kit records the evidence;
   - `special (…):` it needs a setup most testers don't have: USB A, two computers, an Intel Mac, a
-    firmware update. The kit offers the move to USB A as an optional step, and asks its Intel question only
-    on an Intel Mac. Two computers aren't in the kit. A firmware update is never in it, and is done only by
+    firmware update. The kit offers the move to USB A as an optional step. Two computers aren't in the kit.
+    A firmware update is never in it, and is done only by
     the maintainers, as an approved step;
   - `unsafe:` it needs a firmware write or an interrupted update. It is never asked of a tester, and stays
     open;
@@ -90,7 +91,6 @@ built from this table.
 |---|---|---|---|---|---|
 | SYS-01 | Does the driver work on every Mac and macOS version (12 and later), USB port and hub? | Yes [inferred]. On an M5 Mac (Mac17,2), macOS 26.7.1, USB A through one hub, driver and kit 1.5.0, two kit runs, 2026-12-25: 11 done, 0 failed, 1 skipped, stopped early; then 13 done, 0 failed, 3 skipped [measured: issue #28]. The first logged four capture gaps of 1 ms, and 39 s after its last stream the SL 4 disconnected, why isn't known; the owner reseated the USB connector before the second, which logged neither | `AGENTS.md`, "on its USB port B only" | auto: every kit run records the Mac, macOS, the link and hub depth with its results | `auto.mac`, `guided.tone`; every record has the configuration |
 | SYS-02 | Does the driver work on an Intel Mac? | Yes on one Intel Mac [measured: a 2010 MacBook Air, MacBookAir3,2, macOS 12.7.6, USB B, connected directly, driver and kit 1.5.0, 2026-12-17: the kit's steps 12 done, 0 failed, 4 skipped, Serato DJ Pro 2.5.5's among the done]. hwtest had FAILs there: 29 PASS, 3 FAIL, 10 SKIP for the whole run, and one FAIL at each rate in the final build's audio section (`docs/SL4-AUDIO-ENGINE.md`, "Still open", "An Intel Mac", has them). On others [inferred: every binary has an Intel slice, built for macOS 12, the control panel app included] | `docs/SL4-AUDIO-ENGINE.md`, "Still open", "An Intel Mac"; `README.md`, "Why does this exist?" | special (Intel Mac): the kit's whole run | the whole run; `auto.mac` records the processor |
-| SYS-03 | Does Rane's own SL 4 control panel work with this driver on an Intel Mac? | Yes [inferred: SL4Api has its interface] | `docs/SL4-AUDIO-ENGINE.md`, "Still open", "An Intel Mac"; `AGENTS.md`, "Testing", "Rane's SL 4 control panel (Intel Macs only)" | special (Intel Mac): "open Rane's control panel: does it show the SL 4, and do its THRU switches work?" | `special.intel_panel` |
 | SYS-04 | Does each macOS load the driver in a host process of its own ("Core Audio Driver (SL4Device.driver)")? | Yes on macOS 27 [measured] and macOS 26.7.1 [measured: issue #28]; older macOS [unknown] | `tools/latency/driver-host.sh`, its header comment, "a host process of its own" | auto: whether that process exists, with the macOS version | `auto.host` |
 | SYS-06 | Do the latency tools stop, saying so, when the SL 4 goes away or its rate changes? | Yes [inferred: not seen on an SL 4] | `tools/latency/README.md`, "Tools", "stop, saying so (exit status 3)"; `tools/latency/run.h`, `stop_if_device_changes()` | none: those tools are in the source, not the package; a maintainer's run | — |
 | SYS-07 | Is a playback transaction list fatal only when 192 bytes or more lie before a page boundary? | [inferred: every build checked]; moot, as no list crosses a page now | `docs/SL4-AUDIO-ENGINE.md`, entry 11, "a list is fatal when 192 bytes or more" | none | — |
@@ -124,8 +124,8 @@ Kept for their IDs and where the answer is recorded:
 | PORT | 4 | 0 | 0 | 4 | 0 | 0 |
 | FW | 8 | 1 | 0 | 4 | 1 | 2 |
 | SERATO | 1 | 0 | 1 | 0 | 0 | 0 |
-| SYS | 6 | 2 | 0 | 2 | 0 | 2 |
-| **All** | **30** | **7** | **3** | **11** | **1** | **8** |
+| SYS | 5 | 2 | 0 | 1 | 0 | 2 |
+| **All** | **29** | **7** | **3** | **10** | **1** | **8** |
 
 A row is counted by the first way its answer column gives. USB-03 also has an optional special step, not in
 the kit.
