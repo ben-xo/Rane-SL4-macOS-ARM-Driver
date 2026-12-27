@@ -291,7 +291,7 @@ vendor and product IDs); as it starts, the driver logs each SL 4 that search fin
 As the SL 2's: `'sl4h'` passes any command to the box and gives the reply back to the process that sent
 it (refusals `0xFF`, `0xFE` and `0xFD` included); `'sl4q'` gives every client process the box's
 unsolicited reports (`0x40`, `0x43`, `0x46`, `0x49`, `0x4B`), unchanged; `'sl4s'` is `RaneStatusPacket`
-(`plugin/RaneStatus.h`, the one layout of the four drivers: the SL 2's fields, the input lost, the input safety offset the
+(`plugin/RaneStatus.h`, the one layout of the four drivers: the SL 2's fields, the input missed, the input safety offset the
 driver would choose and the power supply (note `0x60`, as `ext_power`), then the layout's mark, the box's rate, the
 model's product ID, the open device's registry entry ID and the input damaged); `'sl4m'` is 20 peak levels (inputs 1–10, outputs 1–10). `'sl4d'` is written by SL4Api
 inside Serato DJ Pro 2.5.5, before Serato asks the box about its decks: a write puts the decks back as Serato left them,
@@ -796,8 +796,8 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`: with the other port taken, Serato asks, streams, the decks change, and its stop, or unplugging this
       Mac in mid-stream, keeps nothing; each fails on the code before.
 
-31. **On a USB 3 controller, a busy Mac could lose the SL 4's input for moments: "N ms not captured".**
-    - Symptom: not seen on the SL 4; the SL 2's #59 (its entry 99): on a MacBookPro13,2 with a USB 3 controller, input lost 26 times
+31. **On a USB 3 controller, a busy Mac could miss the SL 4's input for moments: "N ms not captured".**
+    - Symptom: not seen on the SL 4; the SL 2's #59 (its entry 99): on a MacBookPro13,2 with a USB 3 controller, input missed 26 times
       in about 20 minutes, gaps of 5 to 108 ms, in bursts that came with load. The SL 4's capture queue was the same, 64 requests.
     - Cause: a gap is USB frames with no capture request queued. The driver kept 64 requests of 1 ms queued, each re-queued from its
       own completion, so a completion stall of more than about 60 ms left the next frame passed. The input safety offset can't cover

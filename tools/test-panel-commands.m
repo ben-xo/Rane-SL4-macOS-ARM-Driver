@@ -119,11 +119,11 @@ int main(void) {
     box(); check("", 0, "  Ext. Power    : no\n"); check("status", 0, "  Box Rate      : 48000 Hz");
     check("status", 0, "  Latency       : output 3.0 ms, input 2.5 ms");
     /* Input that went wrong, each cause on a line of its own. */
-    check("status", 0, "  Input Late    : 0\n  Input Lost    : none\n  Input Damaged : none\n");
+    check("status", 0, "  Input Late    : 0\n  Input Missed  : none\n  Input Damaged : none\n");
     b_late = 7; b_lost = 1; b_damaged = 3;
     char at[2][16];
     for (int i = 0; i < 2; i++) { time_t t = 1797500000 + i * 3600; strftime(at[i], sizeof at[i], "%H:%M:%S", localtime(&t)); }
-    check("status", 0, [NSString stringWithFormat:@"  Input Late    : 7\n  Input Lost    : 1 time, last at %s\n  Input Damaged : 3 times, last at %s\n", at[0], at[1]].UTF8String);
+    check("status", 0, [NSString stringWithFormat:@"  Input Late    : 7\n  Input Missed  : 1 time, last at %s\n  Input Damaged : 3 times, last at %s\n", at[0], at[1]].UTF8String);
     b_power = 1; check("status", 0, "  Ext. Power    : yes\n");
     b_power = 0xFF; check("status", 0, "  Ext. Power    : not known\n");
     /* The rate, which only the box sets. */
