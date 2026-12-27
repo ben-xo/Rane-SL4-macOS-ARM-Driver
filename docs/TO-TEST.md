@@ -58,6 +58,11 @@ tested").
 - The Control Panel's button beside a warning, on macOS 12 and on a newer one: it opens the warning's explanation with the
   mouse, from the keyboard (with Keyboard navigation on) and with VoiceOver, and the explanation stays open as a count
   climbs.
+- Input counted by its cause (bug catalogue entry 70), with the debug build: with a good cable, over the longest run, after
+  a sleep, and after the SAMPLE RATE switch is moved in mid-stream, `sl4panel status` says "Input Damaged : none" and no
+  stream's stop logs "packets that failed". With `sl4dbg errpkts 20` in a stream, damaged goes up by one, and the stop logs
+  20 packets; with `sl4dbg lose 50`, lost goes up by one; neither adds to late. After an unplug in mid-stream, the stop's
+  line, if there is one, counts none of the packets the unplug failed.
 
 ### The flasher
 

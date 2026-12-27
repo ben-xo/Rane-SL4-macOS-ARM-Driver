@@ -140,7 +140,8 @@ and entry 29: other tests than these.
 - Where nothing is read early (USB 2), a stall longer than the capture queue counts as both late and missed, as both
   happened.
 - Late input counts from when the device was set up (the box connected, or the input safety offset changed), and the
-  others from when the box connected. The damaged count is in the log only.
+  others from when the box connected. The status (`sl4s`) carries the three counts, and the SL 4 Control Panel warns about
+  each.
 
 **Where the code is.** The completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`), is
 `plugin/engine/capture-progress.inc.m`, the same in the four Rane drivers, which `plugin/SL4Device.m` includes. The counts
@@ -292,7 +293,7 @@ it (refusals `0xFF`, `0xFE` and `0xFD` included); `'sl4q'` gives every client pr
 unsolicited reports (`0x40`, `0x43`, `0x46`, `0x49`, `0x4B`), unchanged; `'sl4s'` is `RaneStatusPacket`
 (`plugin/RaneStatus.h`, the one layout of the four drivers: the SL 2's fields, the input lost, the input safety offset the
 driver would choose and the power supply (note `0x60`, as `ext_power`), then the layout's mark, the box's rate, the
-model's product ID and the open device's registry entry ID); `'sl4m'` is 20 peak levels (inputs 1–10, outputs 1–10). `'sl4d'` is written by SL4Api
+model's product ID, the open device's registry entry ID and the input damaged); `'sl4m'` is 20 peak levels (inputs 1–10, outputs 1–10). `'sl4d'` is written by SL4Api
 inside Serato DJ Pro 2.5.5, before Serato asks the box about its decks: a write puts the decks back as Serato left them,
 unless they are in use or a computer is on the other port (`app_decks`, entry 25). A read gives 1 from that write until
 the decks go on thru again, else 0. `'sl4t'` is the decks' thru. Reading it gives each deck's thru as the status has
