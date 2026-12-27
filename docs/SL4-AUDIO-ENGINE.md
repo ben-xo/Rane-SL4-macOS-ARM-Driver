@@ -39,7 +39,10 @@ and on Aux (channel 9) at 96 kHz:
   samples moving a frame between neighbouring packets (5/7, 11/13). The box's clock ran 11–30 ppm slow
   of nominal against the Mac's.
 - **Channel order, thru, the rate switch**: as `docs/SL4-COMMANDS.md` gives them, each checked.
-- A rate change mid-stream: the stream stops and restarts at the new rate within about 180 ms.
+- A rate change mid-stream: the driver starts the stream again at the new rate about 350 ms after it stopped, as it holds
+  the start (`RATE_GAP_MS`, entry 14) [measured: the driver's log, issue #28, 348 and 352 ms]. Serato DJ Pro 2.5.5 then
+  stops and starts it twice more as it reconnects, and playback is steady about 1.2 s after the box reported the change
+  [measured: the same log, both changes].
 - **Stale and odd capture packets at stream start** (entry 9, fixed): every stream began with the end of
   the previous stream's audio (5–12 frames of a tone after a stream that played one), and about 1 in 20
   with an odd-length or overrun packet in its first 0.25 ms, which moved the timeline 5–14 frames until
