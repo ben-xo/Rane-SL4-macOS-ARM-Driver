@@ -90,6 +90,9 @@ If you close the window or press Control-C, the kit stops and still writes the z
   unplug this Mac. Answer **y** or **n** at each step, or **x** to stop. The kit keeps the driver's log meanwhile, with
   the packets the two Seratos send each other: they say only which decks are in use.
   - What's normal: both tracks play with no click or gap, and the second Mac's keeps playing after this one is unplugged.
+- **Did you unplug the SL 4?** Only if it was disconnected during the test when no step asked for it. Type **y** if you
+  unplugged it, **n** if not.
+  - What's normal: you aren't asked.
 <!-- } -->
 
 ## 5. Sending the results

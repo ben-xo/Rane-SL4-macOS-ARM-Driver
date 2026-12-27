@@ -157,7 +157,9 @@ device_special() {
         act special.usb_a "$WAIT_S" change "Optional: move the USB cable from USB B to USB A. Or type n to skip." \
             "Opcional: pasa el cable USB de USB B a USB A. O escribe n para saltar."
         wait_until "$WAIT_S" port_is A
-        case $? in
+        local moved=$?
+        [ $moved = 2 ] || UNPLUGS_ASKED=$((UNPLUGS_ASKED + 1))   # the move unplugs it once (unplug_check)
+        case $moved in
             0) CFG_PORT=A
                record DONE special.usb_a "USB-01 USB-02" "moved to the socket printed USB A; the box reports port A"
                tone_step guided.tone.usb_a "USB-02" ;;
@@ -230,6 +232,7 @@ changeover_step() {
     fi
     co_ask handover "Fade out Deck 1, and unplug this Mac's USB cable from the SL 4. Does the second Mac's track keep playing, with no click or gap?" \
         "Baja el Deck 1 y desconecta de la SL 4 el cable USB de este Mac. ¿Sigue sonando la pista del segundo Mac, sin clics ni cortes?" || { stop_bg; return; }
+    UNPLUGS_ASKED=$((UNPLUGS_ASKED + 1))   # this Mac's cable (unplug_check)
     # The step's own wait sees the box come back, so the diagnostic after it has the SL 4.
     act special.changeover.back "$WAIT_S" change "Quit Serato on both Macs. Then plug this Mac back in, to $a." \
         "Cierra Serato en los dos Macs. Después vuelve a conectar este Mac a $a_es."
@@ -412,6 +415,22 @@ ports_check() {
     if [ "$end" = "$PORTS_START" ]; then record DONE auto.ports "$Q_CONN" "the same at the start and the end: $one"
     else record DONE auto.ports "$Q_CONN" "at the start: $one; at the end: $(printf '%s\n' "$end" | paste -sd';' - | sed 's/;/; /g')"; fi
 }
+# unplug_check: whether the box's USB connection held from BOX_SINCE, by the driver's log. Where it was disconnected more
+# often than the steps asked for (UNPLUGS_ASKED, which a device block's step that asks for an unplug adds to), the tester is
+# asked once whether they did it: only they can tell a pulled cable from a poor one.
+BOX_SINCE=
+UNPLUGS_ASKED=0
+unplug_check() {
+    local lines n
+    lines=$(log_since "$BOX_SINCE" 'USB disconnected')
+    case $lines in "not known: "*) record SKIP guided.unplugged "$Q_CONN" "$lines"; return ;; esac
+    n=$(printf '%s' "$lines" | grep -c .)
+    if [ "$n" -le "$UNPLUGS_ASKED" ]; then record DONE guided.unplugged "$Q_CONN" "no disconnect that no step asked for"; return; fi
+    ask guided.unplugged "Did you unplug the $DEV? It was disconnected during the test. Type y or n." \
+        "¿Has desconectado la $DEV? Se desconectó durante la prueba. Escribe s o n."
+    case $ANSWER in yes | no) ;; *) ANSWER="no answer" ;; esac
+    record DONE guided.unplugged "$Q_CONN" "disconnects: $n, asked for: $UNPLUGS_ASKED; the tester unplugged it: $ANSWER"
+}
 stop_bg() { if [ -n "$BG" ]; then kill -INT "$BG" 2>/dev/null; wait "$BG" 2>/dev/null; BG=; fi; }
 
 # ---------------------------------------------------------------------------- the end: summary and zip
@@ -516,6 +535,7 @@ if ! on_usb; then
 fi
 
 PORTS_START=$(usb_ports_now)
+BOX_SINCE=$(now)
 
 # The box's USB identity and link, from the registry; the serial only as SERIAL_ALL or other.
 ID=$(ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID_ALL" -v all="$SERIAL_ALL" '
@@ -642,5 +662,7 @@ if left_out serato; then record SKIP guided.serato SERATO-01 "left out of this r
 # ---------------------------------------------------------------------------- optional: special setups
 
 device_special
+
+unplug_check
 
 finish
