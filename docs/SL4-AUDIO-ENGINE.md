@@ -91,7 +91,8 @@ accepts exactly those); the clock tracks the box's real count from capture eithe
 As the SL 2's, the early read included: every capture buffer is filled with `0xFF` (`CAP_MARK`) before it
 is queued, and a frame has arrived once the pad bytes of its first and last samples read 0. The SL 4
 writes every pad byte as 0, as the SL 2 does [measured: "Still open" item 1]. The ring is 131072 frames
-(1.36 s at 96 kHz).
+(1.36 s at 96 kHz). [early-read.html][early-read] shows the early read in an interactive diagram: GitHub shows the
+page as code, so download it and open it in a browser.
 
 **A stream's first capture transfer (1 ms) is discarded.** When capture starts (alternate setting 1),
 the box's FX2 sends two packets of its buffer's stale contents first (240 bytes each at 48 kHz, 480 at
@@ -1309,3 +1310,4 @@ was checked later, at 48 and 96 kHz. Left to check on a box:
      9 PASS, 1 FAIL, 7 SKIP (one glitch in the 30 s glitch test, 3.3 s in).
 
 [sl2-bugs]: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/blob/main/docs/SL2-AUDIO-ENGINE.md#bug-catalogue
+[early-read]: early-read.html
