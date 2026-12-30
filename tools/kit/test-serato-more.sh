@@ -23,10 +23,10 @@ more() {
 step() {
     ( eval "$(fn ask)"; eval "$(fn serato_check)"; eval "$(fn serato_more)"
       # shellcheck disable=SC2329  # stand-ins for the kit's own, called by the functions evaluated above
-      { act() { :; }; responded() { :; }; left_out() { return 1; }; now() { echo 0; }; sleep() { :; }; log_since() { :; }; record() { echo "RECORD $1 $2 $3 | $4"; }; }
+      { act() { :; }; responded() { :; }; left_out() { return 1; }; now() { echo 0; }; sleep() { :; }; log_since() { :; }; streaming() { :; }; record() { echo "RECORD $1 $2 $3 | $4"; }; }
       # shellcheck disable=SC2034   # read by the kit's functions evaluated above
       WAIT_S=5 DEV="SL 4" SERATO_DECKS_EN='' SERATO_DECKS_ES=''
-      serato_check < <(printf '%b' "$1") )
+      serato_check 0 < <(printf '%b' "$1") )
 }
 decks="Decks 3 and 4 at launch: int thru; SAMPLE RATE:"
 for loop in no yes; do
