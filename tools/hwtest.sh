@@ -218,47 +218,67 @@ dev_loop_tests() { :; }
 # phono preamp's gain raises what the input reads, if only its noise]: a silent stream (the panel's stream) runs through the step, which also keeps Deck 2 off thru so the preamp's level
 # never reaches the mixer. The flip is seen when the input's peak rises at least 15 dB over its level before the
 # prompt, then falls back within 6 dB of it. Since that is inferred, Return (in a terminal) ends the wait too: the
-# flip is then recorded as done by the person, with the levels seen.
+# flip is then recorded as done by the person, with the levels seen. The levels also say where the switch started, which
+# nothing else does: one that was on PHONO makes the peak fall at least 15 dB first, and the flip is asked for again, from
+# CD. One left on PHONO, the peak up and not back, is asked back to CD.
 dev_phys_tests() {
-    local flipout fpid enter seen=0 pressed=0 t0 lv_base lv_hi lv_last levels
+    local flipout fpid enter seen=0 pressed=0 from="" t0 lv_base lv_hi lv_last lv_now lv_fell levels
     if [ -n "${1:-}" ]; then
         left_undone "Deck 2's PHONO / CD switch" "$1"
     elif ! on_usb; then
         left_undone "Deck 2's PHONO / CD switch" "not asked: the box isn't attached (not plugged back in after the last step)"
     else
         flipout="${TMPDIR:-/tmp}/$SLUG-hwtest-flip.txt"
-        "$PANEL" stream $((WAIT_S + 10)) > "$flipout" 2>&1 &
+        "$PANEL" stream $((3 * WAIT_S + 20)) > "$flipout" 2>&1 &   # as long as every wait below
         fpid=$!
         sleep 3.5   # Deck 2's input before the flip: the stream's seconds 2 and 3
-        flip_levels() {   # "<before> <highest after> <last after> <up and back: 1 or 0>", in dBFS
-            awk '/^ *[0-9]+ s  inputs/ { n++; v = ""
+        # "<before> <highest after> <last after> <still, up or back> <fell first: 1 or 0>", in dBFS, -90 and below as -90.
+        # Once it has fallen, "before" is where it fell to: the input on CD.
+        flip_levels() {
+            awk 'BEGIN { now = "still" }
+                 /^ *[0-9]+ s  inputs/ { n++; v = ""
                     for (i = 5; i < NF; i += 2) if ($i == "2") v = $(i + 1)
                     if (v == "NaN" || v == "") next
-                    v = (v == "silent") ? -140 : v + 0
+                    v = (v == "silent" || v + 0 < -90) ? -90 : v + 0
                     if (n <= 3) { if (n > 1 && (base == "" || v > base)) base = v; next }
                     if (base == "") next
+                    if (now == "still" && !fell && v <= base - 15) { fell = 1; base = v; hi = "" }
                     if (hi == "" || v > hi) hi = v; last = v
-                    if (v >= base + 15) up = 1; else if (up && v <= base + 6) back = 1 }
-                END { printf "%s %s %s %d", (base == "" ? "?" : base), (hi == "" ? "?" : hi), (last == "" ? "?" : last), back }' "$flipout"
+                    if (now == "still" && v >= base + 15) now = "up"; else if (now == "up" && v <= base + 6) now = "back" }
+                END { printf "%s %s %s %s %d\n", (base == "" ? "?" : base), (hi == "" ? "?" : hi), (last == "" ? "?" : last), now, fell }' "$flipout"
         }
-        flip_seen() { [ "$(flip_levels | cut -d' ' -f4)" = 1 ]; }
+        flip_seen() { [ "$(flip_levels | cut -d' ' -f4)" = back ]; }
+        flip_ask() { listen; act phys.phonocd "Flip Deck 2's PHONO / CD switch to PHONO, then back to CD$([ $enter = 1 ] && echo ', or press Return when done')."; }
         # Return only from a terminal (stdin closed or a file would read as Return at once); anything typed
         # before the prompt is dropped first. With other boxes there is none here: validate-together has it, and
         # passes Return on (listen and returned, tools/together.sh).
         if [ -t 0 ]; then enter=1; while read -t 1 -r _; do :; done; else enter=0; fi
-        listen
-        act phys.phonocd "Flip Deck 2's PHONO / CD switch to PHONO, then back to CD$([ $enter = 1 ] && echo ', or press Return when done')."
-        seen=0; pressed=0; t0=$SECONDS
+        flip_ask
+        t0=$SECONDS
         while [ $((SECONDS - t0)) -lt "$WAIT_S" ]; do
-            flip_seen && { seen=1; break; }
-            if [ $enter = 1 ]; then read -t 1 -r _ && { pressed=1; break; }; else sleep 1; returned && { pressed=1; break; }; fi
+            read -r _ _ _ lv_now lv_fell <<< "$(flip_levels)"
+            [ "$lv_now" = back ] && break
+            if [ "$lv_fell" = 1 ] && [ -z "$from" ]; then
+                from="; it was on PHONO at first"
+                flip_ask; echo "    (found: the switch was on PHONO, and is on CD now)"
+                pressed=0; t0=$SECONDS
+            fi
+            [ $pressed = 1 ] && break
+            if [ $enter = 1 ]; then read -t 1 -r _ && pressed=1; else sleep 1; returned && pressed=1; fi
+            [ $pressed = 1 ] && sleep 1.5   # the last second's levels, looked at before the wait ends
         done
-        [ $pressed = 1 ] && sleep 1.5 && flip_seen && seen=1   # the last second's levels
+        if [ "$(flip_levels | cut -d' ' -f4)" = up ]; then
+            act phys.phonocd.back "Set Deck 2's PHONO / CD switch to CD."
+            wait_until "Deck 2's PHONO / CD switch on CD" flip_seen
+        fi
+        flip_seen && seen=1
         kill $fpid 2>/dev/null; wait $fpid 2>/dev/null
-        read -r lv_base lv_hi lv_last _ <<< "$(flip_levels)"
-        levels="$lv_base dBFS, up to $lv_hi, back to $lv_last"
+        read -r lv_base lv_hi lv_last lv_now _ <<< "$(flip_levels)"
+        levels="$lv_base dBFS, up to $lv_hi, back to $lv_last$from"
         if [ $seen = 1 ]; then
             record PASS "Deck 2's PHONO / CD switch" "seen in Deck 2's input: $levels"
+        elif [ "$lv_now" = up ]; then
+            left_undone "Deck 2's PHONO / CD switch" "seen on PHONO in Deck 2's input, but not back on CD within ${WAIT_S} s: $lv_base dBFS, up to $lv_hi, now $lv_last$from"
         elif [ $pressed = 1 ]; then
             record PASS "Deck 2's PHONO / CD switch" "done (Return), but not seen in Deck 2's input: $levels"
         else

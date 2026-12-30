@@ -43,8 +43,8 @@ ok() { if [ "$1" = 0 ]; then echo "PASS  $2"; else echo "FAIL  $2${3:+: $3}"; fi
 # The SL 4's status tool, as the stand-ins give it: four decks with thru, each one line with its mode, the USB port the
 # Mac is on and the other port's. The box sets its rate (the SAMPLE RATE switch); its PHONO / CD switches aren't reported.
 # State: mode<n>, n 1 to 4; phono1 while Deck 1's switch is on PHONO, from the start with STANDIN_PHONO1=1; phonocd while
-# Deck 2's is.
-std_init() { local n; for n in 1 2 3 4; do echo 'ANALOG THRU' > "$S/mode$n"; done; [ "${STANDIN_PHONO1:-}" != 1 ] || touch "$S/phono1"; }
+# Deck 2's is, from the start with STANDIN_PHONO2=start; with STANDIN_PHONO2=left the person leaves it there.
+std_init() { local n; for n in 1 2 3 4; do echo 'ANALOG THRU' > "$S/mode$n"; done; [ "${STANDIN_PHONO1:-}" != 1 ] || touch "$S/phono1"; [ "${STANDIN_PHONO2:-}" != start ] || touch "$S/phonocd"; }
 # std_gone: the status tool's status with the box gone.
 std_gone() { echo '  USB Connected : NO'; }
 # std_status: the status tool's status, connected (std_head and std_tail are the fields every driver's has).
@@ -85,7 +85,8 @@ std_panel() {
 # doesn't know. Deck 2's PHONO / CD switch to PHONO and back, held long enough for at least one of the stream's lines.
 std_step() {
     case $1 in
-        phys.phonocd) touch "$S/phonocd"; sleep 1.5; rm -f "$S/phonocd" ;;
+        phys.phonocd) touch "$S/phonocd"; [ "${STANDIN_PHONO2:-}" = left ] || { sleep 1.5; rm -f "$S/phonocd"; } ;;
+        phys.phonocd.back) rm -f "$S/phonocd" ;;
         setup.fix) rm -f "$S/phono1" ;;
         *) return 1 ;;
     esac
@@ -105,10 +106,20 @@ std_tools() {
 }
 # The SL 4's own cases: Deck 1's PHONO / CD switch on PHONO at the start, which the box doesn't report: seen in the loop's
 # gain, and asked for before the loopback tests.
-std_cases() { case_ phono; }
+std_cases() { case_ phono; case_ phono2; }
 c_phono() {
     STANDIN_PHONO1=1 hw phono --loopback --no-physical; ends 0; none FAIL; prompts setup.fix 1
     says "Set Deck 1's PHONO / CD switch to CD."; says "(found: L is louder than it should be (gain 8.0 dB, not -3 to 3 dB))"
+}
+# phono2: Deck 2's switch, seen only in its input: on PHONO at the start, asked for again from CD; left on PHONO, asked back;
+# never put back, or never flipped, a SKIP.
+c_phono2() {
+    local t="Deck 2's PHONO / CD switch"
+    hw phono2 --only-switches; ends 0; is "$t" PASS; says "seen in Deck 2's input: -90 dBFS, up to -20, back to -90"; prompts phys.phonocd 1; prompts phys.phonocd.back 0
+    STANDIN_PHONO2=start hw phono2-start --only-switches; ends 0; is "$t" PASS; says "back to -90; it was on PHONO at first"; prompts phys.phonocd 2; prompts phys.phonocd.back 0
+    STANDIN_PHONO2=left hw phono2-left --only-switches; ends 0; is "$t" PASS; prompts phys.phonocd 1; prompts phys.phonocd.back 1
+    STANDIN_PHONO2=left STANDIN_SKIP=phys.phonocd.back hw phono2-stays --only-switches; ends 0; is "$t" SKIP "but not back on CD"
+    STANDIN_SKIP=phys.phonocd hw phono2-never --only-switches; ends 0; is "$t" SKIP "Not flipped, or the flip doesn't show there"; prompts phys.phonocd.back 0
 }
 # ==================================================================================================== device block
 

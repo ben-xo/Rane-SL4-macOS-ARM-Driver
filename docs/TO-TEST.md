@@ -18,6 +18,9 @@ tested").
   between the two, and a changeover (`docs/SL4-AUDIO-ENGINE.md`, "Still open" item 2; bug catalogue entry 19).
 - The power supply plugged in and unplugged while audio plays over USB: no break in the audio
   (`docs/SL4-COMMANDS.md`, "Note `0x60`, PHONO/CD, other notes").
+- `make hwtest ARGS="--loopback"` with a PHONO / CD switch on PHONO at the start, which it can tell only from the levels:
+  Deck 1's is asked for before the loopback tests, and Deck 2's step asks again (`tools/hwtest.sh`, `LOOP_GAIN_RANGE` and
+  `dev_phys_tests()`).
 - The SL 4 beside another Rane box on the same USB bus: no one-sample slip with the reserve packets (bug catalogue
   entry 17).
 
