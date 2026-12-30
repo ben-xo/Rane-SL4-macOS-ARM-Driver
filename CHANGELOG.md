@@ -48,6 +48,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - As it starts, the driver logs each SL 4 it can see on USB, with its product ID and bcdDevice, or that it sees none, as the Sixty-series driver does: a diagnostic then tells a driver that can't see the box from one that saw it and failed to open it.
 
 ### Fixed
+- The test kit and the diagnostic say so when the driver is installed but macOS isn't running it (the kit's `auto.host` is a FAIL); they, and the hardware tests' check that the driver survived, could take coreaudiod for the driver's process and find nothing wrong.
 - A USB call refused while the driver opens the SL 4 now ends that try, with a line in the log, and the next try starts from scratch: the driver had carried on, and could take a box for connected that would never answer. Found by DJTTN (bug catalogue entry 68).
 - When a stream can't start because the playback or the capture interface's streaming setting is refused, the driver's log says which one and why; it said only "Failed to open Isoch pipes". Found by DJTTN (bug catalogue entry 69).
 - SL4Api waits for an SL 4 the driver hasn't opened once per arrival, not 2 s on every call.

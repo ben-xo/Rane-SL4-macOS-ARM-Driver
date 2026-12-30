@@ -91,7 +91,6 @@ built from this table.
 |---|---|---|---|---|---|
 | SYS-01 | Does the driver work on every Mac and macOS version (12 and later), USB port and hub? | Yes [inferred]. On an M5 Mac (Mac17,2), macOS 26.7.1, USB A through one hub, driver and kit 1.5.0, two kit runs, 2026-12-25: 11 done, 0 failed, 1 skipped, stopped early; then 13 done, 0 failed, 3 skipped [measured: issue #28]. The first logged four capture gaps of 1 ms, and 39 s after its last stream the SL 4 disconnected, why isn't known; the owner reseated the USB connector before the second, which logged neither | `docs/SL4-AUDIO-ENGINE.md`, "Results", "on its USB port B" | auto: every kit run records the Mac, macOS, the link and hub depth with its results | `auto.mac`, `guided.tone`; every record has the configuration |
 | SYS-02 | Does the driver work on an Intel Mac? | Yes on one Intel Mac [measured: a 2010 MacBook Air, MacBookAir3,2, macOS 12.7.6, USB B, connected directly, driver and kit 1.5.0, 2026-12-17: the kit's steps 12 done, 0 failed, 4 skipped, Serato DJ Pro 2.5.5's among the done]. hwtest had FAILs there: 29 PASS, 3 FAIL, 10 SKIP for the whole run, and one FAIL at each rate in the final build's audio section (`docs/SL4-AUDIO-ENGINE.md`, "Still open", "An Intel Mac", has them). On others [inferred: every binary has an Intel slice, built for macOS 12, the control panel app included] | `docs/SL4-AUDIO-ENGINE.md`, "Still open", "An Intel Mac"; `README.md`, "Why does this exist?" | special (Intel Mac): the kit's whole run | the whole run; `auto.mac` records the processor |
-| SYS-04 | Does each macOS load the driver in a host process of its own ("Core Audio Driver (SL4Device.driver)")? | Yes on macOS 27 [measured] and macOS 26.7.1 [measured: issue #28]; older macOS [unknown] | `tools/latency/driver-host.sh`, its header comment, "a host process of its own" | auto: whether that process exists, with the macOS version | `auto.host` |
 | SYS-06 | Do the latency tools stop, saying so, when the SL 4 goes away or its rate changes? | Yes [inferred: not seen on an SL 4] | `tools/latency/README.md`, "Tools", "stop, saying so (exit status 3)"; `tools/latency/run.h`, `stop_if_device_changes()` | none: those tools are in the source, not the package; a maintainer's run | — |
 | SYS-07 | Is a playback transaction list fatal only when 192 bytes or more lie before a page boundary? | [inferred: every build checked]; moot, as no list crosses a page now | `docs/SL4-AUDIO-ENGINE.md`, entry 11, "a list is fatal when 192 bytes or more" | none | — |
 
@@ -112,6 +111,10 @@ Kept for their IDs and where the answer is recorded:
 - SYS-05: the installer follows the Mac's language: on an SL 4 tester's Mac [measured: its tester's answer in
   `kit-20261208-192330`], Spanish on a Spanish macOS 26.5.2 [reported: SL 3 #35], and English on an English macOS 27.0.1
   [measured: an SL 3 kit run, 2026-12-09]. How it picks is in `docs/LOCALISATION.md`, "How Installer picks".
+- SYS-04 (does each macOS load the driver in a host process of its own?): yes. An AudioServerPlugIn "operates in its own
+  process separate from the system daemon" [read: Apple's `AudioServerPlugIn.h`], seen as "Core Audio Driver (<bundle>)"
+  on macOS 12.7.6, 26.7.1 and 27 [measured]. With no such process, the driver isn't loaded
+  (`tools/latency/driver-host.sh`).
 
 ## Counts
 
@@ -124,8 +127,8 @@ Kept for their IDs and where the answer is recorded:
 | PORT | 4 | 0 | 0 | 4 | 0 | 0 |
 | FW | 8 | 1 | 0 | 4 | 1 | 2 |
 | SERATO | 1 | 0 | 1 | 0 | 0 | 0 |
-| SYS | 5 | 2 | 0 | 1 | 0 | 2 |
-| **All** | **29** | **7** | **3** | **10** | **1** | **8** |
+| SYS | 4 | 1 | 0 | 1 | 0 | 2 |
+| **All** | **28** | **6** | **3** | **10** | **1** | **8** |
 
 A row is counted by the first way its answer column gives. USB-03 also has an optional special step, not in
 the kit.

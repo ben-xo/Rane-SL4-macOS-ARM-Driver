@@ -41,7 +41,7 @@ PANEL=$PANEL_INSTALLED
 NEEDS=1.4.2                                  # the driver and panel with `stream`, and the log line for BOX-02
 WAIT_S=${SL4KIT_WAIT_S:-300}
 # The questions the shared steps answer (docs/OPEN-QUESTIONS.md).
-Q_MAC=SYS-01; Q_HOST=SYS-04; Q_USB="USB-03 USB-04"; Q_CONN=USB-05; Q_STREAM=FMT-01; Q_TONE="USB-02 SYS-01"
+Q_MAC=SYS-01; Q_USB="USB-03 USB-04"; Q_CONN=USB-05; Q_STREAM=FMT-01; Q_TONE="USB-02 SYS-01"
 Q_PAD=FMT-01                                 # the capture pad byte's question; empty if the box's samples have none
 NOT_ASKED="PORT-01 to PORT-04 (two computers), FW-02 to FW-06 (firmware updates)"
 CONNECT_EN="Connect the SL 4 to this Mac by USB."
@@ -508,10 +508,9 @@ record DONE auto.driver - "driver $DRV_VER, panel $PANEL_VER, kit $KIT_VERSION"
 NEW=0
 ver_ge "$DRV_VER" "$NEEDS" && ver_ge "$PANEL_VER" "$NEEDS" && NEW=1
 
-if pgrep -f "^Core Audio Driver \\($HOST_BUNDLE\\)\$" >/dev/null 2>&1; then h="its own host process"
-elif pgrep -f '^Core Audio Driver \(' >/dev/null 2>&1; then h="no host process of its own (other drivers have one)"
-else h="no driver host processes at all"; fi
-record DONE auto.host "$Q_HOST" "coreaudiod runs the driver in $h"
+# The process macOS runs the driver in, "Core Audio Driver (<bundle>)": with none, the driver isn't loaded.
+if pgrep -f "^Core Audio Driver \\($HOST_BUNDLE\\)\$" >/dev/null 2>&1; then record DONE auto.host - "the driver is loaded, in its own process"
+else record FAIL auto.host - "the driver is installed, but macOS isn't running it: no \"Core Audio Driver ($DRIVER_BUNDLE)\" process"; fi
 
 if ! on_usb; then
     echo ""
