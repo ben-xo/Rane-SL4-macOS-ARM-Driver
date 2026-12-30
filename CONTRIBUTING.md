@@ -188,7 +188,7 @@ make hwtest ARGS="--loopback"
 
 The automatic tests come first, at the box's rate. The steps at the box come last: the SAMPLE RATE switch to <!-- per-device: the steps at the box -->
 the other rate, sleeping the Mac, unplugging and replugging, and Deck 2's PHONO / CD switch. The rate-dependent <!-- per-device: the steps at the box -->
-tests then run again at the new rate, with nobody needed, and the run ends at it. The first step waits up to <!-- per-device: the steps at the box -->
+tests then run again at the new rate, with nobody needed unless the switch or the loopback has moved, and the run ends at it. The first step waits up to <!-- per-device: the steps at the box -->
 900 s for you to reach the box; a step nobody does is SKIP, not FAIL. `ARGS="--loopback --no-physical"` leaves <!-- per-device: the steps at the box -->
 the steps at the box out. A release build skips the tests that need the debug build. <!-- per-device: the steps at the box -->
 `tools/latency/README.md` has the details and the expected results.

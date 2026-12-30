@@ -86,7 +86,8 @@ fewest physical steps:
    waits up to `HWTEST_WAIT` (default 300 s) until it sees the change, so nothing needs typing. A step
    nobody does is reported as SKIP with the reason, not as a failure; the unplug and replug are seen in
    the USB registry, so only what the driver does with them can fail. With `--loopback`, the rate-dependent
-   tests then run again at the rate set there, with nobody needed, and the run ends at that rate.
+   tests then run again at the rate set there, with nobody needed unless the switch or the loopback has
+   moved, and the run ends at that rate.
    `ARGS="--no-physical"` leaves out the steps at the box, and `--only-<section>` or `--no-<section>` any part of
    the run (`docs/TEST-DESIGN.md`, "Sections").
    Each instruction is two lines: the instruction first, `>>> <text>`, then
