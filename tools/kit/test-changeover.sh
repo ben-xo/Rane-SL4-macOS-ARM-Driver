@@ -1,6 +1,7 @@
 #!/bin/bash
 # test-changeover.sh: the SL 4 kit's optional DJ changeover (changeover_step, in its device block), on its own code with typed
-# answers: the prompts in order, x skipping the rest, a "no" to the menu question, the records, and the log kept and stopped.
+# answers: the prompts in order, x skipping the rest, a "no" to the menu question, the records, and the log kept and stopped,
+# also when the window is closed at a question.
 # Then the unplugs that it and the move to USB A ask for, which the kit counts (UNPLUGS_ASKED, unplug_check).
 # No box, no Serato, no log stream: a stand-in takes /usr/bin/log's place. Run by make kittest. Exit: 0 PASS, 1 not.
 # `[ ... ]; ok $?` passes a test's status to ok() on purpose (SC2319).
@@ -12,8 +13,9 @@ ok() { if [ "$1" = 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; fails=$((fai
 T=$(mktemp -d "${TMPDIR:-/tmp}/sl4-changeover-test.XXXXXX") || exit 1
 trap 'rm -rf "$T"' EXIT
 # The stand-in stops on SIGINT, as log stream does: a background job starts with it ignored, which only a program can undo.
+# It ignores a closed window (HUP), so that only the kit stops it.
 # shellcheck disable=SC2016  # the stand-in's perl, written out as it is, not expanded here
-printf '#!/bin/bash\nexec perl -e '"'"'$| = 1; $SIG{INT} = sub { exit 0 }; print "stand-in log @ARGV\\n"; sleep 30'"'"' -- "$@"\n' > "$T/log"; chmod +x "$T/log"
+printf '#!/bin/bash\nexec perl -e '"'"'$| = 1; $SIG{INT} = sub { exit 0 }; $SIG{HUP} = "IGNORE"; print "stand-in log @ARGV\\npid $$\\n"; sleep 30'"'"' -- "$@"\n' > "$T/log"; chmod +x "$T/log"
 fn() { sed -n "/^$1() {/,/^}/p" "$KIT"; }
 # run <port> <answers, one a line>: the step's prompts and records, and whether the stand-in log was left running.
 run() {
@@ -61,6 +63,29 @@ ok $? "not ready: nothing more is asked"
 out=$(run "" y y y y y y y "")
 echo "$out" | grep -q "Connect the second Mac to the SL 4's other USB socket." && echo "$out" | grep -q 'to the USB socket it was on\.$'
 ok $? "the port not known: the sockets are named for what they are"
+# The window closed while the step waits for an answer: the step in a terminal of its own (script), which is then killed, with
+# the kit's own traps, stopped() and finish() as far as its stop_bg.
+# shellcheck disable=SC2016  # the step's own lines, written out as they are, not expanded here
+{
+    echo 'responded() { :; }; left_out() { return 1; }; msg() { echo "$1"; }; record() { echo "$1 $2 | $4" >> "$OUT/closed.txt"; }'
+    for f in ask act co_ask co_said changeover_step stop_bg stopped; do fn $f; done
+    sed -n '/^finish() {/,/^    stop_bg$/p' "$KIT"; echo '    echo finished >> "$OUT/closed.txt"; exit 0'; echo '}'
+    grep -E "^trap '.*stopped " "$KIT"
+    printf 'OUT=%q; CO_LOG=%q\n' "$T" "$T/log"
+    echo "UI_LANG=en WAIT_S=60 PROMPTED=0 UNPLUGS_ASKED=0 BG='' CFG_PORT=B DEV='SL 4'; changeover_step"
+} > "$T/step.sh"
+rm -f "$T/changeover-log.txt"
+# "y" for ready, and the first question then waits. Not a pipe: wait would wait for its sleep too.
+script -q -F "$T/screen" /bin/bash "$T/step.sh" < <(sleep 1; echo y; exec sleep 25 2> /dev/null) > /dev/null 2>&1 &
+term=$!
+for _ in $(seq 40); do grep -q 'special\.changeover\.playing)' "$T/screen" 2>/dev/null && grep -q '^pid' "$T/changeover-log.txt" 2>/dev/null && break; sleep 0.5; done
+logpid=$(sed -n 's/^pid //p' "$T/changeover-log.txt" 2>/dev/null)
+[ -n "$logpid" ] && kill -0 "$logpid" 2>/dev/null; ok $? "the window closed: at the first question, the log was running"
+kill -KILL "$term"; wait "$term" 2>/dev/null
+for _ in $(seq 20); do grep -q '^finished' "$T/closed.txt" 2>/dev/null && break; sleep 0.5; done
+grep -q "^SKIP kit.stopped | the window was closed before the run's end" "$T/closed.txt" 2>/dev/null && grep -q '^finished' "$T/closed.txt"
+ok $? "the window closed: the kit ends as it does for Control-C"
+[ -n "$logpid" ] && ! kill -0 "$logpid" 2>/dev/null; ok $? "  and the log is stopped"
 unplugs() { sed -n 's/^UNPLUGS //p'; }
 [ "$(run B y y y y y y y "" | unplugs)" = 1 ] && [ "$(run B y y y y y y "" "" | unplugs)" = 1 ]
 ok $? "this Mac's cable unplugged for the handover: one unplug asked for, whatever the answer"
