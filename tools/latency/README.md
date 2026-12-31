@@ -123,6 +123,8 @@ stops only if the device goes away. `run.h` has this, the same in all four drive
 rate change"]. The stops are built but [inferred]: they haven't been seen on an SL 4.
 <!-- } -->
 
+A stream that doesn't start is said, with CoreAudio's error, and is exit status 1: `run.h`'s `start_stream`.
+
 They also report as they go: their output is line-buffered, so a pipe gets each line as it's printed;
 `sinetest`, `rtlat`, `chrec` and `chtone` say how far they've got on stderr every 10 s in a terminal; and
 Ctrl-C (or SIGTERM) ends a run early, with the results so far marked "cut short" rather than nothing. A
