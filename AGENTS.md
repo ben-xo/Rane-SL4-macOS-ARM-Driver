@@ -37,6 +37,7 @@ Rane-SL3-Macos-ARM-Driver), whose `docs/SL2-AUDIO-ENGINE.md` holds the engine's 
 | `tools/kit/` | The community test kit and diagnostic, in the download for SL 4 owners (`docs/COMMUNITY-TESTING.md`, built from `docs/OPEN-QUESTIONS.md`) |
 | `tools/device.sh` | The device's facts, one name each (its log subsystem, tools, package), for the scripts that source it |
 | `tools/facts.sh` | The facts the model table (`plugin/SL4Models.h`) holds, for the same scripts: the device's name, USB IDs, rates, channels, decks and switches. `make facts` writes it from the table; `make factstest` checks it is up to date |
+| `tools/mic.sh` | macOS's permission for the microphone, which it takes the box's inputs for: read, and asked for before a run's first stream, for hwtest, validate and the test kit |
 | `tools/sl4apitest.c` | SL4Api checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/install-sl4.sh` | Installs a local build over an installed package and restarts what goes stale |
 | `tools/shared.txt` | The files other Rane drivers use too. Change one like any other file and leave this list alone (`CONTRIBUTING.md`, section 10) |

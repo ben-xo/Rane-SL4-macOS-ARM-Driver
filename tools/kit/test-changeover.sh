@@ -12,17 +12,19 @@ fails=0
 ok() { if [ "$1" = 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; fails=$((fails + 1)); fi; }
 T=$(mktemp -d "${TMPDIR:-/tmp}/sl4-changeover-test.XXXXXX") || exit 1
 trap 'rm -rf "$T"' EXIT
-# The stand-in stops on SIGINT, as log stream does: a background job starts with it ignored, which only a program can undo.
-# It ignores a closed window (HUP), so that only the kit stops it.
+# The stand-in stops on SIGTERM, as log stream does. It ignores a closed window (HUP), so that only the kit stops it.
 # shellcheck disable=SC2016  # the stand-in's perl, written out as it is, not expanded here
-printf '#!/bin/bash\nexec perl -e '"'"'$| = 1; $SIG{INT} = sub { exit 0 }; $SIG{HUP} = "IGNORE"; print "stand-in log @ARGV\\npid $$\\n"; sleep 30'"'"' -- "$@"\n' > "$T/log"; chmod +x "$T/log"
+printf '#!/bin/bash\nexec perl -e '"'"'$| = 1; $SIG{HUP} = "IGNORE"; print "stand-in log @ARGV\\npid $$\\n"; sleep 30'"'"' -- "$@"\n' > "$T/log"; chmod +x "$T/log"
 fn() { sed -n "/^$1() {/,/^}/p" "$KIT"; }
 # run <port> <answers, one a line>: the step's prompts and records, and whether the stand-in log was left running.
 run() {
     ( eval "$(fn ask)"; eval "$(fn act)"; eval "$(fn co_ask)"; eval "$(fn co_said)"; eval "$(fn changeover_step)"; eval "$(fn stop_bg)"
       eval "$(fn wait_until)"
       # shellcheck disable=SC2329  # stand-ins for the kit's own, called by the functions evaluated above
-      { responded() { :; }; left_out() { return 1; }; record() { echo "RECORD $1 $2 $3 | $4"; }; sleep() { :; }; }
+      { responded() { :; }; left_out() { return 1; }; record() { echo "RECORD $1 $2 $3 | $4"; }; }
+      # The kit sleeps before it stops the log: here, until the stand-in has started, as the answers take no time.
+      # shellcheck disable=SC2329  # a stand-in for the kit's own, called by the functions evaluated above
+      sleep() { for _ in $(seq 100); do [ ! -s "$T/changeover-log.txt" ] || break; command sleep 0.1; done; }
       # shellcheck disable=SC2329  # a stand-in for the kit's own, called by the functions evaluated above
       on_usb() { [ "${BACK:-y}" = y ]; }   # whether this Mac is back on the box
       # shellcheck disable=SC2034   # read by the kit's functions evaluated above
