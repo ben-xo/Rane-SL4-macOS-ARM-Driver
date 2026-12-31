@@ -16,6 +16,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - If the SL 4 was disconnected during the test kit when no step asked for it, the kit asks once, at the end, whether you unplugged it.
 
 ### Changed
+- `sl4panel stream` gives CoreAudio's error when a stream can't start.
 - The hardware tests ask for the loopback cable, or a switch in the wrong position, before each group of loopback tests and wait until it's right, instead of failing the tests: `make hwtest ARGS="--loopback"`, and `make validate` before the round trip.
 - The hardware tests read the SL 4's sample rate before they ask for the SAMPLE RATE switch, so that step can't pass with nobody at the box, and ask for it again if it was moved before the tests at the other rate, instead of skipping them.
 - The hardware tests' step for Deck 2's PHONO / CD switch asks again if the switch was on PHONO to start with, and asks for it back on CD if it's left on PHONO.
