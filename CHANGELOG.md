@@ -51,6 +51,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - As it starts, the driver logs each SL 4 it can see on USB, with its product ID and bcdDevice, or that it sees none, as the Sixty-series driver does: a diagnostic then tells a driver that can't see the box from one that saw it and failed to open it.
 
 ### Fixed
+- The glitch test (`make hwtest`, `make validate`) fails when its tone doesn't come back at all; it passed on silence.
 - The test kit counts a step as answered only if the driver had the SL 4 and something played through it: Serato with no stream on the SL 4 is a FAIL, and what a stream that didn't run would have shown is a SKIP.
 - The test kit still writes its zip, and stops what it was playing, when its window is closed before the end; it ended with nothing.
 - The test kit and the diagnostic say so when the driver is installed but macOS isn't running it (the kit's `auto.host` is a FAIL); they, and the hardware tests' check that the driver survived, could take coreaudiod for the driver's process and find nothing wrong.
