@@ -96,6 +96,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - The test kit's SAMPLE RATE step in Serato DJ Pro 2.5.5 records "no answer" when nobody says whether a track is playing; it recorded "no track playing". Found and fixed by DJTTN.
 - The test kit's DJ changeover records "no answer" when nobody says whether the first track is heard; it recorded that the track didn't play.
 - The SL 4 Control Panel's level meters are green up to -12 dB, yellow up to -3 dB and red above, each part in its own colour, as in 1.4.2; in 1.5.0 the whole bar took the colour of its level.
+- On a Mac with a USB 2 controller, a stream's start no longer counts as late input: every start of an app's audio could add one, and the SL 4 Control Panel then advised a longer input safety offset, which doesn't help (bug catalogue entry 71).
 
 ## [1.5.0] — 2026-12-18
 
