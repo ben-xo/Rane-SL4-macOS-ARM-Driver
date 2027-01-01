@@ -105,13 +105,13 @@ latency is unchanged. Throughout a stream, a packet that isn't whole frames with
 Rane's kext keeps to (5–7 or 11–13 frames); the early reader leaves such a packet to the completion. Entry
 9 below.
 
-**On a USB 2 (EHCI) controller the driver chooses a 6 ms input safety offset by itself, with the early read off**
-(`g_late_input`), as the SL 2's does. Only older Macs have one; every other Mac keeps 1.5 ms. It is decided when the box is
+**On a USB 2 (EHCI) controller the driver chooses a 6 ms input safety offset by itself, and reads only finished packets
+early** (`g_late_input`), as the SL 2's does. Only older Macs have one; every other Mac keeps 1.5 ms. It is decided when the box is
 opened, before the device is listed, so no app sees it change; a setting somebody chose comes first. The 6 ms was measured
 with the SL 2, on a 2010 MacBook Air with macOS 12.7.6 (`docs/SL2-AUDIO-ENGINE.md` there) [measured with the SL 2].
 
 What load 6 ms takes [measured with the SL 2 on the same Air: the debug build, a 128-frame buffer, a glitch test on a loop
-while each load ran, 20 s per load at 6 to 12 ms and 120 s at 6 ms, 2026-12-18]: idle, one or both cores busy, and `log show`
+while each load ran, 20 s per load at 6 to 12 ms and 120 s at 6 ms, with the early read off, 2026-12-18]: idle, one or both cores busy, and `log show`
 run over and over gave no input glitch. A load saturating memory bandwidth (both cores, 3.3 to 3.5 GB/s) gave about 2 brief
 glitches a minute, now and then with a stall of 57 to 131 ms. 8, 10 and 12 ms did no better: the glitches come from rare long
 stalls in completion delivery, which no offset a DJ would accept covers, so 6 ms stays. Serato in REL hears such a glitch as a
@@ -120,6 +120,17 @@ background work on an older Mac can cause brief input dropouts; close other apps
 Serato itself, under these loads, and any other kind of load (disk, other USB traffic, graphics), so the user docs give no
 examples of one. The SL 4's own few runs on the same Mac, at 6 ms and with 8 ms set by hand, are in "Still open", item 4,
 and entry 29: other tests than these.
+
+Which packets are finished there (entry 72):
+
+- The marks can't give a packet's length. A packet is written in whole 64-byte blocks, and the rest of its last block holds
+  audio of earlier packets, where it could be traced [measured with the SL 2 on the same Air; inferred for the SL 4]. The SL 4's
+  packets are 200, 240 or 280 bytes at 48 kHz and 440, 480 or 520 at 96 kHz, so none ends on a block's edge.
+- So ReadInput takes a packet only once the kernel has finished it, with the kernel's count (`cap_frames_ready`). Each of its
+  samples, 130 in the largest, must have replaced its mark too. With the SL 2 a packet was finished up to about 0.8 ms after
+  its microframe ends, stalls of 20 and 60 ms made no gap, and the least margin at 6 ms was 5.0 ms [measured with the SL 2].
+- Each stream is judged there too, by the frames placed differently alone: over 5% of transfers, and the early read is off
+  until the box is connected again, which the log says. The offset allows for that.
 
 **Input that goes wrong is counted by its cause.** The HAL gets silence for all of it, but the cure differs:
 
@@ -142,8 +153,6 @@ and entry 29: other tests than these.
 - A packet that came whole but isn't live audio counts as none of the three. The empty packet at a SAMPLE RATE flip
   mid-stream (`docs/SL4-COMMANDS.md`, "Sample rates and how they are set") is taken to be one [inferred: its status wasn't
   noted].
-- Where nothing is read early (USB 2), a stall longer than the capture queue counts as both late and missed, as both
-  happened.
 - Late input counts from when the device was set up (the box connected, or the input safety offset changed), and the
   others from when the box connected. The status (`sl4s`) carries the three counts, and the SL 4 Control Panel warns about
   each.
@@ -1271,6 +1280,27 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
     - Test: `make faulttest`, "late input: a stream whose playback hasn't started yet": a short read before playback has
       started, and one just after, count nothing (both fail on the code before); one after capture has caught up counts. On a
       box: hwtest's "early capture read working" on a Mac with a USB 2 controller.
+72. **On a USB 2 controller, input had a gap when the capture completions were handled late.**
+    - Symptom: seen with the SL 2 (its entry 142) on the 2010 MacBook Air (EHCI, macOS 12.7.6): 12 of 13 runs of 30 s with
+      the Control Panel open had 3 to 16 gaps, and none of 8 with it closed had any [measured with the SL 2, 2027-01-01]. Input
+      Late went up with them, and each new count had the panel draw its window again, which made the next gap. This driver
+      waited for the completions in the same way.
+    - Cause: ReadInput waited for the completion handler there, and with the SL 2 the handler was started up to about 30 ms
+      late while the panel drew its window. The USB side was on time: in all 488 late reads traced, the kernel had already
+      finished every packet wanted. The early read was off there because the marks gave wrong lengths: the rest of a packet's
+      last 64-byte block is written with it.
+    - Fix: the SL 2's. On such a controller ReadInput reads the packets the kernel has finished, by the kernel's count
+      (`cap_frames_ready`). A packet with no count yet, an error, or a sample that still has its mark is left to the
+      completion. The 6 ms offset and the latency are as they were. If over 5% of the transfers read early turn out different
+      at their completion, in a stream's first second or so, the driver logs it and reads nothing early until the box is
+      connected again (`g_er_off`).
+    - On every controller: a request's packets start with the status `kIOReturnInvalid`, which Apple's header says the kernel
+      sets anyway, so a count seen before its status is left to the completion; and a packet whose count isn't whole frames is
+      too, as the completion fills it with silence.
+    - Test: `make faulttest`, "on a USB 2 controller, the packets the kernel has finished are read before their completion, by
+      its count", at 48 and 96 kHz (it fails on the code before), and the checks after it, and "the early read judged there".
+      On a box: hwtest's "early capture read" *(debug)* on a Mac with a USB 2 controller, and `sinetest` with the Control Panel
+      open.
 
 ## Testing
 

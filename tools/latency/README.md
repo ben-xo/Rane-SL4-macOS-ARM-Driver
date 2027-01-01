@@ -191,7 +191,7 @@ Aux), with the debug build:
   - `sl4dbg stall 300` during a `sinetest`: one gap, shorter than the stall (the one-millisecond capture transfers
     already queued keep receiving audio, so only the rest is lost: 256 of them, about 50 ms lost for a 300 ms stall),
     the driver logs "Capture: N ms not captured", and the stream carries on.
-  - `sl4dbg stall 150`: no gap (on USB 2, with no early read, the input reaches the HAL late, as silence).
+  - `sl4dbg stall 150`: no gap.
     `sl4dbg stall 20`: no gap (the early capture read covers it).
   - `sl4dbg errpkts 20`: a gap of about 3 ms, sent − captured within ±2 of the reserve.
 <!-- } -->

@@ -97,6 +97,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - The test kit's DJ changeover records "no answer" when nobody says whether the first track is heard; it recorded that the track didn't play.
 - The SL 4 Control Panel's level meters are green up to -12 dB, yellow up to -3 dB and red above, each part in its own colour, as in 1.4.2; in 1.5.0 the whole bar took the colour of its level.
 - On a Mac with a USB 2 controller, a stream's start no longer counts as late input: every start of an app's audio could add one, and the SL 4 Control Panel then advised a longer input safety offset, which doesn't help (bug catalogue entry 71).
+- On a Mac with a USB 2 controller, the SL 4's input is read as soon as macOS has each packet, not when it tells the driver, so a delay in telling it no longer makes a gap: with an SL 2 on a 2010 MacBook Air there was one about every 5.5 s while the Control Panel was open (bug catalogue entry 72).
 
 ## [1.5.0] — 2026-12-18
 

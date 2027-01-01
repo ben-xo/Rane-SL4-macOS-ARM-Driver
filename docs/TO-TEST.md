@@ -50,6 +50,8 @@ tested").
 - On a Mac with a USB 2 controller: hwtest's restarts with no "Capture enqueue refused" line; `sl4dbg stall 150` during a
   stream, no playback restart; and `sl4panel status` right after a connect, and after `sl4panel safety 1.5` (bug
   catalogue entries 33, 34, 36 and 39).
+- On a Mac with a USB 2 controller, at 48 and 96 kHz: hwtest's "early capture read" with a debug build, and `sinetest` with
+  the SL 4 Control Panel open (bug catalogue entry 72).
 - Connecting with nothing streaming: the decks go on thru as before, now after the version read (bug catalogue entry 51).
 - The SAMPLE RATE switch moved to the other rate and back within a second, with Serato DJ Pro 2.5.5 streaming: the device ends at the box's rate (bug catalogue entry 53).
 - After an install, the driver's log has its "USB at start" line naming the SL 4 (1cc5:000f) and its bcdDevice.
