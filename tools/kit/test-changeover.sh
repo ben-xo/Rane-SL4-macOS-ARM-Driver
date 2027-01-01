@@ -16,6 +16,9 @@ trap 'rm -rf "$T"' EXIT
 # shellcheck disable=SC2016  # the stand-in's perl, written out as it is, not expanded here
 printf '#!/bin/bash\nexec perl -e '"'"'$| = 1; $SIG{HUP} = "IGNORE"; print "stand-in log @ARGV\\npid $$\\n"; sleep 30'"'"' -- "$@"\n' > "$T/log"; chmod +x "$T/log"
 fn() { sed -n "/^$1() {/,/^}/p" "$KIT"; }
+# The kit wraps its prompts at 80 columns, which kittest.sh checks. Here each stays on one line, for the patterns below.
+# shellcheck disable=SC2329  # called by the kit's functions, evaluated below
+wrap80() { cat; }
 # run <port> <answers, one a line>: the step's prompts and records, and whether the stand-in log was left running.
 run() {
     ( eval "$(fn ask)"; eval "$(fn act)"; eval "$(fn co_ask)"; eval "$(fn co_said)"; eval "$(fn changeover_step)"; eval "$(fn stop_bg)"
@@ -69,7 +72,7 @@ ok $? "the port not known: the sockets are named for what they are"
 # the kit's own traps, stopped() and finish() as far as its stop_bg.
 # shellcheck disable=SC2016  # the step's own lines, written out as they are, not expanded here
 {
-    echo 'responded() { :; }; left_out() { return 1; }; msg() { echo "$1"; }; record() { echo "$1 $2 | $4" >> "$OUT/closed.txt"; }'
+    echo 'responded() { :; }; left_out() { return 1; }; msg() { echo "$1"; }; record() { echo "$1 $2 | $4" >> "$OUT/closed.txt"; }; wrap80() { cat; }'
     for f in ask act co_ask co_said changeover_step stop_bg stopped; do fn $f; done
     sed -n '/^finish() {/,/^    stop_bg$/p' "$KIT"; echo '    echo finished >> "$OUT/closed.txt"; exit 0'; echo '}'
     grep -E "^trap '.*stopped " "$KIT"
