@@ -52,6 +52,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - The package's build, its pre- and postinstall scripts, its distribution file and its title strings are the template the four drivers share, with their names from `tools/device.sh`, staged beside the scripts; the package installs the same files, and postinstall now clears the quarantine of the empty kext too.
 - When a USB device is removed, the driver tells whether it was the SL 4 it has open by the device's registry entry ID, as the SL 3 driver does, rather than by asking for the open device under the driver's lock: a removal is no longer held up while the HAL is using the box.
 - As it starts, the driver logs each SL 4 it can see on USB, with its product ID and bcdDevice, or that it sees none, as the Sixty-series driver does: a diagnostic then tells a driver that can't see the box from one that saw it and failed to open it.
+- `Install.command` says which version it replaces and with which, and the installed version at the end, and says the installation failed if the driver on the Mac isn't the package's; the installer's log (`/var/log/install.log`) has the versions too.
 
 ### Fixed
 - The glitch test (`make hwtest`, `make validate`) fails when its tone doesn't come back at all; it passed on silence.
@@ -98,6 +99,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - The SL 4 Control Panel's level meters are green up to -12 dB, yellow up to -3 dB and red above, each part in its own colour, as in 1.4.2; in 1.5.0 the whole bar took the colour of its level.
 - On a Mac with a USB 2 controller, a stream's start no longer counts as late input: every start of an app's audio could add one, and the SL 4 Control Panel then advised a longer input safety offset, which doesn't help (bug catalogue entry 71).
 - On a Mac with a USB 2 controller, the SL 4's input is read as soon as macOS has each packet, not when it tells the driver, so a delay in telling it no longer makes a gap: with an SL 2 on a 2010 MacBook Air there was one about every 5.5 s while the Control Panel was open (bug catalogue entry 72).
+- Installing an older version over a newer one installs it: the installer used to report success and leave no driver on the Mac.
 
 ## [1.5.0] — 2026-12-18
 
