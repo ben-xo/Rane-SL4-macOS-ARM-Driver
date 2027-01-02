@@ -16,6 +16,8 @@ static void box_cases(void) {
     mark_cases();
     finished_cases(48000, 5);
     finished_cases(96000, 11);
+    start_cases(48000);
+    start_cases(96000);
 }
 
 /* A packet slot as the early reader finds it: filled with CAP_MARK, then the first `frames` frames written by the box,
@@ -26,6 +28,13 @@ static void slot_with(uint8_t *slot, int frames) {
         uint32_t word = arc4random() << 8;                 // the pad byte 0, under any audio
         memcpy(slot + 4 * i, &word, 4);                    // little-endian, as the box's samples arrive
     }
+}
+
+/* Packet k of a transfer's buffer with `frames` frames in it, or, with -1, never written but given as full (start_cases): the
+   bytes the kernel says came. */
+static int box_slot(uint8_t *slots, int k, int frames) {
+    slot_with(slots + k * PKT_MAX, frames < 0 ? 0 : frames);
+    return frames < 0 ? PKT_MAX : frames * FRAME_BYTES;
 }
 
 /* The early reader's count of arrived frames (cap_marked_frames): exactly the frames written, whatever the audio; a

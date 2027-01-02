@@ -105,6 +105,11 @@ latency is unchanged. Throughout a stream, a packet that isn't whole frames with
 Rane's kext keeps to (5–7 or 11–13 frames); the early reader leaves such a packet to the completion. Entry
 9 below.
 
+**So is each transfer after it until one is whole**: eight good packets, every pad byte 0 (`cap_transfer_whole` in
+`plugin/engine/capture-start.inc.m`, the same in the four Rane drivers). At most 16 are discarded in all
+(`CAP_START_MAX`); then the stream starts with what there is, as on a connection that damages packets. A normal stream
+starts from its second transfer. Entry 73 below.
+
 **On a USB 2 (EHCI) controller the driver chooses a 6 ms input safety offset by itself, and reads only finished packets
 early** (`g_late_input`), as the SL 2's does. Only older Macs have one; every other Mac keeps 1.5 ms. It is decided when the box is
 opened, before the device is listed, so no app sees it change; a setting somebody chose comes first. The 6 ms was measured
@@ -1301,6 +1306,33 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
       its count", at 48 and 96 kHz (it fails on the code before), and the checks after it, and "the early read judged there".
       On a box: hwtest's "early capture read" *(debug)* on a Mac with a USB 2 controller, and `sinetest` with the Control Panel
       open.
+73. **At 96 kHz, on a Mac with a USB 2 controller, playback now and then went silent for over a second soon after it began.**
+   - Symptom: in one recorded tone, the output was silent from 0.56 to 1.97 s, then slipped by one sample at least seven
+     times, until 2.8 s. Its sent − captured rose to 29 [measured: a debug build, on a 2010 MacBook Air, macOS 12.7.6].
+   - How often: the driver's line "assumption broken: 784 samples had a non-zero pad byte" marks the streams that began this
+     way: 3 of 289 on that Mac before the fix, 1 of 49 with a release build and 2 of 240 with debug builds. Only the one
+     above was recorded going silent; in another, sent − captured rose to 28 in the log. 1.5.0 logged the line there too. It
+     hasn't been seen on a USB 3 controller (39 streams at 96 kHz).
+   - Cause: in these streams the first packet of each of the first two transfers fails (`kIOReturnOverrun`), and macOS
+     finishes the second transfer about 0.05 ms into its 1 ms, by its own time stamp; in the other streams the earliest is at
+     0.84 ms [measured: 3 streams against 268]. The seven packets still to come are given as good and full, 13 frames each.
+     Two faults in what the driver did with them, each of which puts the count out by itself:
+     - the failed packet was filled and counted, though the timeline starts at the first good one after it: 12 samples too many;
+     - the seven were counted as audio, though nearly nothing was in them: 7 samples too many.
+
+     So the clock read about 1000 ppm fast for the first tenths of a second, the schedule was filled 256 ms ahead by it, and
+     about 25 samples too many were sent, more than the two packets the box's endpoint holds [inferred: that this is what
+     silences it].
+   - What is in the seven packets: one was written, up to the end of a 64-byte block, and six still held only the `0xFF` the
+     driver fills every buffer with [measured: one stream, in a debug build]. That is 6 × 130 + 4 samples, the 784 of the log
+     line. The 520 bytes macOS gives for each is probably the size asked for, not yet replaced by the size received [inferred].
+     Why it finishes the transfer early isn't known.
+   - The early read (§2) checks each sample for that `0xFF`, but it runs only once the stream's timeline has begun, and it
+     leaves such a packet to the completion, which went by macOS's status and count alone.
+   - Fix: transfers are discarded until one is whole, 16 at most, and packets before the timeline's start aren't counted
+     (§2, Capture). Such a stream's input and output start 1 ms later; a normal one's don't change.
+   - Test: `make faulttest`, "a stream's start" and the six cases after it, at both rates. Before the fix, both faults together
+     gave 19 samples too many at 96 kHz, a clock 1200 ppm fast at its furthest, and playback 24 samples off.
 
 ## Testing
 
