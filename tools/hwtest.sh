@@ -102,6 +102,7 @@ THRU_RE='^  Deck [1-4] *: ANALOG THRU'   # a deck on analogue thru in the panel'
 USB_RE='^  Deck [1-4] *: USB AUDIO'     # a deck on USB audio there
 VOLUME=yes                          # the driver has an output volume and mute (volctl)
 PANEL_STREAM=yes                    # the panel has a stream command (the test kit's stream), yes or no
+RESERVE_96=4                        # the playback reserve above 48 kHz (DP_RESERVE), where it isn't 2
 PAD_BYTE=yes                        # each capture sample has a pad byte the box writes as 0 (the debug build counts)
 SWITCH_POSITIONS="CD PHONO"         # their positions: the loopback's first
 # The loopback is a stereo cable from a deck's output to its input. The tests that need one channel use this one,
@@ -1348,7 +1349,7 @@ if asked audio; then
         # completion delivery, longer than any of the drivers' capture queues (the driver must fill the gap with
         # silence and log it), and 20 errored
         # capture packets (the driver must take them, and playback must stay matched to capture: sent -
-        # captured within +-2 frames of the driver's reserve at the end, DP_RESERVE, 2 in every driver). Either way the stream runs to the end, never restarted.
+        # captured within +-2 frames of the driver's reserve at the end, DP_RESERVE: 2, or RESERVE_96 above 48 kHz). Either way the stream runs to the end, never restarted.
         running "fault hooks: a USB stall, errored capture packets, $r Hz $(about "$T_FAULTS")"
         for hook in "stall 300" "errpkts 20"; do
             start=$(now)
@@ -1366,7 +1367,7 @@ if asked audio; then
                 name="fault hook: errored capture packets"
                 seen=$(driver_log_since "$start" 'capture packets treated as errored' | head -1)
                 sc=$(driver_log_since "$start" 'dp result' | grep -oE 'sent-captured now -?[0-9.]+' | head -1 | grep -oE '[-0-9.]+$')
-                balanced=$(awk -v v="${sc:-99}" 'BEGIN { print (v >= 2 - 2 && v <= 2 + 2) ? 1 : 0 }')
+                balanced=$(awk -v v="${sc:-99}" -v n="$([ "$r" -gt 48000 ] && echo "${RESERVE_96:-2}" || echo 2)" 'BEGIN { print (v >= n - 2 && v <= n + 2) ? 1 : 0 }')
                 seen="$seen; sent-captured ${sc:-?}"
             fi
             if [ -n "$sine" ] && [ -n "${seen%%;*}" ] && [ "$balanced" = 1 ] && [ "$starts" -le 1 ]; then

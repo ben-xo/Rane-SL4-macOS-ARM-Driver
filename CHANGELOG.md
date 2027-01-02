@@ -100,6 +100,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - On a Mac with a USB 2 controller, a stream's start no longer counts as late input: every start of an app's audio could add one, and the SL 4 Control Panel then advised a longer input safety offset, which doesn't help (bug catalogue entry 71).
 - On a Mac with a USB 2 controller, the SL 4's input is read as soon as macOS has each packet, not when it tells the driver, so a delay in telling it no longer makes a gap: with an SL 2 on a 2010 MacBook Air there was one about every 5.5 s while the Control Panel was open (bug catalogue entry 72).
 - On a Mac with USB 2, playback at 96 kHz no longer goes silent for a moment now and then, just after it starts (bug catalogue entry 73).
+- On a Mac with USB 2, playback at 96 kHz no longer clicks once now and then, in its first few seconds. Output latency at 96 kHz goes up by 0.02 ms (bug catalogue entry 17).
 - Installing an older version over a newer one installs it: the installer used to report success and leave no driver on the Mac. 1.5.0 and earlier still do that, so to go back to one, run `Uninstall.command` first.
 - What the download's commands print fits a Terminal window of 80 columns, in English and Spanish: longer lines were cut in the middle of a word.
 

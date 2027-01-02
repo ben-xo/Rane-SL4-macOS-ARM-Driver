@@ -183,7 +183,7 @@ Aux), with the debug build:
   | 96 kHz | 6.5 | 6.8 | 7.2 | 7.8 | 8.5 | 11.2 | 16.5 |
 
 - The debug build's `DBG dp` counters (`logq.sh`): late 0, unscheduled flat after start-up, enqueue refused
-  0, resyncs 0, sent − captured within ±2 of the reserve (2), rewritten samples 0. Its `DBG early read` lines: completion
+  0, resyncs 0, sent − captured within ±2 of the reserve (2, or 4 at 96 kHz), rewritten samples 0. Its `DBG early read` lines: completion
   found 0 different, SILENCE (not captured yet) 0, least margin above 0.5 ms.
 - The fault hooks (debug build). The sizes of the gaps are the SL 2's [measured on an SL 2]; on an SL 4, hwtest's
   "fault hook" tests check only that the stall's gap is logged, that playback stays matched to capture after the

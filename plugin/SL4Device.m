@@ -366,11 +366,12 @@ static UInt32 out_safety_frames(void) {
 /* The box's playback reserve, in samples: what is sent is kept this far ahead of what the box captured (dp_packet_frames).
    With none, the SL 2's playback ran dry by one sample in a stream's first seconds, and played a sample of silence, when
    another box streamed on the same USB bus: its packets go first, so the SL 2's arrive later. Beside an SL 4 at 48 kHz that
-   was 13 streams of 15 with none, and 0 of 30 with two [measured with the SL 2: 2026-12-17]. The SL 4 hasn't shown it,
-   but its playback is balanced the same way (entry 17). Its endpoint holds two packets of up to 25 frames, so two samples
-   more fit with room to spare [read: docs/SL4-COMMANDS.md, "Endpoint setup in the FX2"]. Each sample plays this much
-   later, so it is in the latency reported. */
-#define DP_RESERVE 2
+   was 13 streams of 15 with none, and 0 of 30 with two [measured with the SL 2: 2026-12-17]. At 96 kHz, where two samples
+   last half as long, the SL 4's ran dry by itself with two in 5 tones of 15, and in none of 14 with four (entry 17). So it
+   is the same time at both rates, 0.04 ms. Its endpoint holds two packets of up to 25 frames, so there is room [read:
+   docs/SL4-COMMANDS.md, "Endpoint setup in the FX2"]. Each sample plays this much later, so it is in the latency
+   reported. */
+#define DP_RESERVE (g_sr > 48000 ? 4 : 2)
 static UInt32 out_latency_frames(void) {
     return (UInt32)(DP_OUT_LATENCY_MS * g_sr / 1000.0 + 0.5) + DP_RESERVE;
 }

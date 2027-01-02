@@ -18,6 +18,16 @@ static void box_cases(void) {
     finished_cases(96000, 11);
     start_cases(48000);
     start_cases(96000);
+    // The playback reserve at 96 kHz: four samples, the time that two are at 48 (the shared test has those).
+    Float64 had_rate = g_sr;
+    pthread_mutex_lock(&g_mutex); g_sr = 96000; pthread_mutex_unlock(&g_mutex);
+    clk_reset();
+    dp_anchor(1000);
+    int sum = 0;
+    for (int i = 0; i < 8; i++) sum += dp_packet_frames();
+    check(DP_RESERVE == 4 && sum == 8 * 12 + 4 && g_dp_reserve_left == 0 && out_latency_frames() == 144 + 4,
+          "at 96 kHz the reserve is four samples, in the stream's first packets and in the latency reported", "");
+    pthread_mutex_lock(&g_mutex); g_sr = had_rate; pthread_mutex_unlock(&g_mutex);
 }
 
 /* A packet slot as the early reader finds it: filled with CAP_MARK, then the first `frames` frames written by the box,

@@ -448,7 +448,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      starting a silent stream: 5–12 frames of the tone in 6 of 6.
    - Test: `tools/latency/bin/startcheck "SL 4" <ch> <ch> 10` with the loopback cable (in `make hwtest
      ARGS="--loopback"`): "0 of 10". Debug build: the "odd capture packet" log lines say "discarded at
-     stream start", and every stream's `DBG dp result` has sent − captured within ±2 of the reserve (2, entry 17).
+     stream start", and every stream's `DBG dp result` has sent − captured within ±2 of the reserve (2, or 4 at 96 kHz; entry 17).
    - Commit `99fc554` (the test, `startcheck`: `25d5e5d`).
 10. **The SL 4 shared the SL 2's clock domain, so the HAL took the two boxes' clocks as one.**
    - Cause: `kAudioDevicePropertyClockDomain` returned `'RAN2'` (`0x52414E32`), the SL 2 driver's value,
@@ -596,13 +596,19 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
      count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
      completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
    - Commit `18da0a5`.
-17. **The audio slips by one sample while another Rane box streams on the same USB bus.** Seen on the SL 2, not on
-   the SL 4.
+17. **The audio slips by one sample: on the SL 2 while another Rane box streams on the same USB bus, and on the SL 4 by
+   itself at 96 kHz on a Mac with a USB 2 controller.**
    - Cause, found since: the SL 2's was its playback running dry by one sample, and two samples more in reserve cured it
-     beside an SL 4 (13 streams of 15 slipped with none, 0 of 30 with two; its entry 87). The SL 4 keeps the same two
-     (`DP_RESERVE`): its playback is balanced the same way, and its endpoint holds two packets of up to 25 frames, so there
-     is room. Each sample plays 0.02 ms later at 48 kHz, and the latency reported includes them. `sl4dbg reserve <n>`
+     beside an SL 4 (13 streams of 15 slipped with none, 0 of 30 with two; its entry 87). The SL 4 keeps the same two at
+     48 kHz, and four at 96 (`DP_RESERVE`): its playback is balanced the same way, and its endpoint holds two packets of up
+     to 25 frames, so there is room. Both play 0.04 ms later for it, and the latency reported includes them. `sl4dbg reserve <n>`
      *(hook)* sets more or fewer. Test: `make faulttest` checks the first packets and the latency reported.
+   - The SL 4 at 96 kHz, by itself, on a 2010 MacBook Air (macOS 12.7.6): one sample of silence went in, 1.0 to 1.8 s after
+     the start, in 5 tones of 15 with two samples of reserve, 0 of 14 with four and 0 of 15 with six [measured: 2027-01-01,
+     a debug build, 7 s each, in turn]. Four more were recorded that day, at 1.1 to 1.9 s, and at 4.8 s under load; all nine
+     were with debug builds. With two, sent − captured fell to 1 for a second or so in all 15 tones, and each slip came then; why
+     only some of them slip isn't known. The SL 2 and SL 3 fall to 1 too, on another Mac, without a slip, at 44.1 and 48 kHz: a
+     sample lasts twice as long [inferred: that this is the difference].
    - Symptom: on the SL 2, hwtest's 30 s glitch test at 48 kHz had 1 glitch, and `dptest.sh` failed straight after it,
      with an SL 3 and an SL 4 being tested on the same Mac. Both passed when they ran again with the other boxes idle (the
      SL 2's `docs/SL2-AUDIO-ENGINE.md`, bug catalogue entry 87). The SL 4's own glitch tests in that run passed
