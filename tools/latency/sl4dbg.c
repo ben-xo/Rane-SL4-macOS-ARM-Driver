@@ -22,7 +22,7 @@
 //                             does, from the next stream (-6 to 12; normally 0): how near it is to running dry
 //   sl4dbg other 1|0          1: pretend a second computer is on the SL 4's other USB port; 0: it goes.
 //                             Serato DJ Pro 2.5.5 then does its changeover with it
-//   sl4dbg packet <hex> ...   a bridge packet from that computer, its first bytes (docs/SL4-COMMANDS.md,
+//   sl4dbg packet <hex> ...   a bridge packet from that computer, its first bytes, 58 at most (docs/SL4-COMMANDS.md,
 //                             "Bridge packets"): 00 hello, 01 01 <decks>, 01 01 00 01 goodbye
 //   sl4dbg fault              close the box as after an exception in a USB call (the driver's usb_fault): the next use
 //                             (a stream, a command) opens it again
@@ -46,10 +46,13 @@ enum {
     SL4_CMD_DBG_CFGSAFETY = 0xF2, /* [5] 1|0 */
     SL4_CMD_DBG_PLAYDEPTH = 0xFC, /* [5..6] n, big-endian */
     SL4_CMD_DBG_RESERVE = 0xF8,   /* [5] n, signed */
-    SL4_CMD_DBG_OTHER   = 0xFA,   /* [5] 1 = there, 0 = gone */
-    SL4_CMD_DBG_PACKET  = 0xFB,   /* [5..] the packet */
-    SL4_CMD_DBG_FAULT   = 0xF7,   /* no argument */
-    SL4_CMD_DBG_RELIST  = 0xFD,   /* no argument */
+    SL4_CMD_DBG_OWN     = 0xF7,   /* [5] which of the SL 4's own hooks (SL4_DBG_OWN_*), [6..] its arguments */
+    SL4_CMD_DBG_FAULT   = 0xFA,   /* no argument */
+    SL4_CMD_DBG_RELIST  = 0xFB,   /* no argument */
+};
+enum {
+    SL4_DBG_OWN_OTHER   = 2,      /* [6] 1 = there, 0 = gone */
+    SL4_DBG_OWN_PACKET  = 3,      /* [6..63] the packet's first 58 bytes */
 };
 
 static int usage(void) {
@@ -80,8 +83,12 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[1], "oldclock"))  { cmd[0] = SL4_CMD_DBG_OLDCLOCK; cmd[5] = v ? 1 : 0; }
     else if (!strcmp(argv[1], "cfgsafety")) { cmd[0] = SL4_CMD_DBG_CFGSAFETY; cmd[5] = v ? 1 : 0; }
     else if (!strcmp(argv[1], "reserve"))   { if (v < -6 || v > 12) return usage(); cmd[0] = SL4_CMD_DBG_RESERVE; cmd[5] = (UInt8)(int8_t)v; }
-    else if (!strcmp(argv[1], "other"))     { cmd[0] = SL4_CMD_DBG_OTHER; cmd[5] = v ? 1 : 0; }
-    else if (!strcmp(argv[1], "packet"))    { cmd[0] = SL4_CMD_DBG_PACKET; for (int i = 2; i < argc && i < 61; i++) cmd[3 + i] = (UInt8)strtol(argv[i], NULL, 16); }
+    else if (!strcmp(argv[1], "other"))     { cmd[0] = SL4_CMD_DBG_OWN; cmd[5] = SL4_DBG_OWN_OTHER; cmd[6] = v ? 1 : 0; }
+    else if (!strcmp(argv[1], "packet"))    {
+        if (argc - 2 > 58) return usage();   // [6..63]
+        cmd[0] = SL4_CMD_DBG_OWN; cmd[5] = SL4_DBG_OWN_PACKET;
+        for (int i = 2; i < argc; i++) cmd[4 + i] = (UInt8)strtol(argv[i], NULL, 16);
+    }
     else return usage();
 
     // Find the driver's device by its UID.

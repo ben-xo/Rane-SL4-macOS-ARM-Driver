@@ -101,7 +101,8 @@ enum {
     SL4_NOTE_THRU_DECK1    = SL4_THRU_BASE,   /* 0x5C: decks 1-4 are notes 0x5C-0x5F: Note On = analogue thru, Note Off = USB audio */
     SL4_NOTE_P020          = 0x60,   /* the box's input P0.20 (not traced): reported only */
     /* Debug commands (debug build only): handled by the driver, never sent to the box. */
-    SL4_CMD_DEBUG_FIRST    = 0xF0,   /* this and above are debug commands; a release build refuses them */
+    SL4_CMD_DEBUG_FIRST    = 0xF0,   /* this and above are debug commands; a release build refuses them. One list for the
+                                        Rane drivers: docs/MAINTAINING.md, "Debug command numbers" */
     SL4_CMD_DBG_STALL      = 0xF3,   /* [5..6] ms, big-endian: hold the USB queue this long, once */
     SL4_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as damaged on the way */
     SL4_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
@@ -113,10 +114,13 @@ enum {
                                         staying listed; 0: by taking it out of the list (relist_device) */
     SL4_CMD_DBG_PLAYDEPTH  = 0xFC,   /* [5..6] n, big-endian: the next streams' playback transfers queued (0: the driver's own) */
     SL4_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep n samples more (or fewer) in the box's playback reserve than DP_RESERVE */
-    SL4_CMD_DBG_OTHER      = 0xFA,   /* [5] 1: pretend a computer is on the other USB port; 0: it goes (dbg_other) */
-    SL4_CMD_DBG_PACKET     = 0xFB,   /* [5..63]: a bridge packet from that computer */
-    SL4_CMD_DBG_FAULT      = 0xF7,   /* close the box as after an exception (usb_fault): the next use opens it again */
-    SL4_CMD_DBG_RELIST     = 0xFD,   /* set the device up again (relist_device), as a new input safety offset does */
+    SL4_CMD_DBG_OWN        = 0xF7,   /* a hook that only this box's driver has: [5] which (SL4_DBG_OWN_*), [6..] its arguments */
+    SL4_CMD_DBG_FAULT      = 0xFA,   /* close the box as after an exception (usb_fault): the next use opens it again */
+    SL4_CMD_DBG_RELIST     = 0xFB,   /* set the device up again (relist_device), as a new input safety offset does */
+};
+enum {
+    SL4_DBG_OWN_OTHER      = 2,      /* [6] 1: pretend a computer is on the other USB port; 0: it goes (dbg_other) */
+    SL4_DBG_OWN_PACKET     = 3,      /* [6..63]: a bridge packet from that computer, its first 58 bytes of 59: the last is 0 */
 };
 #define SL4_NDECKS     SL4_THRU_PAIRS   /* decks with a thru switch (notes 0x5C-0x5F); the fifth pair, Aux, has none */
 
@@ -192,9 +196,9 @@ static _Atomic uint32_t dbg_cap_depth, dbg_cap_lead, dbg_play_depth;   /* 0xF0, 
 static int      dbg_cap_inflight;          /* capture requests queued and not yet completed (g_q) */
 static uint64_t dbg_cap_done_fc;           /* the USB frame of the last capture completion handled (g_q) */
 static double   dbg_cap_done_late;         /* how long after that frame it was handled, in frames (g_q) */
-/* 0xFA: a pretend computer on the box's other USB port, to see an app's side of two computers with one. The box's answer
+/* 0xF7, 2: a pretend computer on the box's other USB port, to see an app's side of two computers with one. The box's answer
    to 0x45 then says there is one, its coming and going are reported as the box does, the packets for it are kept here and
-   logged, and 0xFB hands clients one from it. The audio, the decks and every other command are the box's own. */
+   logged, and 0xF7, 3 hands clients one from it. The audio, the decks and every other command are the box's own. */
 static _Atomic bool     dbg_other;
 static _Atomic bool     dbg_no_early;      /* 0xF5: the early reader places nothing, as where it can't work */
 static _Atomic bool     dbg_old_clock;     /* 0xF6: the USB clock from frame numbers, whatever this macOS has */
@@ -2968,6 +2972,37 @@ static OSStatus SL4_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
 }
 
 #if ENGINE_DEBUG
+/* The hooks that only this driver has (SL4_CMD_DBG_OWN), at least 7 bytes long. */
+static OSStatus dbg_own(const uint8_t *c, CFIndex len) {
+    switch (c[5]) {
+        case SL4_DBG_OWN_OTHER: {
+            bool there = c[6] != 0;
+            if (atomic_exchange(&dbg_other, there) == there || !g_q) return 0;
+            DBG_LOG("DBG a pretend computer on the other USB port: %{public}s", there ? "plugged in" : "gone");
+            dispatch_async(g_q, ^{   /* where the box's own reports are handled */
+                ST_LOCK();
+                uint8_t port = g_st.port_a == 2 ? 0 : 1;   /* the other port's index */
+                g_st.port_b = there ? port + 1 : 0;
+                ST_UNLOCK();
+                uint8_t b[HID_REPORT_LEN] = { there ? SL4_REPORT_OTHER_CAME : SL4_REPORT_OTHER_GONE, 0x1C, 0xC5, 0x00, 0x0F, port };
+                unsol_push(b);
+                if (!there) other_computer_left();
+            });
+            return 0;
+        }
+        case SL4_DBG_OWN_PACKET: {
+            if (!atomic_load(&dbg_other) || !g_q) return kAudioHardwareIllegalOperationError;
+            uint8_t p[HID_REPORT_LEN] = { SL4_REPORT_BRIDGE, 0x1C, 0xC5, 0x00, 0x0F };
+            memcpy(p + 5, c + 6, (size_t)(len > HID_REPORT_LEN ? HID_REPORT_LEN : len) - 6);
+            NSData *d = [NSData dataWithBytes:p length:sizeof p];
+            DBG_LOG("DBG bridge packet from the pretend computer: %{public}.*P", 8, p + 5);
+            dispatch_async(g_q, ^{ unsol_push(d.bytes); });
+            return 0;
+        }
+    }
+    return kAudioHardwareIllegalOperationError;
+}
+
 /* 'sl4h' debug commands: SL4_CMD_DBG_* (the enum at the top gives each one's arguments, from byte [5] onwards). */
 static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
     /* Every command needs at least its first argument byte, [5]. */
@@ -3033,30 +3068,9 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
             dispatch_async(g_hotplug_q, ^{ relist_device(); });
             DBG_LOG("DBG the device set up again (nothing happens while a stream runs)");
             return 0;
-        case SL4_CMD_DBG_OTHER: {
-            bool there = c[5] != 0;
-            if (atomic_exchange(&dbg_other, there) == there || !g_q) return 0;
-            DBG_LOG("DBG a pretend computer on the other USB port: %{public}s", there ? "plugged in" : "gone");
-            dispatch_async(g_q, ^{   /* where the box's own reports are handled */
-                ST_LOCK();
-                uint8_t port = g_st.port_a == 2 ? 0 : 1;   /* the other port's index */
-                g_st.port_b = there ? port + 1 : 0;
-                ST_UNLOCK();
-                uint8_t b[HID_REPORT_LEN] = { there ? SL4_REPORT_OTHER_CAME : SL4_REPORT_OTHER_GONE, 0x1C, 0xC5, 0x00, 0x0F, port };
-                unsol_push(b);
-                if (!there) other_computer_left();
-            });
-            return 0;
-        }
-        case SL4_CMD_DBG_PACKET: {
-            if (!atomic_load(&dbg_other) || !g_q) return kAudioHardwareIllegalOperationError;
-            uint8_t p[HID_REPORT_LEN] = { SL4_REPORT_BRIDGE, 0x1C, 0xC5, 0x00, 0x0F };
-            memcpy(p + 5, c + 5, (size_t)(len > HID_REPORT_LEN ? HID_REPORT_LEN : len) - 5);
-            NSData *d = [NSData dataWithBytes:p length:sizeof p];
-            DBG_LOG("DBG bridge packet from the pretend computer: %{public}.*P", 8, p + 5);
-            dispatch_async(g_q, ^{ unsol_push(d.bytes); });
-            return 0;
-        }
+        case SL4_CMD_DBG_OWN:
+            if (len < 7) return kAudioHardwareBadPropertySizeError;
+            return dbg_own(c, len);
     }
     return kAudioHardwareIllegalOperationError;
 }
