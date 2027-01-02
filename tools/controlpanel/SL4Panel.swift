@@ -27,6 +27,6 @@ let boxModels = (0..<rane_model_count()).map { i in
 extension PanelView {
     /// The SL 4's own section: its Decks, the thru switches alone (it doesn't report its PHONO / CD switches).
     func boxSections(_ box: BoxState) -> some View {
-        decksSection(box, footer: "With a computer on each of the SL 4's USB ports, the decks stay as the DJs set them. Aux has no thru. The PHONO / CD switches on the box are not reported to the computer.") {}
+        decksSection(box, footer: "With a computer on each of the SL 4's USB ports, the decks stay as the DJs set them.") {}
     }
 }

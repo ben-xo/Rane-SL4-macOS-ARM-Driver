@@ -53,6 +53,7 @@ All notable changes to the Rane SL 4 macOS driver are documented in this file.
 - When a USB device is removed, the driver tells whether it was the SL 4 it has open by the device's registry entry ID, as the SL 3 driver does, rather than by asking for the open device under the driver's lock: a removal is no longer held up while the HAL is using the box.
 - As it starts, the driver logs each SL 4 it can see on USB, with its product ID and bcdDevice, or that it sees none, as the Sixty-series driver does: a diagnostic then tells a driver that can't see the box from one that saw it and failed to open it.
 - `Install.command` says which version it replaces and with which, and the installed version at the end, and says the installation failed if the driver on the Mac isn't the package's; the installer's log (`/var/log/install.log`) has the versions too.
+- The Control Panel is more compact, has the same layout on every version of macOS, and fits on a 13-inch MacBook Air's screen. It shows the USB ports as Port A and Port B.
 
 ### Fixed
 - The glitch test (`make hwtest`, `make validate`) fails when its tone doesn't come back at all; it passed on silence.
