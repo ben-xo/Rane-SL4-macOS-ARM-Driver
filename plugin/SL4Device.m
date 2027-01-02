@@ -542,9 +542,9 @@ static void hid_read_later(IOUSBHostPipe *pipe, int ms) {
         if (g_hpipe_in == pipe) hid_read();
     });
 }
+static void deck_reported(int d, bool thru);   /* engine/deck.inc.m, below */
 /* An unsolicited report from the box, one that no hid_cmd was waiting for: what it says goes into the status, and what
    is for clients is queued for them. On g_q, from hid_read's completion. */
-static void deck_reported(int d, bool thru);   /* engine/deck.inc.m, below */
 static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
     if (b[0] == SL4_REPORT_HIDI) {
         /* Its payload is 3-byte MIDI messages (status, note, velocity), [5] bytes long. */
@@ -836,7 +836,7 @@ static _Atomic int      g_dp_writers;         /* WriteMix calls currently inside
 static _Atomic uint64_t g_dp_x0, g_dp_F0;     /* current anchor: first position / frame */
 static _Atomic uint64_t g_dp_newest;          /* newest published frame: where WriteMix starts looking */
 
-/* The schedule's bookkeeping, used only on g_q (reset by usb_open_all before capture starts). */
+/* The schedule's bookkeeping, used only on g_q, but for g_dp_started: set for each stream by dp_alloc, dp_start and dp_anchor. */
 static TxList   g_dp_tx[DP_SLOTS];            /* each slot's transaction list (TxList: one aligned block) */
 static int      g_dp_slots = DP_SLOTS;        /* this stream's slots: DP_SLOTS, or a debug hook's (dp_alloc) */
 static bool     g_dp_far_logged;              /* a slot left out as too far ahead was logged this stream (g_q) */
@@ -1737,10 +1737,10 @@ static dispatch_queue_t usb_queue_create(void) {
     return dispatch_queue_create(DRIVER_ID ".usb", qa);
 }
 
+static bool g_hid_reconfigured;   /* usb_open_hid has set the configuration again for this device */
 /* Open the box's interface ifnum (its bInterfaceNumber) if it is there and nobody else holds it. *there
    says whether it is there at all; if the open fails, *err gets why and *holder (if given) the name of
    the client holding the interface (its UsbExclusiveOwner), or nil if nobody does. */
-static bool g_hid_reconfigured;   /* usb_open_hid has set the configuration again for this device */
 static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString **holder, NSError **err) {
     IOUSBHostInterface *found = nil;
     *there = false;
@@ -2435,7 +2435,7 @@ static Boolean SL4_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, 
         }
         return false;
     }
-    /* The device, including the SL 4's custom properties ('sl4h', 'sl4s', 'sl4q') */
+    /* The device, including the SL 4's custom properties (kCustomProps) */
     if (oid == kObjDevice) {
         switch (s) {
             case kAudioObjectPropertyBaseClass:
