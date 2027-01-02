@@ -22,8 +22,8 @@
  *     reports it — in the log and via a boot_mode flag in the 'sl4s' status — and leaves that box
  *     to the firmware tools.
  *
- * None of this has been run on an SL 4 yet: the box's facts come from Rane's driver, API and
- * firmware (docs/SL4-COMMANDS.md says which are confirmed).
+ * The box's facts come from Rane's driver, API and firmware, and from tests on an SL 4
+ * (docs/SL4-COMMANDS.md says which are confirmed).
  */
 
 #import <Foundation/Foundation.h>
@@ -381,8 +381,9 @@ static UInt32 out_latency_frames(void) {
    OUT_STREAM_LATENCY_MS as the output stream's latency. Part of it is fixed in time rather than in
    frames, so the output stream's share is in milliseconds. [measured: an SL 4 with firmware 1.02, on its
    USB port B, connected directly to an Apple Silicon Mac, rtlat through a loopback cable, debug build]
-   The latency the HAL's timestamps don't account for is 130 frames at 48 kHz and 225 at 96 kHz; the
-   reported total is 72 + 32 + 29 = 133 and 144 + 32 + 58 = 234. */
+   The latency the HAL's timestamps don't account for was 130 frames at 48 kHz and 225 at 96 kHz on
+   2026-12-02, before the playback reserve (DP_RESERVE) was added; the reported total, with it, is
+   72 + 2 + 32 + 29 = 135 and 144 + 4 + 32 + 58 = 238. */
 #define IN_DEVICE_LATENCY_FRAMES 32
 #define OUT_STREAM_LATENCY_MS    0.6
 static UInt32 out_stream_latency_frames(void) {
@@ -1780,17 +1781,17 @@ static bool usb_configure(NSUInteger value) {
     return false;
 }
 
+static uint64_t g_box_arrived;   /* host time the box last appeared (on_usb_added) */
+static uint64_t g_box_routed;    /* host time its routing was sent at open */
+static bool set_idle_routing(void);   /* the decks with nothing streaming (engine/deck.inc.m, below) */
 /* Open the box's HID side (device, HID interface, its two pipes), unless already open. The device
    is opened once and kept: if its HID interface isn't registered yet (interfaces appear
    asynchronously after the device is configured), a later call only looks for it again. Once that
    interface is open, a step that fails ends the open and undoes it (usb_open_hid), and a later call
    starts from scratch. With idle_routing, a box opened here gets its decks' routing for when
-   nothing streams (set_idle_routing) as the first commands after its pipes open, before the status
-   queries: a box that has just powered up passes analogue thru until then (*routed says whether it
+   nothing streams (set_idle_routing) right after its firmware version is read, before the rest of the
+   status: a box that has just powered up passes analogue thru until then (*routed says whether it
    was sent here). */
-static uint64_t g_box_arrived;   /* host time the box last appeared (on_usb_added) */
-static uint64_t g_box_routed;    /* host time its routing was sent at open */
-static bool set_idle_routing(void);   /* the decks with nothing streaming (engine/deck.inc.m, below) */
 static bool usb_open_hid_do(bool idle_routing, bool *routed) {
     if (routed) *routed = false;
     /* Open only once it has got to the end (g_hw_connected). */
@@ -2034,14 +2035,14 @@ static void usb_release_audio(void) {
     if (g_play) { [g_play selectAlternateSetting:0 error:nil]; [g_play destroy]; g_play = nil; }
 }
 
-/* Start streaming: claim the audio interfaces, open their isochronous pipes, switch the decks to
-   USB audio and queue the capture transfers (playback starts from the capture handler). On any
-   failure, everything opened so far is released again. */
 /* The decks at a stream's start and stop, and back on thru later (engine/deck.inc.m, below). */
 static void decks_at_stream_start(void);
 static void decks_at_stream_stop(void);
 static void thru_restore_later(void);
 
+/* Start streaming: claim the audio interfaces, open their isochronous pipes, switch the decks to
+   USB audio and queue the capture transfers (playback starts from the capture handler). On any
+   failure, everything opened so far is released again. */
 static bool usb_open_all_do(void) {
     if (!usb_ensure_hid()) return false;
     NSError *e = nil;

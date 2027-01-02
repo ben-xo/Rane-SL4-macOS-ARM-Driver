@@ -188,7 +188,8 @@ As the SL 2's: input safety offset 1.5 ms (`'sl4i'`), output safety 2.0 ms, outp
 frames of input device latency. The output stream's latency is 0.6 ms (the SL 2's is 32 frames): the
 round trip the HAL's timestamps don't account for, measured with `rtlat` on an SL 4 (firmware 1.02), is
 130 frames at 48 kHz and 225 at 96 kHz, part fixed in time rather than in frames, and the reported total
-is 133 and 234, slightly over at both rates (entry 7 below). Change them only to measured values.
+is 135 and 238, slightly over at both rates (entry 7 below); it includes the playback reserve, 2 and 4 frames, added
+after those measurements of 2026-12-02 (entry 17). Change them only to measured values.
 
 ### 4a. Output volume (`vol_*`)
 
@@ -498,7 +499,7 @@ firmware or Rane's SL 4 binaries) had, among the SL 2 catalogue's bugs, the foll
        2026-12-17]; what holds the box isn't known.
    - Fix: thru at a stop waits 1 s (`STOP_WAIT_MS`, `thru_restore_later`), and a stream starting or an
      unplug cancels it. At connect the routing goes as soon as the HID pipes are open, before the status
-     queries (`usb_open_hid`). The time before the box enumerates can't be shortened from the Mac.
+     queries (`usb_open_hid`), but for the version since entry 51. The time before the box enumerates can't be shortened from the Mac.
    - Found: a booth test of 1.4.0 with Serato DJ Pro 2.5.5, and the driver log.
    - Test: `make hwtest`, "thru held across a stream restart" (two streams back to back: no thru read in
      between, and one restore logged, after the second). After a replug mid-stream, the driver logs how
